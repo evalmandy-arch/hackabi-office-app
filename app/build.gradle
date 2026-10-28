@@ -1,0 +1,36 @@
+plugins {
+    id 'com.android.application'
+}
+
+// No dependencies on purpose. This is a thin shell around the live site, so the
+// whole app is platform API only: smaller APK, faster cold start, and nothing to
+// upgrade or audit.
+android {
+    namespace 'org.hackabi.suite'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId "org.hackabi.suite"
+        minSdk 26
+        targetSdk 34
+        versionCode 1
+        versionName "1.0"
+    }
+
+    buildTypes {
+        debug {
+            applicationIdSuffix ""
+        }
+        release {
+            minifyEnabled false
+            // Release signing is added later; CI builds debug APKs, which Android
+            // signs with a throwaway key and installs fine by sideloading.
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt')
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
