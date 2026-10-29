@@ -1,11 +1,13 @@
 package org.hackabi.suite;
 
+import android.Manifest;
 import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.app.DownloadManager;
 import android.content.ActivityNotFoundException;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.database.Cursor;
 import android.net.Uri;
 import android.os.Bundle;
@@ -15,6 +17,7 @@ import android.os.Looper;
 import android.provider.OpenableColumns;
 import android.view.View;
 import android.webkit.CookieManager;
+import android.webkit.PermissionRequest;
 import android.webkit.URLUtil;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
@@ -38,7 +41,8 @@ import java.util.concurrent.Executors;
  * It deliberately contains no business logic and no third-party libraries: the
  * site is the app. This layer exists only for the things a PWA cannot do on
  * Android — being a real "Open with" / Share target, real downloads, a back
- * button that returns to the app tray, and Meet handed off to Chrome.
+ * button that returns to the app tray, and granting the WebView camera &
+ * microphone access so Meet runs inside the app instead of Chrome.
  *
  * Files opened with or shared to this app are uploaded to Drive through the
  * same whitelisted endpoint the web UI uses, with the WebView's own session
@@ -53,9 +57,16 @@ public class MainActivity extends Activity {
     private static final String UPLOAD_URL = BASE + "/api/method/suite.drive.api.files.upload_file";
 
     private static final int REQ_FILE_CHOOSER = 1001;
+    private static final int REQ_MEDIA_PERMISSIONS = 1002;
 
     private WebView webView;
     private ValueCallback<Uri[]> pendingFileChooser;
+
+    /**
+     * A getUserMedia() call that is parked while Android shows its own permission
+     * dialog. The WebView cannot prompt for camera or microphone by itself.
+     */
+    private PermissionRequest pendingPermissionRequest;
     private final ExecutorService io = Executors.newSingleThreadExecutor();
     private final Handler main = new Handler(Looper.getMainLooper());
 
@@ -104,12 +115,6 @@ public class MainActivity extends Activity {
                     openExternally(uri);
                     return true;
                 }
-                // WebRTC in a WebView is the fragile corner; meetings belong in Chrome.
-                String path = uri.getPath() == null ? "" : uri.getPath();
-                if (path.startsWith("/meet")) {
-                    openExternally(uri);
-                    return true;
-                }
                 return false;
             }
 
@@ -123,6 +128,21 @@ public class MainActivity extends Activity {
         });
 
         webView.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public void onPermissionRequest(final PermissionRequest request) {
+                // Called when the page asks for the camera or microphone (Meet's
+                // getUserMedia). Android still owns the actual permission, so
+                // grant the page only once the app itself holds it.
+                runOnUiThread(() -> {
+                    if (hasMediaPermissions()) {
+                        request.grant(request.getResources());
+                    } else {
+                        pendingPermissionRequest = request;
+                        requestMediaPermissionsIfNeeded();
+                    }
+                });
+            }
+
             @Override
             public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback,
                                              WebChromeClient.FileChooserParams params) {
@@ -170,6 +190,39 @@ public class MainActivity extends Activity {
 
         webView.loadUrl(HOME);
         handleIntent(getIntent());
+        requestMediaPermissionsIfNeeded();
+    }
+
+    /** Both permissions are needed together: a meeting wants video and sound. */
+    private boolean hasMediaPermissions() {
+        return checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+                && checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED;
+    }
+
+    private void requestMediaPermissionsIfNeeded() {
+        if (hasMediaPermissions()) {
+            return;
+        }
+        requestPermissions(new String[]{Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO},
+                REQ_MEDIA_PERMISSIONS);
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        if (requestCode == REQ_MEDIA_PERMISSIONS) {
+            PermissionRequest pending = pendingPermissionRequest;
+            pendingPermissionRequest = null;
+            if (pending != null) {
+                if (hasMediaPermissions()) {
+                    pending.grant(pending.getResources());
+                } else {
+                    pending.deny();
+                    toast("Camera and microphone access is needed for meetings");
+                }
+            }
+            return;
+        }
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
     }
 
     @Override

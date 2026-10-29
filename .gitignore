@@ -13,7 +13,9 @@ captures/
 Thumbs.db
 .DS_Store
 
-## Signing material — never commit
-*.jks
+## Signing material
+## app/keystore/hackabi.jks IS committed on purpose: CI must sign every build
+## with the same key, otherwise Android rejects each update as a different app.
+## It is a sideload-only key for one phone, kept in this private repo.
 *.keystore
 keystore.properties
