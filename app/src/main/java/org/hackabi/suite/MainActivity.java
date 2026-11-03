@@ -50,7 +50,7 @@ import java.util.concurrent.Executors;
  */
 public class MainActivity extends Activity {
 
-    private static final String HOST = "hackabidesk.duckdns.org";
+    private static final String HOST = "desk.hcbs.com.ng";
     private static final String BASE = "https://" + HOST;
     private static final String HOME = BASE + "/suite";
     private static final String DRIVE = BASE + "/drive";
@@ -93,7 +93,11 @@ public class MainActivity extends Activity {
         s.setUseWideViewPort(true);
         s.setSupportZoom(false);
         s.setBuiltInZoomControls(false);
-        s.setMediaPlaybackRequiresUserGesture(true);
+        // A call must be able to play the other person the moment it connects;
+        // the tap on "Join" is the gesture, not every later audio track.
+        s.setMediaPlaybackRequiresUserGesture(false);
+        s.setAllowFileAccess(false);
+        s.setAllowContentAccess(false);
         s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         s.setJavaScriptCanOpenWindowsAutomatically(false);
         s.setSupportMultipleWindows(false);
@@ -141,6 +145,13 @@ public class MainActivity extends Activity {
                         requestMediaPermissionsIfNeeded();
                     }
                 });
+            }
+
+            @Override
+            public void onPermissionRequestCanceled(PermissionRequest request) {
+                if (pendingPermissionRequest == request) {
+                    pendingPermissionRequest = null;
+                }
             }
 
             @Override
@@ -218,11 +229,34 @@ public class MainActivity extends Activity {
                 } else {
                     pending.deny();
                     toast("Camera and microphone access is needed for meetings");
+                    openAppSettingsIfBlocked();
                 }
             }
             return;
         }
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+    }
+
+    /**
+     * Android stops showing the permission dialog once someone has chosen "don't
+     * ask again". The only way forward is the app's own settings screen.
+     */
+    private void openAppSettingsIfBlocked() {
+        boolean canAsk = shouldShowRequestPermissionRationale(Manifest.permission.CAMERA)
+                || shouldShowRequestPermissionRationale(Manifest.permission.RECORD_AUDIO);
+        if (canAsk) {
+            return;
+        }
+        try {
+            Intent settings = new Intent(
+                    android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    Uri.parse("package:" + getPackageName()));
+            settings.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(settings);
+            toast("Turn on Camera and Microphone for this app");
+        } catch (Exception ignored) {
+            // nothing sensible to do if settings cannot be opened
+        }
     }
 
     @Override
