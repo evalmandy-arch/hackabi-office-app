@@ -12,7 +12,8 @@
 #   docker tag frappe-combo:v1 ghcr.io/evalmandy-arch/hackabi-suite-base:v1
 #   docker push ghcr.io/evalmandy-arch/hackabi-suite-base:v1
 
-FROM ghcr.io/evalmandy-arch/hackabi-suite-base:v1
+ARG BASE_IMAGE=ghcr.io/evalmandy-arch/hackabi-suite-base:v1
+FROM ${BASE_IMAGE}
 
 USER root
 
