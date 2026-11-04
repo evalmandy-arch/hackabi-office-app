@@ -2,17 +2,19 @@
 #
 # Patched Suite backend image.
 #
-# The bulky application base (Frappe + ERPNext + the `suite` app, ~6.5 GB,
-# linux/arm64) is published once as `hackabi-suite-base:v1`. This image only
-# re-applies the Suite source files on top of it, so CI builds stay small and
-# quick: the base layers already exist in the registry and are reused.
+# The bulky application base (Frappe + ERPNext + the `suite` app + Helpdesk and
+# Telephony, ~7.6 GB, linux/arm64) is published as `hackabi-suite-base:v2`. This
+# image only re-applies the Suite source files on top of it, so CI builds stay
+# small and quick: the base layers already exist in the registry and are reused.
 #
 # Rebuild/publish the base only when the bench itself changes (new app, new
-# system package, Node/Python upgrade):
-#   docker tag frappe-combo:v1 ghcr.io/evalmandy-arch/hackabi-suite-base:v1
-#   docker push ghcr.io/evalmandy-arch/hackabi-suite-base:v1
+# system package, Node/Python upgrade). The recipe is /root/base-v2.Dockerfile
+# on the server; it is reproduced step by step in FRAPPE-NOTES.md.
+#   docker build -f /root/base-v2.Dockerfile -t hackabi-suite-base:v2 /root
+#   docker tag hackabi-suite-base:v2 ghcr.io/evalmandy-arch/hackabi-suite-base:v2
+#   docker push ghcr.io/evalmandy-arch/hackabi-suite-base:v2
 
-ARG BASE_IMAGE=ghcr.io/evalmandy-arch/hackabi-suite-base:v1
+ARG BASE_IMAGE=ghcr.io/evalmandy-arch/hackabi-suite-base:v2
 FROM ${BASE_IMAGE}
 
 USER root
