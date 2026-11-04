@@ -22,7 +22,7 @@ USER root
 # env site-packages the app actually imports from (a plain `pip install` writes
 # to /usr/local and is invisible to bench, whose sys.prefix is frappe-bench/env).
 RUN /home/frappe/frappe-bench/env/bin/python -m pip install --no-cache-dir "reportlab>=4.0,<5" \
- && chown -R frappe:frappe /home/frappe/frappe-bench/env/lib
+ && chown -R frappe:0 /home/frappe/frappe-bench/env/lib
 
 COPY --chown=frappe:0 suite/ /home/frappe/frappe-bench/apps/suite/suite/
 
