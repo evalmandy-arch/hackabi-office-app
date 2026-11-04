@@ -1,0 +1,341 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#ffffff" />
+    <title>Editing</title>
+    <style>
+      :root {
+        --ink: #1f272e;
+        --muted: #6b7280;
+        --line: #e5e7eb;
+        --surface: #ffffff;
+        --accent: #2490ef;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        height: 100%;
+        margin: 0;
+        overflow: hidden;
+        background: var(--surface);
+        color: var(--ink);
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+          "Helvetica Neue", Arial, sans-serif;
+        -webkit-text-size-adjust: 100%;
+      }
+      body {
+        display: flex;
+        flex-direction: column;
+        padding-top: env(safe-area-inset-top);
+        padding-bottom: env(safe-area-inset-bottom);
+      }
+      #bar {
+        flex: 0 0 auto;
+        display: none;
+        align-items: center;
+        gap: 10px;
+        height: 48px;
+        padding: 0 8px;
+        border-bottom: 1px solid var(--line);
+        background: var(--surface);
+      }
+      body.standalone #bar {
+        display: flex;
+      }
+      #back {
+        flex: 0 0 auto;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 38px;
+        height: 38px;
+        border: 0;
+        border-radius: 999px;
+        background: transparent;
+        color: var(--ink);
+        font-size: 20px;
+        line-height: 1;
+        cursor: pointer;
+      }
+      #back:active {
+        background: #f3f4f6;
+      }
+      #name {
+        flex: 1 1 auto;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        font-size: 14px;
+        font-weight: 500;
+      }
+      #hint {
+        flex: 0 0 auto;
+        padding-right: 8px;
+        font-size: 11px;
+        color: var(--muted);
+      }
+      #editor {
+        flex: 1 1 auto;
+        min-height: 0;
+        position: relative;
+      }
+      #editor iframe {
+        border: 0;
+        width: 100%;
+        height: 100%;
+        display: block;
+      }
+      #state {
+        position: absolute;
+        inset: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 24px;
+        background: var(--surface);
+      }
+      #state[hidden] {
+        display: none;
+      }
+      .card {
+        width: 100%;
+        max-width: 380px;
+        text-align: center;
+      }
+      .card .title {
+        font-size: 16px;
+        font-weight: 600;
+        margin-bottom: 6px;
+        word-break: break-word;
+      }
+      .card p {
+        font-size: 13px;
+        line-height: 1.5;
+        color: var(--muted);
+        margin: 0 0 16px;
+      }
+      .spinner {
+        width: 26px;
+        height: 26px;
+        margin: 0 auto 12px;
+        border: 3px solid var(--line);
+        border-top-color: var(--accent);
+        border-radius: 50%;
+        animation: spin 0.9s linear infinite;
+      }
+      @keyframes spin {
+        to {
+          transform: rotate(360deg);
+        }
+      }
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        height: 38px;
+        padding: 0 16px;
+        margin: 4px 4px 0;
+        border-radius: 8px;
+        border: 1px solid var(--line);
+        background: var(--surface);
+        color: var(--ink);
+        font-size: 13px;
+        font-weight: 500;
+        text-decoration: none;
+        cursor: pointer;
+      }
+      .btn.primary {
+        background: var(--accent);
+        border-color: var(--accent);
+        color: #fff;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="bar">
+      <button id="back" type="button" aria-label="Back">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6" /></svg>
+      </button>
+      <div id="name">Document</div>
+      <div id="hint">Saves to the same file</div>
+    </div>
+
+    <div id="editor">
+      <div id="state">
+        <div class="card">
+          <div class="spinner" id="spinner"></div>
+          <div class="title" id="state-title">Opening your document&hellip;</div>
+          <p id="state-text">This takes a moment the first time.</p>
+          <div id="state-actions" hidden>
+            <button class="btn primary" type="button" id="retry">Try again</button>
+            <a class="btn" id="download" href="#">Download</a>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <script src="/web-apps/apps/api/documents/api.js?v=1"></script>
+    <script>
+      (function () {
+        var params = new URLSearchParams(window.location.search);
+        var file = params.get("file") || "";
+        var embed = params.get("embed") === "1";
+        var editor = null;
+        var opened = false;
+
+        if (!embed) document.body.classList.add("standalone");
+
+        var elName = document.getElementById("name");
+        var elState = document.getElementById("state");
+        var elTitle = document.getElementById("state-title");
+        var elText = document.getElementById("state-text");
+        var elActions = document.getElementById("state-actions");
+        var elSpinner = document.getElementById("spinner");
+        var elDownload = document.getElementById("download");
+
+        function back() {
+          if (embed) {
+            try {
+              window.parent.postMessage({ source: "hackabi-office", type: "close" }, "*");
+              return;
+            } catch (e) {
+              /* fall through to the normal back button */
+            }
+          }
+          if (history.length > 1) history.back();
+          else window.location.href = "/drive";
+        }
+
+        document.getElementById("back").addEventListener("click", back);
+        document.getElementById("retry").addEventListener("click", function () {
+          window.location.reload();
+        });
+
+        function fail(title, text) {
+          elSpinner.style.display = "none";
+          elTitle.textContent = title;
+          elText.textContent = text;
+          elActions.hidden = false;
+        }
+
+        function resize() {
+          if (editor && editor.resize) {
+            try {
+              editor.resize();
+            } catch (e) {
+              /* the editor is not up yet */
+            }
+          }
+        }
+
+        window.addEventListener("resize", resize);
+        window.addEventListener("orientationchange", function () {
+          setTimeout(resize, 250);
+        });
+
+        if (!file) {
+          fail("No document chosen", "Open a Word file from Drive to edit it here.");
+          return;
+        }
+
+        elDownload.href =
+          "/api/method/suite.drive.api.files.get_file_content?entity_name=" +
+          encodeURIComponent(file) +
+          "&trigger_download=1";
+
+        fetch(
+          "/api/method/suite.drive.api.office.editor_config?file=" +
+            encodeURIComponent(file),
+          { credentials: "same-origin", headers: { Accept: "application/json" } }
+        )
+          .then(function (response) {
+            if (response.status === 403 || response.status === 401) {
+              throw new Error("Your session has expired. Open the app again and sign in.");
+            }
+            return response.json().then(function (body) {
+              if (!response.ok || !body || !body.message) {
+                throw new Error(
+                  (body && body.exception && body.exception.split("\n")[0]) ||
+                    (body && body._server_messages) ||
+                    "This file could not be opened."
+                );
+              }
+              return body.message;
+            });
+          })
+          .then(function (payload) {
+            elName.textContent = payload.title || "Document";
+            document.title = (payload.title || "Document") + " \u2013 Suite";
+            if (!payload.config || !payload.config.document) {
+              throw new Error("This file type cannot be edited here.");
+            }
+            if (!window.DocsAPI) {
+              throw new Error(
+                "The editor is still starting. Try again in a moment."
+              );
+            }
+
+            var config = payload.config;
+            config.token = payload.token;
+            config.events = {
+              onAppReady: function () {
+                opened = true;
+                elState.hidden = true;
+                setTimeout(resize, 50);
+              },
+              onDocumentReady: function () {
+                opened = true;
+                elState.hidden = true;
+              },
+              onRequestClose: function () {
+                back();
+              },
+              onError: function (event) {
+                var data = (event && event.data) || {};
+                if (opened) {
+                  // The editor is already usable; a transient error here is
+                  // not worth tearing the document down for.
+                  console.warn("Office editor:", data);
+                  return;
+                }
+                fail(
+                  "Cannot open this document",
+                  data["errorDescription"] ||
+                    "The editor could not start. Download the file and try again."
+                );
+              },
+            };
+
+            editor = new DocsAPI.DocEditor("editor", config);
+
+            setTimeout(function () {
+              if (!opened) {
+                fail(
+                  "The editor did not start",
+                  "Your connection may have dropped, or the document is very large. Try again, or download the file."
+                );
+              }
+            }, 45000);
+
+            window.addEventListener("message", function (event) {
+              if (event.origin !== window.location.origin) return;
+              if (event.data && event.data.source === "hackabi-office") {
+                elState.hidden = true;
+              }
+            });
+          })
+          .catch(function (error) {
+            fail("Cannot open this document", error.message || "Something went wrong.");
+          });
+      })();
+    </script>
+  </body>
+</html>
