@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 132 132" fill="none">
+  <defs>
+    <linearGradient id="hoBlue" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#00AEEF" />
+      <stop offset="100%" stop-color="#001F54" />
+    </linearGradient>
+    <linearGradient id="hoAmber" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFBF00" />
+      <stop offset="100%" stop-color="#FF8C00" />
+    </linearGradient>
+  </defs>
+  <g transform="translate(6, 11)">
+    <path d="M40 10 C50 0 70 0 80 10 L110 35 C120 45 120 65 110 75 L80 100 C70 110 50 110 40 100 L10 75 C0 65 0 45 10 35 Z" fill="url(#hoBlue)" />
+    <path d="M35 60 L60 35 L85 60 L85 90 L35 90 Z" fill="#FFFFFF" />
+    <rect x="50" y="55" width="8" height="8" rx="1.5" fill="#001F54" />
+    <rect x="62" y="55" width="8" height="8" rx="1.5" fill="#001F54" />
+    <rect x="50" y="67" width="8" height="8" rx="1.5" fill="#001F54" />
+    <rect x="62" y="67" width="8" height="8" rx="1.5" fill="#001F54" />
+    <path d="M20 90 L100 50 L75 85 L50 80 Z" fill="url(#hoAmber)" />
+    <path d="M20 90 L50 80 L40 95 Z" fill="#4682B4" />
+  </g>
+</svg>

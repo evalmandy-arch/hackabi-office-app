@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html
+  lang="en"
+  data-theme-mode="{{ desk_theme.lower() if desk_theme else 'light' }}"
+  data-theme="{{ desk_theme.lower() if desk_theme else 'light' }}"
+>
+  <head>
+    <script>
+      if (document.documentElement.dataset.theme === 'automatic') {
+        document.documentElement.dataset.theme = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
+      }
+    </script>
+    <meta charset="UTF-8" />
+    <title>Home Office</title>
+    <meta name="description" content="Home Office — Your Digital Workspace." />
+    <link rel="icon" type="image/svg+xml" href="/src/assets/app-logos/suite.svg" />
+    <!-- viewport-fit=cover: draw edge-to-edge in iOS standalone — required for the
+         env(safe-area-inset-*) paddings to be non-zero at all.
+
+         interactive-widget=resizes-content: the on-screen keyboard shrinks the layout viewport
+         instead of leaving it full-height and sliding the visible part around underneath. Without
+         it a full-screen pane runs on under the keyboard, and iOS pans the whole page to reveal a
+         focused field — the compose sheet jumping on every focus change. -->
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-content"
+    />
+    <!-- Status-bar/browser-chrome color; kept in sync with the active scheme at
+         runtime (see mail's MailLayout) so the bar never sits white over a dark app. -->
+    <meta
+      name="theme-color"
+      content="{{ '#0b1220' if desk_theme and desk_theme.lower() == 'dark' else '#001f54' }}"
+    />
+    <!-- No manifest / standalone metas here on purpose: this shell is shared by
+         all seven apps, and only those with a phone layout offer the install.
+         The router attaches the suite's set on entering one of them and removes
+         it on leaving (see router/index.ts setPwaTags). -->
+  </head>
+  <body>
+    <div id="app" class="h-screen"></div>
+    <div id="modals"></div>
+    <div id="popovers"></div>
+
+    <script>
+      window.csrf_token = '{{ csrf_token }}'
+    </script>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

@@ -13,6 +13,14 @@ captures/
 Thumbs.db
 .DS_Store
 
+## Local working copies / build output
+_brand/
+server/suite/public/frontend/
+server/suite/www/suite.html
+server/suite/www/service-worker.js
+server/node_modules/
+server/**/__pycache__/
+
 ## Signing material
 ## app/keystore/hackabi.jks IS committed on purpose: CI must sign every build
 ## with the same key, otherwise Android rejects each update as a different app.

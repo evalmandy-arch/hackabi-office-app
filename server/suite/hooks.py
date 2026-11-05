@@ -4,10 +4,10 @@ from . import __version__ as app_version
 # App metadata (Suite)
 # ============================================================================
 app_name = "suite"
-app_title = "Frappe Suite"
-app_publisher = "Frappe"
-app_description = "Frappe Suite"
-app_email = "developers@frappe.io"
+app_title = "Home Office"
+app_publisher = "Hackabi"
+app_description = "Your Digital Workspace."
+app_email = "hello@hackabi.com"
 app_license = "agpl-3.0"
 
 # ============================================================================
@@ -17,7 +17,7 @@ add_to_apps_screen = [
     {
         "name": "suite",
         "logo": "/assets/suite/frontend/logo.svg",
-        "title": "Frappe Suite",
+        "title": "Home Office",
         "route": "/suite",
     },
 ]
@@ -64,7 +64,8 @@ website_route_rules = [
     {"from_route": "/rooms/<path:app_path>", "to_route": "suite"},
     {"from_route": "/forms", "to_route": "suite"},
     {"from_route": "/forms/<path:app_path>", "to_route": "suite"},
-    {"from_route": "/f", "to_route": "suite"},
+    # Public form links (/f/<slug>) are rendered by the same SPA so they work
+    # for visitors without a session.
     {"from_route": "/f/<path:app_path>", "to_route": "suite"},
 ]
 

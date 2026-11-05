@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 132 132" fill="none">
+  <defs>
+    <linearGradient id="hoGray" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#E2E8F0" />
+      <stop offset="100%" stop-color="#718096" />
+    </linearGradient>
+    <linearGradient id="hoDarkGray" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#A0AEC0" />
+      <stop offset="100%" stop-color="#2D3748" />
+    </linearGradient>
+  </defs>
+  <g transform="translate(6, 11)">
+    <path d="M40 10 C50 0 70 0 80 10 L110 35 C120 45 120 65 110 75 L80 100 C70 110 50 110 40 100 L10 75 C0 65 0 45 10 35 Z" fill="url(#hoGray)" />
+    <path d="M35 60 L60 35 L85 60 L85 90 L35 90 Z" fill="#FFFFFF" />
+    <rect x="50" y="55" width="8" height="8" rx="1.5" fill="#2C2C2C" />
+    <rect x="62" y="55" width="8" height="8" rx="1.5" fill="#2C2C2C" />
+    <rect x="50" y="67" width="8" height="8" rx="1.5" fill="#2C2C2C" />
+    <rect x="62" y="67" width="8" height="8" rx="1.5" fill="#2C2C2C" />
+    <path d="M20 90 L100 50 L75 85 L50 80 Z" fill="url(#hoDarkGray)" />
+    <path d="M20 90 L50 80 L40 95 Z" fill="#4A5568" />
+  </g>
+</svg>

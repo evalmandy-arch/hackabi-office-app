@@ -1,0 +1,254 @@
+/* frappe-ui/style.css already provides @tailwind base/components/utilities + Inter.
+   Home Office design tokens (bg-surface-*, text-ink-*, border-outline-*) are
+   frappe-ui CSS-layer classes in the beta line — use them in markup (see
+   SuiteLayout.vue), NOT via @apply (they are not registered Tailwind color
+   utilities).
+
+   Brand: Deep Navy #001F54, Blue #4682B4, Sky Blue #00AEEF, Amber #FFBF00,
+   Slate Gray #4A5568, Charcoal #2C2C2C. Headings: Playfair Display.
+   Body: Source Sans Pro. Tagline: "Your Digital Workspace." */
+@import 'frappe-ui/style.css';
+
+/* ---------------------------------------------------------------------------
+   Fonts (self-hosted so the app works offline and without Google Fonts)
+   --------------------------------------------------------------------------- */
+@font-face {
+  font-family: 'Playfair Display';
+  font-style: normal;
+  font-weight: 600 700;
+  font-display: swap;
+  src: url('./assets/fonts/playfair-display-latin.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Source Sans Pro';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('./assets/fonts/source-sans-pro-400-latin.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Source Sans Pro';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url('./assets/fonts/source-sans-pro-600-latin.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Source Sans Pro';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url('./assets/fonts/source-sans-pro-700-latin.woff2') format('woff2');
+}
+
+/* ---------------------------------------------------------------------------
+   Home Office palette
+   Overrides the frappe-ui token variables after its stylesheet, so the whole
+   suite (shell + every app) picks up the brand without touching component code.
+   --------------------------------------------------------------------------- */
+:root {
+  --surface-base: #ffffff;
+  --surface-sidebar: #f4f6f9;
+  --surface-elevation-1: #ffffff;
+  --surface-elevation-2: #ffffff;
+  --surface-elevation-3: #ffffff;
+
+  /* Neutral ramp, tinted toward Slate Gray / Charcoal. */
+  --surface-gray-1: #f7f8fa;
+  --surface-gray-2: #f1f3f6;
+  --surface-gray-3: #e7eaf0;
+  --surface-gray-4: #dce1e9;
+  --surface-gray-5: #c3cad5;
+  --surface-gray-6: #9aa3b1;
+  --surface-gray-7: #6b7585;
+  --surface-gray-8: #4a5568;
+  --surface-gray-9: #363f4c;
+  --surface-gray-10: #2c2c2c;
+
+  --ink-gray-1: #8a93a1;
+  --ink-gray-2: #7a8391;
+  --ink-gray-3: #6b7585;
+  --ink-gray-4: #5c6675;
+  --ink-gray-5: #4e5765;
+  --ink-gray-6: #414a57;
+  --ink-gray-7: #363f4c;
+  --ink-gray-8: #2c2c2c;
+  --ink-gray-9: #1a1f26;
+
+  --outline-gray-1: #edf0f4;
+  --outline-gray-2: #e2e6ec;
+  --outline-gray-3: #d5dae2;
+  --outline-gray-4: #c6cdd7;
+  --outline-gray-5: #b4bdc9;
+  --outline-gray-6: #9ea9b8;
+  --outline-gray-7: #8794a5;
+  --outline-gray-8: #6e7b8d;
+  --outline-gray-9: #556274;
+
+  /* Primary ramp: light tints -> Deep Navy. */
+  --surface-blue-1: #eaf4fd;
+  --surface-blue-2: #ddeefb;
+  --surface-blue-3: #c2e1f7;
+  --surface-blue-4: #9ccdf0;
+  --surface-blue-5: #2c5fa8;
+  --surface-blue-6: #001f54;
+  --surface-blue-7: #00173f;
+  --surface-blue-8: #001130;
+  --surface-blue-9: #000b22;
+  --surface-blue-10: #000614;
+
+  --ink-blue-1: #6fa9d6;
+  --ink-blue-2: #4d8fc4;
+  --ink-blue-3: #2f74ae;
+  --ink-blue-4: #145a94;
+  --ink-blue-5: #001f54;
+  --ink-blue-6: #001a47;
+  --ink-blue-7: #001438;
+  --ink-blue-8: #000f2a;
+  --ink-blue-9: #000a1c;
+  --ink-blue-10: #000611;
+
+  --outline-blue-1: #e3f0fa;
+  --outline-blue-2: #d2e7f7;
+  --outline-blue-3: #b7d9f0;
+  --outline-blue-4: #93c4e6;
+  --outline-blue-5: #6aa9d4;
+  --outline-blue-6: #4682b4;
+  --outline-blue-7: #356a96;
+  --outline-blue-8: #2a567a;
+  --outline-blue-9: #20425e;
+  --outline-blue-10: #182f43;
+}
+
+:root[data-theme='dark'] {
+  --surface-base: #0b1220;
+  --surface-sidebar: #0e1728;
+  --surface-elevation-1: #101a2b;
+  --surface-elevation-2: #16233a;
+  --surface-elevation-3: #1d2c46;
+
+  --surface-gray-1: #101a2b;
+  --surface-gray-2: #16233a;
+  --surface-gray-3: #1d2c46;
+  --surface-gray-4: #24344f;
+  --surface-gray-5: #2e405c;
+  --surface-gray-6: #3d5170;
+  --surface-gray-7: #556b8a;
+  --surface-gray-8: #7a8da8;
+  --surface-gray-9: #b9c6d6;
+  --surface-gray-10: #f1f5f9;
+
+  --ink-gray-1: #1a2333;
+  --ink-gray-2: #212c3e;
+  --ink-gray-3: #2a374b;
+  --ink-gray-4: #3a4961;
+  --ink-gray-5: #52627b;
+  --ink-gray-6: #7688a2;
+  --ink-gray-7: #9dabc0;
+  --ink-gray-8: #c6d1de;
+  --ink-gray-9: #eef2f7;
+
+  --outline-gray-1: #1b2434;
+  --outline-gray-2: #232e40;
+  --outline-gray-3: #2c384c;
+  --outline-gray-4: #39475e;
+  --outline-gray-5: #4a5a73;
+  --outline-gray-6: #5f7089;
+  --outline-gray-7: #7a8ca5;
+  --outline-gray-8: #9aaabf;
+  --outline-gray-9: #c2cedd;
+
+  --surface-blue-1: #071426;
+  --surface-blue-2: #0b1d36;
+  --surface-blue-3: #102848;
+  --surface-blue-4: #16345c;
+  --surface-blue-5: #1d4373;
+  --surface-blue-6: #24548f;
+  --surface-blue-7: #2c66ab;
+  --surface-blue-8: #3579c7;
+  --surface-blue-9: #4a90d9;
+  --surface-blue-10: #6faee8;
+
+  --ink-blue-1: #6faee8;
+  --ink-blue-2: #86bdec;
+  --ink-blue-3: #9cc9ee;
+  --ink-blue-4: #b3d6f2;
+  --ink-blue-5: #c6e1f6;
+  --ink-blue-6: #d9ebfa;
+  --ink-blue-7: #e6f2fc;
+  --ink-blue-8: #f0f7fd;
+  --ink-blue-9: #f7fbff;
+  --ink-blue-10: #ffffff;
+
+  --outline-blue-1: #0d1c33;
+  --outline-blue-2: #122645;
+  --outline-blue-3: #183257;
+  --outline-blue-4: #1e406c;
+  --outline-blue-5: #285387;
+  --outline-blue-6: #3568a5;
+  --outline-blue-7: #4a82c2;
+  --outline-blue-8: #6a9bd3;
+  --outline-blue-9: #93b9e4;
+  --outline-blue-10: #b8d3ef;
+}
+
+/* ---------------------------------------------------------------------------
+   Type
+   --------------------------------------------------------------------------- */
+body,
+button,
+input,
+select,
+textarea {
+  font-family: 'Source Sans Pro', ui-sans-serif, system-ui, -apple-system,
+    'Segoe UI', sans-serif;
+}
+
+h1,
+h2,
+h3,
+h4,
+h5,
+h6,
+.font-display {
+  font-family: 'Playfair Display', Georgia, 'Times New Roman', serif;
+}
+
+/* Brand wordmark used by the launcher and setup screens. The lockup on the
+   identity board sets "Home Office" in Source Sans Pro Bold, two lines. */
+.brand-wordmark {
+  font-family: 'Source Sans Pro', ui-sans-serif, system-ui, sans-serif;
+  letter-spacing: -0.035em;
+}
+
+html,
+body,
+#app {
+  height: 100%;
+}
+
+/* setupTheme adds this for one frame so a theme switch doesn't animate. */
+html.theme-switching,
+html.theme-switching * {
+  transition: none !important;
+}
+
+/* Lets the UA theme scrollbars, form controls and canvas backgrounds. */
+:root[data-theme='light'] {
+  color-scheme: light;
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+}
+
+* {
+  scrollbar-width: thin;
+}
+
+body {
+  margin: 0;
+}

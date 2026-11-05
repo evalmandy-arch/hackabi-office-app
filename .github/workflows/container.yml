@@ -1,11 +1,14 @@
 name: Build container image
 
-# Builds the patched Suite backend image and pushes it to GHCR.
+# Builds the Home Office image and pushes it to GHCR.
 #
 # The server runs on Ampere (linux/arm64), so the image is built for arm64
 # under QEMU. The heavy base image (frappe + erpnext + suite app) lives in
 # ghcr.io/evalmandy-arch/hackabi-suite-base and is only re-published by hand;
-# this workflow just re-applies server/suite/ on top and pushes the result.
+# this workflow re-applies our sources on top:
+#
+#   job `frontend`  builds the SPA from server/frontend (x86, fast)
+#   job `build`     layers server/suite + the built SPA onto the base image
 #
 # Runs when the server sources change (not on every Android-only commit, which
 # would burn ~15 Actions minutes per build) and on demand.
@@ -34,13 +37,57 @@ env:
   IMAGE: ghcr.io/evalmandy-arch/hackabi-suite-backend
 
 jobs:
+  frontend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install dependencies
+        working-directory: server
+        env:
+          YARN_NETWORK_TIMEOUT: 600000
+        run: yarn install --frozen-lockfile
+
+      - name: Build SPA
+        working-directory: server
+        env:
+          NODE_OPTIONS: --max-old-space-size=6144
+        run: yarn build
+
+      # The image job drops this next to the Python package so the Dockerfile
+      # COPY picks it up; the served paths are /assets/suite/frontend/*.
+      - name: Upload built assets
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontend-dist
+          retention-days: 3
+          path: |
+            server/suite/public/frontend
+            server/suite/www/suite.html
+            server/suite/www/service-worker.js
+
   build:
+    needs: frontend
     runs-on: ubuntu-latest
     timeout-minutes: 60
 
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
+      - name: Download built SPA
+        uses: actions/download-artifact@v4
+        with:
+          name: frontend-dist
+          path: server/suite
 
       # The base image is ~6.5 GB, so reclaim the toolchains we do not need.
       - name: Free disk space

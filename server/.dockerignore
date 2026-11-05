@@ -1,0 +1,11 @@
+# The Docker build only needs the Python package in ./suite plus check.py.
+# The frontend sources (and its 1 GB node_modules) are built by CI into
+# suite/public/frontend and suite/www before this image is built.
+frontend
+package.json
+yarn.lock
+node_modules
+**/node_modules
+**/__pycache__
+**/*.pyc
+.git
