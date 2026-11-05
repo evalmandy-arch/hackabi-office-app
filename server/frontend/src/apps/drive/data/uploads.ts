@@ -2,8 +2,13 @@ import { computed, ref } from 'vue'
 
 export const uploads = ref<Array<Record<string, unknown>>>([])
 
+// Uploads held in the offline outbox (bytes in IndexedDB). They are not
+// "in progress" — nothing is being sent — and they are not failures.
+export const uploadsPending = computed(() =>
+  uploads.value.filter((u) => u.pending && !u.completed && !u.error),
+)
 export const uploadsInProgress = computed(() =>
-  uploads.value.filter((u) => !u.completed && !u.error),
+  uploads.value.filter((u) => !u.pending && !u.completed && !u.error),
 )
 export const uploadsCompleted = computed(() =>
   uploads.value.filter((u) => u.completed && !u.error),

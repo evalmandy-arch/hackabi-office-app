@@ -7,7 +7,11 @@
       :class="[collapsed ? 'cursor-pointer' : 'mb-4']"
       @click="collapsed = false"
     >
-      <div v-if="uploadsInProgress.length > 0" class=" truncate text-lg-medium">
+      <div v-if="uploadsPending.length > 0" class=" truncate text-lg-medium">
+        Waiting for internet connection
+        <span v-if="uploadsPending.length > 1">({{ uploadsPending.length }})</span>
+      </div>
+      <div v-else-if="uploadsInProgress.length > 0" class=" truncate text-lg-medium">
         Uploading {{ uploadsInProgress.length }}
         {{ uploadsInProgress.length == 1 ? 'file' : 'files' }}
       </div>
@@ -46,10 +50,11 @@
               :icon="upload.error ? LucideInfo : LucideFolderOpenDot"
             />
             <ProgressRing
-              v-if="!upload.completed && !upload.error"
+              v-if="!upload.pending && !upload.completed && !upload.error"
               :radius="13"
               :progress="Math.min(upload.progress, 98)"
             />
+            <LucideClock v-if="upload.pending" class="size-4 text-ink-gray-5" />
             <Button
               v-if="upload.error"
               variant="ghost"
@@ -94,7 +99,8 @@ import LucideMinus from '~icons/lucide/minus'
 import LucideFolderOpenDot from '~icons/lucide/folder-open-dot'
 import LucideX from '~icons/lucide/x'
 import LucideRefreshCcw from '~icons/lucide/refresh-ccw'
-import { uploadsInProgress, uploadsCompleted, uploadsFailed, clearUploads } from '@/apps/drive/data/uploads'
+import LucideClock from '~icons/lucide/clock'
+import { uploadsPending, uploadsInProgress, uploadsCompleted, uploadsFailed, clearUploads } from '@/apps/drive/data/uploads'
 import { useRouter } from 'vue-router'
 import { ref } from 'vue'
 
@@ -106,7 +112,11 @@ const selectedUpload = ref(null)
 const router = useRouter()
 
 const currentTabGetter = () => {
-  return uploadsFailed.value.concat(uploadsInProgress.value, uploadsCompleted.value)
+  return uploadsPending.value.concat(
+    uploadsFailed.value,
+    uploadsInProgress.value,
+    uploadsCompleted.value,
+  )
 }
 
 const openFile = (upload) => {

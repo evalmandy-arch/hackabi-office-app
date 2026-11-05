@@ -4,11 +4,13 @@
 <script setup>
 import { ref, onMounted, onBeforeUnmount, inject, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import { addUpload, updateUpload } from '@/apps/drive/data/uploads'
+import { toast } from 'frappe-ui'
+import { addUpload, updateUpload, uploads } from '@/apps/drive/data/uploads'
 import { currentFolder } from '@/apps/drive/data/currentFolder'
 import Dropzone from 'dropzone'
 import { storageBar } from '@/apps/drive/resources/files'
 import { useEmitter } from '@/apps/drive/utils/useEmitter'
+import { isOffline, onQueueFlush, queueUpload, PENDING_LABEL } from '@/utils/offline'
 
 const route = useRoute()
 defineEmits(['success'])
@@ -16,6 +18,7 @@ defineEmits(['success'])
 const dropzone = ref()
 const computedFullPath = ref('')
 const emitter = inject('emitter')
+let stopFlush = null
 
 watch(route, (to) => {
   if (!dropzone.value) return
@@ -154,6 +157,28 @@ onMounted(() => {
 
   dropzone.value.on('addedfile', function (file) {
     file.parent = currentFolder.value.name
+
+    // No signal: keep the bytes in the outbox instead of starting a request
+    // that can only fail. The tracker shows it as "waiting for internet".
+    if (isOffline()) {
+      const parent = file.parent || ''
+      dropzone.value.removeFile(file)
+      queueUpload(file, { parent, label: file.name }).then((queued) => {
+        if (queued) {
+          addUpload({
+            uuid: `pending-${Date.now()}-${Math.random().toString(36).slice(2)}`,
+            name: file.name,
+            progress: 0,
+            pending: true,
+          })
+          toast.info(`${file.name} is ${PENDING_LABEL.toLowerCase()}.`)
+        } else {
+          toast.info(PENDING_LABEL)
+        }
+      })
+      return
+    }
+
     emitter.emit('refresh')
     addUpload({
       uuid: file.upload.uuid,
@@ -176,6 +201,16 @@ onMounted(() => {
       const k = rootFolderFullPath(a)
       file.newFullPath = newFullPathName(k, computedFullPath.value, a)
     }
+  })
+
+  // When the outbox drains, the queued files are on the server: mark their
+  // tracker rows done and refresh the folder.
+  stopFlush = onQueueFlush(({ sent }) => {
+    if (!sent) return
+    for (const pending of uploads.value.filter((u) => u.pending)) {
+      updateUpload({ uuid: pending.uuid, pending: false, completed: true })
+    }
+    emitter.emit('fetchFolderContents')
   })
   dropzone.value.on('queuecomplete', function () {
     dropzone.value.files = dropzone.value.files.filter((file) => file.status === Dropzone.ERROR)
@@ -269,6 +304,7 @@ useEmitter('uploadFolder', () => {
 })
 
 onBeforeUnmount(() => {
+  if (stopFlush) stopFlush()
   dropzone.value.destroy()
 })
 </script>

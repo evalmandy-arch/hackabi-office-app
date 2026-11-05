@@ -273,10 +273,11 @@ import { onBeforeRouteLeave, useRouter } from 'vue-router'
 import { EditorContent } from '@tiptap/vue-3'
 import {
 	CalendarClock, ChevronDown, ChevronUp, EllipsisVertical, Paperclip, SendHorizontal, Trash2, X, } from 'lucide-vue-next'
-import { Button, Combobox } from 'frappe-ui'
+import { Button, Combobox, toast } from 'frappe-ui'
 import { Icon as FeatherIcon, TextEditor, TextEditorFixedMenu } from 'frappe-ui/experimental'
 
 import { formatBytes, raiseToast } from '@/apps/mail/utils'
+import { isOffline, PENDING_LABEL } from '@/utils/offline'
 import { useKeyboardInsets } from '@/composables/useKeyboardInsets'
 import { useTextEditorButtons } from '@/apps/mail/utils/composables'
 import { CustomImageExtension, CustomParagraphExtension, uploadFunction } from '@/apps/mail/utils/text-editor'
@@ -516,6 +517,11 @@ const onFilesSelected = async (e: Event) => {
 	const input = e.target as HTMLInputElement
 	const files = Array.from(input.files ?? [])
 	input.value = ''
+
+	if (isOffline()) {
+		toast.info(PENDING_LABEL)
+		return
+	}
 
 	for (const file of files) {
 		pendingUploads.value++

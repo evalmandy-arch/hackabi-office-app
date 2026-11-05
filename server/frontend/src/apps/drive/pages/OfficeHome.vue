@@ -114,6 +114,7 @@ import {
 } from 'lucide-vue-next'
 
 import { appPageMeta } from '@/utils/documentTitle'
+import { isOffline, queueUpload, PENDING_LABEL } from '@/utils/offline'
 
 const props = defineProps({
   kind: { type: String, default: 'word' },
@@ -209,6 +210,10 @@ function go(result) {
 
 async function createNew() {
   if (!createKind.value || creating.value) return
+  if (isOffline()) {
+    toast.info(PENDING_LABEL)
+    return
+  }
   creating.value = true
   try {
     const result = await call('suite.drive.api.office.create', {
@@ -248,6 +253,16 @@ async function uploadPicked(event) {
   const file = event.target.files?.[0]
   event.target.value = ''
   if (!file) return
+
+  if (isOffline()) {
+    const queued = await queueUpload(file, { label: file.name })
+    toast.info(
+      queued
+        ? `${file.name} is ${PENDING_LABEL.toLowerCase()}.`
+        : PENDING_LABEL,
+    )
+    return
+  }
 
   uploading.value = true
   try {

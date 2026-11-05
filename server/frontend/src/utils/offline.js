@@ -203,10 +203,17 @@ export async function uploadBlob(blob, name, parent, mime, modified) {
 // ---------------------------------------------------------------------------
 
 const listeners = new Set()
+const flushListeners = new Set()
 
 export function onQueueChange(listener) {
   listeners.add(listener)
   return () => listeners.delete(listener)
+}
+
+/** Called after a flush attempt with `{ sent, left, dropped }`. */
+export function onQueueFlush(listener) {
+  flushListeners.add(listener)
+  return () => flushListeners.delete(listener)
 }
 
 async function notify() {
@@ -342,7 +349,15 @@ export async function flushQueue() {
     }
   }
   await notify()
-  return { sent, left: await queueCount(), dropped }
+  const result = { sent, left: await queueCount(), dropped }
+  for (const listener of flushListeners) {
+    try {
+      listener(result)
+    } catch {
+      // A broken listener must not stop the queue.
+    }
+  }
+  return result
 }
 
 /**
