@@ -18,6 +18,7 @@ on:
     branches: [ main ]
     paths:
       - 'server/**'
+      - '!server/**/*.md'
       - '.github/workflows/container.yml'
   pull_request:
     paths:

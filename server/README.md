@@ -42,21 +42,25 @@ top, so an image build takes a couple of minutes instead of an hour.
    docker exec frappe-backend-1 bench --site desk.hackabi.com clear-cache
    ```
 
-3. **If the frontend changed**, either pull the image (it now contains the
-   built assets) or deploy the assets directly:
+   The image now contains the built SPA, so **both** the backend and the nginx
+   frontend must be recreated (not just restarted) after a pull:
 
    ```bash
-   ./server/build-frontend.sh          # on the server checkout
-   rsync -a --delete server/suite/public/frontend/ \
-         /root/suite-web/suite/public/frontend/
-   cp server/suite/www/suite.html        /root/suite-web/suite/www/
-   cp server/suite/www/service-worker.js /root/suite-web/suite/www/
-   docker compose -f /root/frappe-compose.yml restart frontend backend
+   docker compose -f frappe-compose.yml up -d --force-recreate backend frontend
    ```
 
-   The `/root/suite-web` files are bind-mounted read-only into the container;
-   that is what the live site serves today. Restart `frontend` and `backend`
-   after replacing a whole directory (Docker keeps the old inode otherwise).
+   `restart` keeps the old container config and the old files; `--force-recreate`
+   is what makes the new asset hashes line up with the new `index.html`.
+
+4. **Two sites, one bench:**
+
+   ```bash
+   docker exec frappe-backend-1 bench --site desk.hackabi.com clear-cache
+   docker exec frappe-backend-1 bench --site erp.hackabi.com clear-cache
+   ```
+
+   `desk.hackabi.com` serves Home Office only (frappe + suite);
+   `erp.hackabi.com` serves ERPNext + Helpdesk.
 
 ## Local build (optional)
 
