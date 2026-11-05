@@ -36,7 +36,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /**
- * Thin Android shell around the live Frappe Suite.
+ * Thin Android shell around the live Home Office site.
  *
  * It deliberately contains no business logic and no third-party libraries: the
  * site is the app. This layer exists only for the things a PWA cannot do on
@@ -50,7 +50,7 @@ import java.util.concurrent.Executors;
  */
 public class MainActivity extends Activity {
 
-    private static final String HOST = "desk.hcbs.com.ng";
+    private static final String HOST = "desk.hackabi.com";
     private static final String BASE = "https://" + HOST;
     private static final String HOME = BASE + "/suite";
     private static final String DRIVE = BASE + "/drive";

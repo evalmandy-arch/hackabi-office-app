@@ -1,9 +1,16 @@
-# Hackabi Suite — Android shell
+# Home Office
 
-A thin, dependency-free Android WebView app around **https://hackabidesk.duckdns.org/suite**.
+The phone app and the server sources for **Home Office — Your Digital Workspace.**
 
-The site *is* the app. This container exists only for the things a PWA cannot do on
-Android:
+| Folder | What it is |
+|---|---|
+| `app/` | The Android app: a thin WebView shell around **https://desk.hackabi.com/suite** |
+| `server/` | Everything customised on the server: branded SPA source, Suite Python package, image recipe |
+
+## The phone app
+
+A thin, dependency-free Android WebView app. The site *is* the app; the shell
+exists only for the things a PWA cannot do on Android:
 
 | Feature | How |
 |---|---|
@@ -13,12 +20,16 @@ Android:
 | **Back** returns to the tray, never exits | `onBackPressed` → `goBack()` → `moveTaskToBack()` |
 | Real **downloads** (PDFs, attachments) | `DownloadManager`, with the session cookie attached |
 | Session survives restarts | WebView cookie store + `CookieManager.flush()` |
-| **Meet opens in Chrome** | `/meet` paths handed to `ACTION_VIEW` — WebRTC is fragile in WebView |
+| **Meet stays inside the app** | Camera + microphone are granted to the WebView so Meet can run there |
 
 No Capacitor, no Cordova, no AndroidX, no third-party libraries: the APK is a few
 hundred KB and cold-starts in the time it takes to reach the network.
 
-## Build
+The launcher icon, round icon and splash screen are generated from
+`server/frontend/src/assets/brand/home-office-icon.svg` on a Deep Navy
+(`#001F54`) background.
+
+### Build
 
 CI builds on every push to `main` and on manual dispatch:
 
@@ -27,10 +38,10 @@ CI builds on every push to `main` and on manual dispatch:
 Download the zip, unzip, and install `app-debug.apk` on the phone
 (allow "install unknown apps" for your file manager or browser when prompted).
 
-The debug APK is signed with a throwaway debug key. That is fine for sideloading.
-If this ever goes to the Play Store, add a real keystore as CI secrets — see below.
+The APK is signed with the sideload key committed at `app/keystore/hackabi.jks`,
+so a new build installs over the previous one. Keep that file.
 
-## Local build (optional)
+### Local build (optional)
 
 Needs JDK 17 + the Android SDK. `local.properties` must point at your SDK:
 
@@ -44,13 +55,28 @@ Then:
 gradle :app:assembleDebug
 ```
 
-## Changing the server
+### Changing the server
 
 Everything is in `MainActivity.java`:
 
 ```java
-private static final String HOST = "hackabidesk.duckdns.org";
+private static final String HOST = "desk.hackabi.com";
 ```
+
+## The server
+
+See [`server/README.md`](server/README.md) for the image, the SPA build and the
+deploy steps. Short version: push to `main`, CI publishes
+`ghcr.io/evalmandy-arch/hackabi-suite-backend:latest`, then on `mandy1`:
+
+```bash
+cd /root
+docker compose -f frappe-compose.yml pull backend frontend
+docker compose -f frappe-compose.yml up -d backend frontend
+```
+
+Two sites share one bench: **desk.hackabi.com** runs Home Office only, and
+**erp.hackabi.com** runs ERPNext + Helpdesk.
 
 ## Release signing (later)
 

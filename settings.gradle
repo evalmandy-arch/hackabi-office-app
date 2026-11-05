@@ -14,5 +14,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "HackabiSuite"
+rootProject.name = "HomeOffice"
 include ':app'
