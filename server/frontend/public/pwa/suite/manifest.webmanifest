@@ -2,7 +2,7 @@
   "id": "/mail",
   "name": "Home Office",
   "short_name": "Home Office",
-  "description": "Your Digital Workspace — mail, calendar, files and more.",
+  "description": "Mail, calendar, files, meetings and documents in one place.",
   "display": "standalone",
   "start_url": "/suite/start",
   "scope": "/",
@@ -13,13 +13,25 @@
       "src": "icon-192.maskable.png",
       "sizes": "192x192",
       "type": "image/png",
-      "purpose": "any maskable"
+      "purpose": "any"
     },
     {
       "src": "icon-512.maskable.png",
       "sizes": "512x512",
       "type": "image/png",
-      "purpose": "any maskable"
+      "purpose": "any"
+    },
+    {
+      "src": "icon-192.maskable.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "icon-512.maskable.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
     }
   ]
 }

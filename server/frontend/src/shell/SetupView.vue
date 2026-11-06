@@ -205,7 +205,7 @@ onUnmounted(() => {
 })
 
 const copy: Record<Step, { title: string; subtitle: string }> = {
-  welcome: { title: __('Welcome to Home Office'), subtitle: __('Your Digital Workspace — everything your team needs, all in one place.') },
+  welcome: { title: __('Welcome to Home Office'), subtitle: __('Mail, calendar, files, meetings and documents in one place.') },
   workspace: { title: __('Set up your workspace'), subtitle: __('Make it yours with a name and logo.') },
   invite: { title: __("Let's invite your team"), subtitle: __('Add teammates and explore Suite together.') },
   ready: { title: __("You're all set!"), subtitle: __('Your workspace is ready. Time to dive in.') },

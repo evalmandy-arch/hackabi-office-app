@@ -24,7 +24,9 @@ any document it did not hand out.
 
 Co-editing is real, not a flag: ``_session_key`` keeps one document key for as
 long as somebody is inside the document, and ``_end_session`` drops it when the
-last editor leaves, so the next open reads the bytes we saved.
+last editor leaves. The key is derived from the file's version, so reopening an
+unchanged document reuses the document server's converted copy instead of
+converting it again.
 """
 
 import base64
@@ -58,7 +60,9 @@ TOKEN_TTL = 12 * 3600
 # How long an editing session keeps one document key.  While people are in the
 # document the key must not change, or the server starts a second session and
 # the two editors overwrite each other.  When the last person leaves (callback
-# status 2) the key is dropped, so the next open re-reads the saved bytes.
+# status 2) the key is dropped.  The next key is derived from the file's
+# version, so an unchanged document reopens from the server's cache and a saved
+# document converts afresh.
 SESSION_TTL = 12 * 3600
 
 # Optional integrations.  Both stay off until a key is placed in the site
@@ -71,11 +75,31 @@ SIGN_CONFIG_KEY = "office_sign"
 # stay put for as long as somebody is inside the document, and change as soon as
 # the last person leaves so the next open reads the bytes we saved.
 def _session_key(doc) -> str:
+	"""One key per open session, stable for an unchanged version of the file.
+
+	While somebody is inside the document the key must not move, or the
+	server starts a second session and the editors overwrite each other.
+	Once everyone leaves, the same version of the file keeps the same key so
+	reopening reuses the document server's converted copy - that conversion
+	is what makes a second open slow. A save changes the content hash, so the
+	next open gets a fresh key and reads the bytes we just wrote.
+	"""
 	cache_key = f"office:session:{doc.name}"
 	key = frappe.cache.get_value(cache_key)
-	if not key:
-		key = frappe.generate_hash(length=20)
-		frappe.cache.set_value(cache_key, key, expires_in_sec=SESSION_TTL)
+	if key:
+		return key
+
+	version = "|".join(
+		str(part)
+		for part in (
+			doc.name,
+			doc.file_size,
+			getattr(doc, "content_hash", None),
+			getattr(doc, "file_modified", None) or doc.modified,
+		)
+	)
+	key = hashlib.sha1(version.encode()).hexdigest()[:20]
+	frappe.cache.set_value(cache_key, key, expires_in_sec=SESSION_TTL)
 	return key
 
 
@@ -257,10 +281,37 @@ def _file_type(doc) -> str:
 
 
 def _host() -> str:
+	"""The public origin the browser and the document server can reach.
+
+	Traefik terminates TLS and hands the app plain http, so
+	``request.host_url`` says ``http://`` even though the browser is on
+	https. ONLYOFFICE refuses to load an http logo into an https editor
+	(mixed content), so advertise https outside local development.
+	"""
+	configured = frappe.conf.get("host_name")
+	if configured:
+		configured = str(configured).rstrip("/")
+		return configured if "://" in configured else f"https://{configured}"
+
 	try:
-		return frappe.local.request.host_url.rstrip("/")
+		url = frappe.local.request.host_url.rstrip("/")
+		forwarded = (
+			frappe.local.request.headers.get("X-Forwarded-Proto") or ""
+		).split(",")[0].strip()
 	except Exception:  # noqa: BLE001 - no request, e.g. a scheduled job
-		return frappe.utils.get_url().rstrip("/")
+		url = frappe.utils.get_url().rstrip("/")
+		forwarded = ""
+
+	parts = urlsplit(url)
+	scheme = forwarded or parts.scheme
+	if scheme == "http" and parts.hostname not in {
+		"localhost",
+		"127.0.0.1",
+		"0.0.0.0",
+		"::1",
+	}:
+		scheme = "https"
+	return urlunsplit((scheme, parts.netloc, "", "", "")).rstrip("/")
 
 
 def _source_url(doc) -> str:
@@ -340,9 +391,10 @@ def editor_config(file: str):
 				"chat": False,
 				"comments": can_edit,
 				"plugins": False,
-				"customer": {"name": "Hackabi Suite", "www": base},
+				"customer": {"name": "Home Office", "www": base},
 				"logo": {
-					"image": f"{base}/assets/suite/frontend/pwa/suite/icon-192.png",
+					"image": f"{base}/assets/suite/brand/editor-logo.png",
+					"imageDark": f"{base}/assets/suite/brand/editor-logo-dark.png",
 					"url": f"{base}/suite",
 				},
 			},

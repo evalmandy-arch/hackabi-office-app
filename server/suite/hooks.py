@@ -6,7 +6,7 @@ from . import __version__ as app_version
 app_name = "suite"
 app_title = "Home Office"
 app_publisher = "Hackabi"
-app_description = "Your Digital Workspace."
+app_description = "Mail, calendar, files, meetings and documents."
 app_email = "hello@hackabi.com"
 app_license = "agpl-3.0"
 

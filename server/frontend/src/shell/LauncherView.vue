@@ -39,7 +39,6 @@
             <span class="block">Home</span>
             <span class="block">Office</span>
           </h1>
-          <p class="mt-3 text-sm text-ink-gray-5">{{ __('Your Digital Workspace.') }}</p>
         </div>
 
         <div class="mx-auto grid grid-cols-3 gap-x-10 gap-y-10 min-[480px]:grid-cols-4 min-[480px]:gap-x-20">
@@ -69,8 +68,8 @@ import { useRouter } from 'vue-router'
 import { SUITE_APPS } from '@/apps/registry'
 import { useStartMeeting } from '@/apps/meet/composables/useStartMeeting'
 import settingsLogo from '@/assets/app-logos/settings.svg'
-import brandIconLight from '@/assets/brand/home-office-icon.svg'
-import brandIconDark from '@/assets/brand/home-office-icon-dark.svg'
+import brandIconLight from '@/assets/brand/mark-navy.png'
+import brandIconDark from '@/assets/brand/mark-white.png'
 import { useCurrentUser, useSessionStore } from '@/boot/session'
 import { useThemeMenuOption } from '@/composables/useThemeMenuOption'
 import LauncherTile from '@/shell/LauncherTile.vue'

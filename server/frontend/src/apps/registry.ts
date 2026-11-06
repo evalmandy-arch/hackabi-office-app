@@ -17,7 +17,7 @@ import roomsLogo from '@/assets/app-logos/rooms.svg'
 import formsLogo from '@/assets/app-logos/forms.svg'
 import sheetsLogo from '@/assets/app-logos/sheets.svg'
 import slidesLogo from '@/assets/app-logos/slides.svg'
-import suiteLogo from '@/assets/app-logos/suite.svg'
+import appIcon from '@/assets/brand/app-icon.png'
 import writerLogo from '@/assets/app-logos/writer.svg'
 import { jmapUser, systemUser } from '@/boot/session'
 
@@ -45,7 +45,7 @@ export interface SuiteAppSwitcherItem {
   spa: boolean
 }
 
-export const SUITE_LOGO = suiteLogo
+export const SUITE_LOGO = appIcon
 
 export const SUITE_APPS: SuiteApp[] = [
   { id: 'drive', name: 'Drive', prefix: '/drive', logo: driveLogo },

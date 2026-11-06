@@ -6,7 +6,7 @@
 
    Brand: Deep Navy #001F54, Blue #4682B4, Sky Blue #00AEEF, Amber #FFBF00,
    Slate Gray #4A5568, Charcoal #2C2C2C. Headings: Playfair Display.
-   Body: Source Sans Pro. Tagline: "Your Digital Workspace." */
+   Body: Source Sans Pro. */
 @import 'frappe-ui/style.css';
 
 /* ---------------------------------------------------------------------------
@@ -217,11 +217,11 @@ h6,
   font-family: 'Playfair Display', Georgia, 'Times New Roman', serif;
 }
 
-/* Brand wordmark used by the launcher and setup screens. The lockup on the
-   identity board sets "Home Office" in Source Sans Pro Bold, two lines. */
+/* Brand wordmark used by the launcher and setup screens: "Home Office" set in
+   Playfair Display, two lines, matching the identity board's headline face. */
 .brand-wordmark {
-  font-family: 'Source Sans Pro', ui-sans-serif, system-ui, sans-serif;
-  letter-spacing: -0.035em;
+  font-family: 'Playfair Display', Georgia, 'Times New Roman', serif;
+  letter-spacing: -0.02em;
 }
 
 html,
