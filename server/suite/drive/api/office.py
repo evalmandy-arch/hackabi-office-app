@@ -283,35 +283,38 @@ def _file_type(doc) -> str:
 def _host() -> str:
 	"""The public origin the browser and the document server can reach.
 
-	Traefik terminates TLS and hands the app plain http, so
-	``request.host_url`` says ``http://`` even though the browser is on
-	https. ONLYOFFICE refuses to load an http logo into an https editor
-	(mixed content), so advertise https outside local development.
+	Behind Traefik the browser is on https even though the app sees a plain
+	http request, and ``host_name`` in the site config is not guaranteed to
+	resolve yet, so the origin of truth is the host the request actually came
+	in on (``X-Forwarded-Host`` when Traefik supplies it). Everything the
+	document server fetches - the document itself, the logo - must resolve
+	there, so a hostname that does not exist yet must never be baked in.
+
+	Falls back to the configured ``host_name`` only when there is no request
+	(a scheduled job), since that is the only address we know.
 	"""
-	configured = frappe.conf.get("host_name")
-	if configured:
-		configured = str(configured).rstrip("/")
-		return configured if "://" in configured else f"https://{configured}"
-
 	try:
-		url = frappe.local.request.host_url.rstrip("/")
-		forwarded = (
-			frappe.local.request.headers.get("X-Forwarded-Proto") or ""
-		).split(",")[0].strip()
+		req = frappe.local.request
 	except Exception:  # noqa: BLE001 - no request, e.g. a scheduled job
-		url = frappe.utils.get_url().rstrip("/")
-		forwarded = ""
+		req = None
 
-	parts = urlsplit(url)
-	scheme = forwarded or parts.scheme
-	if scheme == "http" and parts.hostname not in {
-		"localhost",
-		"127.0.0.1",
-		"0.0.0.0",
-		"::1",
-	}:
-		scheme = "https"
-	return urlunsplit((scheme, parts.netloc, "", "", "")).rstrip("/")
+	forwarded = (req.headers.get("X-Forwarded-Host") or "") if req is not None else ""
+	host = forwarded.split(",")[0].strip() if forwarded else (req.host if req is not None else "")
+	proto = (req.headers.get("X-Forwarded-Proto") or "").split(",")[0].strip() if req is not None else ""
+
+	if not host:
+		configured = frappe.conf.get("host_name")
+		if configured:
+			configured = str(configured).rstrip("/")
+			return configured if "://" in configured else f"https://{configured}"
+		return frappe.utils.get_url().rstrip("/")
+
+	if not proto:
+		proto = "http" if host.startswith(("localhost", "127.", "[::1]")) else "https"
+	elif proto == "http" and not host.startswith(("localhost", "127.", "[::1]")):
+		proto = "https"
+
+	return f"{proto}://{host}".rstrip("/")
 
 
 def _source_url(doc) -> str:
