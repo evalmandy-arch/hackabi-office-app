@@ -207,7 +207,7 @@
         // Office mark and strip the "ONLYOFFICE" suffix from the iframe title.
         // Safe to call repeatedly.
         function rebrandFrame() {
-          var frame = document.querySelector("#editor iframe");
+          var frame = document.querySelector("iframe");
           if (!frame) return false;
           try {
             var doc = frame.contentWindow && frame.contentWindow.document;
