@@ -348,6 +348,17 @@
 
             editor = new DocsAPI.DocEditor("editor", config);
 
+            // The editor rebuilds its own DOM more than once while it boots
+            // (fonts, theme, layout), so a one-shot rebrand would be lost.
+            // Poll while it warms up: cheap, idempotent, self-terminating.
+            var pollTicks = 0;
+            var rebrandPoll = window.setInterval(function () {
+              pollTicks += 1;
+              if (rebrandFrame() || pollTicks >= 60) {
+                window.clearInterval(rebrandPoll);
+              }
+            }, 500);
+
             setTimeout(function () {
               if (!opened) {
                 fail(
