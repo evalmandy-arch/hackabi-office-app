@@ -202,6 +202,34 @@
         var elSpinner = document.getElementById("spinner");
         var elDownload = document.getElementById("download");
 
+        // Rebrand the same-origin editor iframe: the header logo is a fixed
+        // background image (header-logo_s.svg), so replace it with the Home
+        // Office mark and strip the "ONLYOFFICE" suffix from the iframe title.
+        // Safe to call repeatedly.
+        function rebrandFrame() {
+          var frame = document.querySelector("#editor iframe");
+          if (!frame) return false;
+          try {
+            var doc = frame.contentWindow && frame.contentWindow.document;
+            if (!doc || !doc.getElementById("header-logo")) return false;
+            var style = doc.getElementById("ho-rebrand");
+            if (!style) {
+              style = doc.createElement("style");
+              style.id = "ho-rebrand";
+              style.textContent =
+                "#header-logo i{background-image:url('/assets/suite/brand/editor-logo-light.png') !important;background-size:contain !important;background-position:left center;background-repeat:no-repeat !important;}";
+              doc.head.appendChild(style);
+            }
+            if (doc.title && / - ONLYOFFICE$/.test(doc.title)) {
+              doc.title = doc.title.replace(/ - ONLYOFFICE$/, " – Home Office");
+            }
+            return true;
+          } catch (e) {
+            /* same origin, but the document may not be parsed yet */
+            return false;
+          }
+        }
+
         function back() {
           if (embed) {
             try {
@@ -274,7 +302,7 @@
           })
           .then(function (payload) {
             elName.textContent = payload.title || "Document";
-            document.title = (payload.title || "Document") + " \u2013 Suite";
+            document.title = (payload.title || "Document") + " \u2013 Home Office";
             if (!payload.config || !payload.config.document) {
               throw new Error("This file type cannot be edited here.");
             }
@@ -291,6 +319,9 @@
                 opened = true;
                 elState.hidden = true;
                 setTimeout(resize, 50);
+                rebrandFrame();
+                setTimeout(rebrandFrame, 800);
+                setTimeout(rebrandFrame, 2500);
               },
               onDocumentReady: function () {
                 opened = true;

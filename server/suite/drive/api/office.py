@@ -396,7 +396,7 @@ def editor_config(file: str):
 				"plugins": False,
 				"customer": {"name": "Home Office", "www": base},
 				"logo": {
-					"image": f"{base}/assets/suite/brand/editor-logo.png",
+					"image": f"{base}/assets/suite/brand/editor-logo-light.png",
 					"imageDark": f"{base}/assets/suite/brand/editor-logo-dark.png",
 					"url": f"{base}/suite",
 				},
