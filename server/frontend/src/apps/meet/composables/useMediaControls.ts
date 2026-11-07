@@ -1424,6 +1424,9 @@ export function useMediaControls(deps: MediaControlsDeps): MediaControlsAPI {
 		} catch (error) {
 			if ((error as Error).name === "NotAllowedError") {
 				console.log("User cancelled screen share");
+			} else if ((error as Error).name === "NotSupportedError" || !navigator.mediaDevices || !("getDisplayMedia" in navigator.mediaDevices)) {
+				console.error("Screen share not supported on this device:", error);
+				toast.error("Screen sharing is not available on this device. Try Chrome or Edge on Android, or a desktop.");
 			} else {
 				console.error("Screen share failed:", error);
 				toast.error("Failed to start screen sharing");

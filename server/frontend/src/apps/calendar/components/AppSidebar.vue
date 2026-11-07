@@ -198,7 +198,7 @@ const menuItems = computed(() => [
 		<!-- No padding around the header: its own inset centres the logo in the
 		     collapsed rail, in line with the icons of the px-2 body below. -->
 		<div class="flex h-full flex-col">
-			<SidebarHeader :title="title" :subtitle="subtitle" :menu-items="menuItems" :logo="branding.data?.brand_html || CalendarLogo" />
+			<SidebarHeader :title="title" :subtitle="subtitle" :menu-items="menuItems" logo="Home Office" />
 			<div class="flex-1 overflow-y-auto overflow-x-hidden px-2">
 				<SidebarSection>
 					<CommandPaletteSidebarItem />

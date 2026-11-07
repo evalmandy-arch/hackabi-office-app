@@ -1,6 +1,6 @@
 <template>
   <Sidebar id="sidebar" v-model:collapsed="sidebarCollapsed" class="hidden md:flex">
-    <SidebarHeader title="Drive" :subtitle="currentUserFullName" :menu-items="settingsItems" :logo="FrappeDriveLogo" />
+    <SidebarHeader title="Drive" :subtitle="currentUserFullName" :menu-items="settingsItems" :logo="SuiteLogo" />
     <div class="flex-1 overflow-y-auto px-2">
       <SidebarSection v-for="(section, index) in sidebarItems" :key="section.label || index" :label="section.label" :collapsible="section.collapsible">
         <SidebarItem v-for="item in section.items" :key="item.label" :class="draggedSpace === item.label && 'ring-1 ring-outline-gray-3 !bg-surface-gray-3'" :label="item.label" :icon="item.icon" :suffix="item.suffix" :route="item.to" :active="item.isActive" :on-click="item.onClick" @dragover.prevent=";['Trash', 'Home'].includes(item.label) && (draggedSpace = item.label)" @dragleave="draggedSpace = null" @drop.prevent="handleDrop($event, item)" />
@@ -14,7 +14,7 @@
   <SettingsDialog v-model:open="showSettings" :suggested-tab="suggestedTab" />
 </template>
 <script setup>
-import FrappeDriveLogo from '@/apps/drive/components/FrappeDriveLogo.vue'
+import SuiteLogo from '@/components/SuiteLogo.vue'
 
 import StorageBar from './StorageBar.vue'
 import { Sidebar, SidebarCollapseToggle, SidebarHeader, SidebarItem, SidebarSection } from 'frappe-ui'

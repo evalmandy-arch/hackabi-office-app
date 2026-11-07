@@ -100,8 +100,12 @@
           {{ form.description }}
         </p>
 
+        <p v-if="pageCount > 1" class="text-p-sm text-ink-gray-5">
+          Page {{ pageIndex + 1 }} of {{ pageCount }}
+        </p>
+
         <FormFields
-          :fields="fields"
+          :fields="currentPageFields"
           :values="values"
           :attachments="attachments"
           :theme-color="form?.theme_color || '#2563eb'"
@@ -113,7 +117,28 @@
           {{ submitError }}
         </p>
 
+        <div v-if="pageCount > 1" class="flex gap-2">
+          <button
+            v-if="pageIndex > 0"
+            type="button"
+            class="flex-1 rounded-3 border border-outline-gray-2 bg-surface-base px-4 py-2 text-p-sm text-ink-gray-7"
+            @click="prevPage"
+          >
+            Back
+          </button>
+          <button
+            v-if="!isLastPage"
+            type="button"
+            class="flex-1 rounded-3 px-4 py-2 text-p-sm font-medium text-white"
+            :style="{ backgroundColor: form?.theme_color || '#2563eb' }"
+            @click="nextPage"
+          >
+            Continue
+          </button>
+        </div>
+
         <Button
+          v-if="isLastPage"
           class="w-full"
           variant="solid"
           type="submit"
@@ -141,6 +166,7 @@ import {
 import { appPageMeta } from '@/utils/documentTitle'
 import { callOffline, isNetworkError, isOffline, sendOrQueue } from '@/utils/offline'
 import FormFields from '@/apps/forms/components/FormFields.vue'
+import { formPages, missingOnPage } from '@/apps/forms/utils/formPages.js'
 
 const route = useRoute()
 const router = useRouter()
@@ -159,6 +185,26 @@ const savedMessage = ref('')
 
 const formName = computed(() => String(route.params.formName || ''))
 const fields = computed(() => form.value?.fields || [])
+const pageIndex = ref(0)
+const pages = computed(() => formPages(fields.value))
+const pageCount = computed(() => pages.value.length)
+const currentPageFields = computed(() => pages.value[pageIndex.value] || [])
+const isLastPage = computed(() => pageIndex.value >= pageCount.value - 1)
+
+function prevPage() {
+  if (pageIndex.value > 0) pageIndex.value -= 1
+  submitError.value = ''
+}
+
+function nextPage() {
+  const missing = missingOnPage(currentPageFields.value, values, attachments)
+  if (missing.length) {
+    submitError.value = `Please answer: ${missing.join(', ')}.`
+    return
+  }
+  submitError.value = ''
+  if (!isLastPage.value) pageIndex.value += 1
+}
 
 usePageMeta(() => appPageMeta(form.value?.title || 'Form', 'Forms'))
 
@@ -295,6 +341,7 @@ async function copyLink() {
 
 function startOver() {
   resetValues()
+  pageIndex.value = 0
   submitError.value = ''
   saved.value = false
   queued.value = false

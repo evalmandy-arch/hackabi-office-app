@@ -3,6 +3,7 @@
        the builder. Each form is a real record plus a fillable PDF in Drive. -->
   <div class="flex h-full min-h-0 flex-col bg-surface-base">
     <header class="flex items-center gap-2 border-b border-outline-gray-1 px-4 py-3">
+      <SuiteLogo :height="24" />
       <div class="min-w-0 flex-1">
         <h1 class="truncate text-lg-semibold text-ink-gray-9">Forms</h1>
         <p class="truncate text-p-sm text-ink-gray-5">{{ summary }}</p>
@@ -148,6 +149,7 @@ import {
 } from 'lucide-vue-next'
 
 import { appPageMeta } from '@/utils/documentTitle'
+import SuiteLogo from '@/components/SuiteLogo.vue'
 import { callOffline } from '@/utils/offline'
 import { shortText } from '@/apps/forms/utils/format'
 

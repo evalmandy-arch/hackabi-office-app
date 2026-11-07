@@ -10,7 +10,12 @@ import {
 } from '@/apps/drive/utils/files'
 
 // GETTERS
-export const PAGE_SIZE = 50
+// Phone first: 25 rows render and thumbnail-fetch far sooner than 50.
+export const PAGE_SIZE =
+  typeof navigator !== 'undefined' &&
+  /android|iphone|mobile/i.test(navigator.userAgent || '')
+    ? 25
+    : 50
 
 /**
  * Rows -> display rows. Dotfiles are hidden, matching the convention on disk.
@@ -23,7 +28,7 @@ export const formatRows = (data) =>
 
 export const COMMON_OPTIONS = {
   method: 'GET',
-  debounce: 500,
+  debounce: 200,
   // Paginated calls (`paginated: 1`) answer with {rows, has_next}; every other
   // caller still gets a bare list. formatRows accepts either.
   transform: formatRows,

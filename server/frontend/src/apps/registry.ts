@@ -18,6 +18,8 @@ import formsLogo from '@/assets/app-logos/forms.svg'
 import sheetsLogo from '@/assets/app-logos/sheets.svg'
 import slidesLogo from '@/assets/app-logos/slides.svg'
 import appIcon from '@/assets/brand/app-icon.png'
+import logoLockupDark from '@/assets/brand/logo-lockup-dark.png'
+import logoLockupLight from '@/assets/brand/logo-lockup-light.png'
 import writerLogo from '@/assets/app-logos/writer.svg'
 import { jmapUser, systemUser } from '@/boot/session'
 
@@ -45,7 +47,14 @@ export interface SuiteAppSwitcherItem {
   spa: boolean
 }
 
-export const SUITE_LOGO = appIcon
+/** In-app logo: the white Home Office lockup (attached artwork), shared by
+ *  every app. Rendered on a navy bar by SuiteLogo so it reads in light/dark. */
+export const SUITE_LOGO = logoLockupDark
+/** Favicon keeps the colour mark — white-on-transparent would vanish in a tab. */
+export const SUITE_FAVICON = appIcon
+/** Light-mode lockup with the navy wordmark, for light surfaces. */
+export const SUITE_LOGO_LIGHT = logoLockupLight
+export const SUITE_LOGO_DARK = logoLockupDark
 
 export const SUITE_APPS: SuiteApp[] = [
   { id: 'drive', name: 'Drive', prefix: '/drive', logo: driveLogo },

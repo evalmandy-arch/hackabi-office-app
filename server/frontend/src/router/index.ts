@@ -9,7 +9,7 @@ import {
 } from 'vue-router'
 import { createResource } from 'frappe-ui'
 
-import { SUITE_APPS, SUITE_LOGO, isInstallableApp } from '@/apps/registry'
+import { SUITE_APPS, SUITE_FAVICON, isInstallableApp } from '@/apps/registry'
 import { lastAppPrefix, rememberLastApp } from '@/utils/lastApp'
 import { routes as calendarRoutes } from '@/apps/calendar/routes'
 import { routes as driveRoutes } from '@/apps/drive/routes'
@@ -106,7 +106,7 @@ function ensureAppRuntime(appId: string): Promise<AppRuntime> | undefined {
   return promise
 }
 
-const SUITE_FAVICON = SUITE_LOGO
+const STAY_FAVICON = SUITE_FAVICON
 let currentFaviconScope: string | undefined
 
 const appGroups: RouteRecordRaw[] = SUITE_APPS.map((app) => ({
@@ -125,7 +125,7 @@ const routes: RouteRecordRaw[] = [
     path: '/suite',
     name: 'suite-launcher',
     component: () => import('@/shell/LauncherView.vue'),
-    meta: { isShell: true, title: 'Home Office', favicon: SUITE_FAVICON },
+    meta: { isShell: true, title: 'Home Office', favicon: STAY_FAVICON },
   },
   {
     // The installed suite's start URL (see public/pwa/suite/manifest.webmanifest):
@@ -139,7 +139,7 @@ const routes: RouteRecordRaw[] = [
     path: '/suite/setup',
     name: 'suite-setup',
     component: () => import('@/shell/SetupView.vue'),
-    meta: { isShell: true, title: 'Set up Home Office', favicon: SUITE_FAVICON },
+    meta: { isShell: true, title: 'Set up Home Office', favicon: STAY_FAVICON },
   },
   {
     path: '/suite/load-error',
@@ -149,7 +149,7 @@ const routes: RouteRecordRaw[] = [
       isShell: true,
       allowGuest: true,
       title: 'Home Office',
-      favicon: SUITE_FAVICON,
+      favicon: STAY_FAVICON,
     },
   },
   // Public forms (see apps/forms): a shared link must open for anyone, with no
@@ -162,7 +162,7 @@ const routes: RouteRecordRaw[] = [
       allowGuest: true,
       standalone: true,
       title: 'Form',
-      favicon: SUITE_FAVICON,
+      favicon: STAY_FAVICON,
     },
   },
   {
@@ -174,7 +174,7 @@ const routes: RouteRecordRaw[] = [
     path: '/:pathMatch(.*)*',
     name: 'not-found',
     component: () => import('@/shell/NotFoundView.vue'),
-    meta: { title: 'Home Office', favicon: SUITE_FAVICON },
+    meta: { title: 'Home Office', favicon: STAY_FAVICON },
   },
 ]
 

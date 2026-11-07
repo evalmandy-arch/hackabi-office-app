@@ -9,7 +9,7 @@
 				class="flex w-fit items-center gap-2"
 				:to="{ name: 'slides-home' }"
 			>
-				<img :src="slidesLogo" class="h-7" />
+				<SuiteLogo :height="24" />
 			</router-link>
 
 			<Dropdown
@@ -19,7 +19,7 @@
 			>
 				<template #default="{ open }">
 					<div class="flex w-fit cursor-pointer items-center gap-2">
-						<img :src="slidesLogo" class="h-7" />
+						<SuiteLogo :height="24" />
 						<LucideChevronUp v-if="open" class="w-4 stroke-[1.5] text-ink-gray-7" />
 						<LucideChevronDown v-else class="w-4 stroke-[1.5] text-ink-gray-7" />
 					</div>
@@ -48,7 +48,7 @@
 import { ref, inject } from 'vue'
 import { useRouter } from 'vue-router'
 import { Dropdown, Button } from 'frappe-ui'
-import slidesLogo from '@/apps/slides/assets/slides-logo.svg'
+import SuiteLogo from '@/components/SuiteLogo.vue'
 import { useAppSwitcher } from '@/composables/useAppSwitcher'
 import { showShortcutsModal } from '@/apps/slides/composables/useShortcuts'
 import { useThemeMenuOption } from '@/composables/useThemeMenuOption'

@@ -6,6 +6,7 @@
     <header
       class="flex flex-wrap items-center gap-2 border-b border-outline-gray-1 px-4 py-3"
     >
+      <SuiteLogo :height="24" />
       <div class="min-w-0 flex-1">
         <h1 class="truncate text-lg-semibold text-ink-gray-9">Rooms</h1>
         <p class="truncate text-p-sm text-ink-gray-5">{{ summary }}</p>
@@ -184,6 +185,7 @@ import {
 } from 'lucide-vue-next'
 
 import { appPageMeta } from '@/utils/documentTitle'
+import SuiteLogo from '@/components/SuiteLogo.vue'
 import {
   PENDING_LABEL,
   callOffline,

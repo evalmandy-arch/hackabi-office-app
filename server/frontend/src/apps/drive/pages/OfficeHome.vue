@@ -8,6 +8,7 @@
     <header
       class="flex flex-wrap items-center gap-2 border-b border-outline-gray-1 px-4 py-3"
     >
+      <SuiteLogo :height="24" />
       <div class="min-w-0 flex-1">
         <h1 class="truncate text-lg-semibold text-ink-gray-9">{{ title }}</h1>
         <p class="truncate text-p-sm text-ink-gray-5">{{ summary }}</p>
@@ -68,10 +69,10 @@
         <li
           v-for="row in rows"
           :key="row.name"
-          class="border-b border-outline-gray-1"
+          class="flex items-center border-b border-outline-gray-1"
         >
           <button
-            class="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-surface-gray-2 active:bg-surface-gray-3"
+            class="flex min-w-0 flex-1 items-center gap-3 px-4 py-3 text-left hover:bg-surface-gray-2 active:bg-surface-gray-3"
             @click="open(row)"
           >
             <component
@@ -84,8 +85,18 @@
               </span>
               <span class="block text-p-sm text-ink-gray-5">
                 {{ sizeText(row.file_size) }} · {{ dateText(row.modified) }}
+                <template v-if="isPdf(row)"> · PDF editor</template>
               </span>
             </span>
+          </button>
+          <button
+            v-if="!isPdf(row)"
+            type="button"
+            class="mr-2 shrink-0 rounded-3 border border-outline-gray-2 px-2 py-1 text-p-sm text-ink-gray-7 hover:bg-surface-gray-2 disabled:opacity-60"
+            :disabled="converting === row.name"
+            @click="convertToPdf(row)"
+          >
+            {{ converting === row.name ? 'Converting…' : 'Convert to PDF' }}
           </button>
         </li>
       </ul>
@@ -114,6 +125,7 @@ import {
 } from 'lucide-vue-next'
 
 import { appPageMeta } from '@/utils/documentTitle'
+import SuiteLogo from '@/components/SuiteLogo.vue'
 import { isOffline, queueUpload, PENDING_LABEL } from '@/utils/offline'
 
 const props = defineProps({
@@ -184,8 +196,37 @@ usePageMeta(() => appPageMeta(props.title, props.title))
 
 const creating = ref(false)
 const uploading = ref(false)
+const converting = ref('')
 const picker = ref(null)
 const uploader = useFileUpload()
+
+function isPdf(row) {
+  return String(row?.file_name || '').toLowerCase().endsWith('.pdf')
+}
+
+async function convertToPdf(row) {
+  if (!row?.name || converting.value) return
+  if (isOffline()) {
+    toast.info(PENDING_LABEL)
+    return
+  }
+  converting.value = row.name
+  try {
+    const result = await call('suite.drive.api.office.convert', {
+      file: row.name,
+      target: 'pdf',
+    })
+    toast.success('Converted to PDF')
+    files.fetch()
+    if (result?.name) {
+      window.location.assign('/office?file=' + encodeURIComponent(result.name))
+    }
+  } catch (error) {
+    toast.error(message(error, 'Could not convert that file.'))
+  } finally {
+    converting.value = ''
+  }
+}
 
 function message(error, fallback) {
   return error?.messages?.[0] || error?.message || fallback

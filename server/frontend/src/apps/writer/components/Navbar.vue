@@ -12,7 +12,7 @@
       >
         <template #default="{ open }">
           <div class="flex cursor-pointer items-center gap-2">
-            <WriterLogo class="size-7" />
+            <SuiteLogo :height="24" />
             <LucideChevronUp v-if="open" class="size-4 stroke-[1.5] text-ink-gray-7" />
             <LucideChevronDown v-else class="size-4 stroke-[1.5] text-ink-gray-7" />
           </div>
@@ -156,7 +156,7 @@ import LucideWifiOff from '~icons/lucide/wifi-off'
 import LucideChevronUp from '~icons/lucide/chevron-up'
 import LucideChevronDown from '~icons/lucide/chevron-down'
 
-import WriterLogo from './WriterLogo.vue'
+import SuiteLogo from '@/components/SuiteLogo.vue'
 import { useRoute } from 'vue-router'
 
 const open = (url) => {

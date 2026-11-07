@@ -1,0 +1,45 @@
+<!-- Home Office Android app download. Static branded page; the APK itself is
+     published by CI as a GitHub Release asset (see android.yml). -->
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#001F54" />
+    <title>Download Home Office for Android</title>
+    <link rel="icon" type="image/png" href="/assets/suite/frontend/pwa/suite/icon-192.png" />
+    <style>
+      :root { --navy:#001F54; --blue:#4682B4; --sky:#00AEEF; --amber:#FFBF00; --slate:#4A5568; }
+      body { margin:0; font-family: "Source Sans Pro", -apple-system, "Segoe UI", Roboto, sans-serif; background: var(--navy); color:#fff; }
+      .wrap { max-width:640px; margin:0 auto; padding:48px 20px 64px; text-align:center; }
+      .card { background:#fff; color:var(--slate); border-radius:16px; padding:32px 24px; box-shadow:0 12px 40px rgba(0,0,0,.25); }
+      img.logo { width:min(280px,80vw); height:auto; background:var(--navy); border-radius:12px; padding:14px 20px; }
+      h1 { font-family:"Playfair Display", Georgia, serif; color:var(--navy); margin:18px 0 8px; font-size:28px; }
+      p { line-height:1.55; }
+      a.btn { display:inline-block; margin-top:18px; background:var(--navy); color:#fff; text-decoration:none; font-weight:700;
+        padding:14px 28px; border-radius:10px; font-size:17px; }
+      a.btn:hover { background:var(--blue); }
+      .meta { font-size:14px; color:var(--slate); margin-top:12px; word-break:break-all; }
+      .steps { text-align:left; max-width:520px; margin:18px auto 0; }
+      .steps li { margin:6px 0; }
+      .small { font-size:13px; opacity:.85; }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <img class="logo" src="/assets/suite/brand/login-logo.png" alt="Home Office" />
+      <div class="card">
+        <h1>Home Office for Android</h1>
+        <p>Download the latest update and install it over your current copy. Your files and meetings stay where they are.</p>
+        <a class="btn" href="https://github.com/evalmandy-arch/hackabi-suite-app/releases/download/android-latest/HomeOffice-debug.apk">Download update</a>
+        <p class="meta">Version {{ version }} · {{ updated }}</p>
+        <ol class="steps">
+          <li>Tap <strong>Download update</strong> and wait for it to finish.</li>
+          <li>Open the file from your downloads, then tap <strong>Install</strong>.</li>
+          <li>If asked, allow installs from your browser for <strong>Home Office</strong>, then open the app.</li>
+        </ol>
+        <p class="small">Desk: <a href="/suite">desk.hackabi.com</a> · ERP: <a href="/app">erp.hackabi.com</a></p>
+      </div>
+    </div>
+  </body>
+</html>

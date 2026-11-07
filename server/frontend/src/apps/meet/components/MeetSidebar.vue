@@ -10,12 +10,10 @@ import {
 import { computed, inject, ref } from "vue";
 import { useStorage } from "@vueuse/core";
 import { useRoute } from "vue-router";
-
 import { useAppSwitcher } from "@/composables/useAppSwitcher";
 import { useSettingsMenuOption } from "@/composables/useSettingsMenuOption";
 import { setupTheme, switchTheme, themeMode } from "@/utils/setupTheme";
 import { useSessionStore } from "../../../boot/session";
-import FrappeMeetingLogo from "../icons/FrappeMeetingLogo.vue";
 import CommandPaletteSidebarItem from "@/shell/CommandPaletteSidebarItem.vue";
 
 import LucideHome from "~icons/lucide/home";
@@ -110,10 +108,10 @@ const showShortcutsDialog = inject(
 		class="hidden sm:flex"
 	>
 		<SidebarHeader
-			title="Meet"
+			title="Home Office"
 			:subtitle="userName"
 			:menu-items="settingsItems"
-			:logo="FrappeMeetingLogo"
+			logo="Home Office"
 		/>
 		<div class="flex-1 px-2">
 			<SidebarSection>

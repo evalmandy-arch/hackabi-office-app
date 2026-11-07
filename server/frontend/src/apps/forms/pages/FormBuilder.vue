@@ -256,6 +256,13 @@
                     <input v-model="field.required" type="checkbox" class="size-4" />
                     Required
                   </label>
+                  <label
+                    v-if="index > 0"
+                    class="flex items-center gap-1.5 text-p-sm text-ink-gray-7"
+                  >
+                    <input v-model="field.new_page" type="checkbox" class="size-4" />
+                    Start new page
+                  </label>
                 </div>
 
                 <div v-if="hasOptions(field.type)" class="mt-2">
@@ -464,6 +471,7 @@ function add(type) {
     label: '',
     type,
     required: type === 'text' || type === 'email',
+    new_page: false,
     optionsText: '',
     help: '',
     image: '',
@@ -588,11 +596,12 @@ async function load() {
     for (const key of Object.keys(settings)) {
       if (key in form) settings[key] = form[key]
     }
-    fields.value = (form.fields || []).map((field) => ({
+    fields.value = (form.fields || []).map((field, index, all) => ({
       key: field.key,
       label: field.label || '',
       type: field.type || 'text',
       required: !!field.required,
+      new_page: index > 0 && Number(field.page || 1) > Number(all[index - 1].page || 1),
       optionsText: (field.options || []).join('\n'),
       help: field.help || '',
       image: field.image || '',
@@ -635,6 +644,7 @@ async function save() {
     label: field.label.trim() || placeholderFor(field.type),
     type: field.type,
     required: field.required ? 1 : 0,
+    new_page: field.new_page ? 1 : 0,
     options: field.optionsText
       .split('\n')
       .map((row) => row.trim())

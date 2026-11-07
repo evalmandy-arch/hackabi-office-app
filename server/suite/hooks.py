@@ -16,11 +16,31 @@ app_license = "agpl-3.0"
 add_to_apps_screen = [
     {
         "name": "suite",
-        "logo": "/assets/suite/frontend/logo.svg",
+        "logo": "/assets/suite/brand/login-logo.png",
         "title": "Home Office",
         "route": "/suite",
     },
 ]
+
+# ============================================================================
+# Branded website pages / login (Frappe website_context)
+# The /login page reads app_name / brand_html / favicon from here, so the
+# sign-in screen carries the Home Office mark and navy styling instead of
+# the stock Frappe look.
+# ============================================================================
+website_context = {
+    "app_name": "Home Office",
+    "title": "Home Office",
+    "brand_html": (
+        '<div style="display:flex;justify-content:center;padding:18px 14px;'
+        'background:#001F54;border-radius:10px;">'
+        '<img src="/assets/suite/brand/login-logo.png" alt="Home Office" '
+        'style="height:52px;width:auto;max-width:88%;object-fit:contain;" />'
+        "</div>"
+    ),
+    "favicon": "/assets/suite/frontend/pwa/suite/icon-192.png",
+    "splash_image": "/assets/suite/brand/login-logo.png",
+}
 
 # ============================================================================
 # Includes
@@ -67,6 +87,7 @@ website_route_rules = [
     # Public form links (/f/<slug>) are rendered by the same SPA so they work
     # for visitors without a session.
     {"from_route": "/f/<path:app_path>", "to_route": "suite"},
+    {"from_route": "/app-download", "to_route": "app_download"},
 ]
 
 home_page = "suite"

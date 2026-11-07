@@ -72,16 +72,43 @@
           </div>
         </div>
 
-        <!-- The questions -->
+        <!-- The questions, one page at a time -->
         <div class="rounded-4 border border-outline-gray-2 bg-surface-base px-4 py-5 shadow-sm sm:px-6">
+          <p v-if="pageCount > 1" class="mb-4 text-p-sm text-ink-gray-5">
+            Page {{ pageIndex + 1 }} of {{ pageCount }}
+          </p>
           <FormFields
-            :fields="questionFields"
+            :fields="currentPageFields"
             :values="values"
             :attachments="attachments"
             :theme-color="themeColor"
             @pick-file="pickFile"
             @clear-file="clearFile"
           />
+        </div>
+
+        <div
+          v-if="pageCount > 1"
+          class="flex items-center justify-between gap-2 pt-1"
+        >
+          <button
+            v-if="pageIndex > 0"
+            type="button"
+            class="rounded-3 border border-outline-gray-2 bg-surface-base px-4 py-2 text-p-sm text-ink-gray-7"
+            @click="prevPage"
+          >
+            Back
+          </button>
+          <span v-else></span>
+          <button
+            v-if="!isLastPage"
+            type="button"
+            class="rounded-3 px-4 py-2 text-p-sm font-medium text-white"
+            :style="{ backgroundColor: themeColor }"
+            @click="nextPage"
+          >
+            Continue
+          </button>
         </div>
 
         <!-- Who is answering (optional) -->
@@ -146,6 +173,7 @@ import { CheckCircle2 } from 'lucide-vue-next'
 
 import { appPageMeta } from '@/utils/documentTitle'
 import FormFields from '@/apps/forms/components/FormFields.vue'
+import { formPages, missingOnPage } from '@/apps/forms/utils/formPages.js'
 
 const route = useRoute()
 
@@ -164,6 +192,11 @@ const who = reactive({ name: '', email: '' })
 const slug = computed(() => String(route.params.slug || ''))
 const themeColor = computed(() => form.value?.theme_color || '#2563eb')
 const questionFields = computed(() => form.value?.fields || [])
+const pageIndex = ref(0)
+const pages = computed(() => formPages(questionFields.value))
+const pageCount = computed(() => pages.value.length)
+const currentPageFields = computed(() => pages.value[pageIndex.value] || [])
+const isLastPage = computed(() => pageIndex.value >= pageCount.value - 1)
 const confirmationText = computed(
   () =>
     form.value?.confirmation_message ||
@@ -210,6 +243,7 @@ async function load() {
     })
     confirmation.value = form.value.confirmation_message || confirmationText.value
     resetValues()
+    pageIndex.value = 0
   } catch (err) {
     error.value = messageOf(
       err,
@@ -250,6 +284,21 @@ async function uploadFor(key, item) {
   if (!response.ok) throw new Error('The upload did not reach the server.')
   const payload = await response.json()
   return payload?.message?.file_url || payload?.file_url || ''
+}
+
+function prevPage() {
+  if (pageIndex.value > 0) pageIndex.value -= 1
+  submitError.value = ''
+}
+
+function nextPage() {
+  const missing = missingOnPage(currentPageFields.value, values, attachments)
+  if (missing.length) {
+    submitError.value = `Please answer: ${missing.join(', ')}.`
+    return
+  }
+  submitError.value = ''
+  if (!isLastPage.value) pageIndex.value += 1
 }
 
 async function submit() {
@@ -295,6 +344,7 @@ async function submit() {
 
 function again() {
   resetValues()
+  pageIndex.value = 0
   who.name = ''
   who.email = ''
   submitError.value = ''

@@ -25,7 +25,7 @@
 					:title="title"
 					:subtitle="subtitle"
 					:menu-items="menuItems"
-					:logo="branding.data?.brand_html || MailLogo"
+					logo="Home Office"
 				/>
 
 				<div class="flex-1 overflow-y-auto overflow-x-hidden px-2">

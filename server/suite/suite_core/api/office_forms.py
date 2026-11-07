@@ -191,9 +191,12 @@ def _clean_fields(raw):
 
 	seen = set()
 	clean = []
+	page = 1
 	for index, item in enumerate(raw):
 		if not isinstance(item, dict):
 			continue
+		if item.get("new_page") and index > 0:
+			page += 1
 		fieldtype = str(item.get("type") or "text").strip()
 		if fieldtype not in FIELD_TYPES:
 			fieldtype = "text"
@@ -221,6 +224,7 @@ def _clean_fields(raw):
 			else 0,
 			"options": options,
 			"help": str(item.get("help") or "").strip()[:300],
+			"page": page,
 		}
 
 		if fieldtype == "image":
@@ -484,7 +488,20 @@ def _pdf_bytes(title, description, fields, values=None, form=None):
 			y -= 5 * mm
 	y -= 3 * mm
 
+	current_page = 1
 	for field in fields:
+		page_no = int(field.get("page") or 1)
+		if page_no > current_page:
+			pdf.setFont("Helvetica", 7)
+			pdf.setFillColor(soft)
+			pdf.drawString(left, 12 * mm, (title or "Form") + " · " + now_datetime().strftime("%d %b %Y"))
+			pdf.drawRightString(right, 12 * mm, "Page %d" % pdf.getPageNumber())
+			pdf.showPage()
+			y = top
+			# Colour band on every new page so printed multi-page forms match.
+			pdf.setFillColor(accent)
+			pdf.rect(0, page_height - 8 * mm, page_width, 8 * mm, fill=1, stroke=0)
+			current_page = page_no
 		fieldtype = field.get("type")
 		label = field.get("label") or ""
 		key = field.get("key") or ""

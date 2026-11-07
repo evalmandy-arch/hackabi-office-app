@@ -21,5 +21,23 @@ export function isMobileDevice(): boolean {
 }
 
 export function canScreenShare(): boolean {
-	return "getDisplayMedia" in navigator.mediaDevices;
+	// Desktop browsers expose getDisplayMedia; newer mobile browsers do too,
+	// but some in-app WebViews hide the API while still allowing the browser
+	// picker. Keep the button visible on mobile so the feature is discoverable
+	// and the start flow can fall back / explain the limitation instead of
+	// the button vanishing entirely.
+	if (
+		typeof navigator !== "undefined" &&
+		navigator.mediaDevices &&
+		"getDisplayMedia" in navigator.mediaDevices
+	) {
+		return true;
+	}
+	return isMobileDevice();
+}
+
+export function screenShareUnsupported(): boolean {
+	if (typeof navigator === "undefined") return true;
+	if (!navigator.mediaDevices) return true;
+	return !("getDisplayMedia" in navigator.mediaDevices);
 }
