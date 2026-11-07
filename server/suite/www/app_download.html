@@ -1,5 +1,6 @@
-<!-- Home Office Android app download. Static branded page; the APK itself is
-     published by CI as a GitHub Release asset (see android.yml). -->
+<!-- Home Office Android app download. Branded page; the APK is served from
+     this site at /files/HomeOffice-debug.apk (CI builds it, the server
+     publishes the GitHub Release asset there — see /tmp/publish_apk.sh). -->
 <!doctype html>
 <html lang="en">
   <head>
@@ -31,7 +32,7 @@
       <div class="card">
         <h1>Home Office for Android</h1>
         <p>Download the latest update and install it over your current copy. Your files and meetings stay where they are.</p>
-        <a class="btn" href="https://github.com/evalmandy-arch/hackabi-suite-app/releases/download/android-latest/HomeOffice-debug.apk">Download update</a>
+        <a class="btn" href="/files/HomeOffice-debug.apk">Download update</a>
         <p class="meta">Version {{ version }} · {{ updated }}</p>
         <ol class="steps">
           <li>Tap <strong>Download update</strong> and wait for it to finish.</li>

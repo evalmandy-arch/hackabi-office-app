@@ -23,11 +23,15 @@ add_to_apps_screen = [
 ]
 
 # ============================================================================
-# Branded website pages / login (Frappe website_context)
-# The /login page reads app_name / brand_html / favicon from here, so the
-# sign-in screen carries the Home Office mark and navy styling instead of
-# the stock Frappe look.
+# Branded website pages / login (Frappe website_context + app_logo_url)
+# The /login page reads its card logo via get_app_logo() (hooks app_logo_url)
+# and its favicon/brand via website_context, so the sign-in screen carries
+# the Home Office white lockup on navy instead of the stock Frappe look.
 # ============================================================================
+app_logo_url = ["/assets/suite/brand/login-logo.png"]
+
+web_include_css = ["/assets/suite/css/homeoffice-login.css"]
+
 website_context = {
     "app_name": "Home Office",
     "title": "Home Office",

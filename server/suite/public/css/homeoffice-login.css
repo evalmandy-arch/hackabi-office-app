@@ -1,0 +1,77 @@
+/* Home Office branded login (Frappe website pages: /login, /app-download).
+   Brand: Navy #001F54, Blue #4682B4, Sky #00AEEF, Amber #FFBF00,
+   Slate #4A5568, Charcoal #2C2C2C. Playfair Display headers. */
+
+#include 'https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;700&family=Source+Sans+Pro:wght@400;600;700&display=swap';
+
+body {
+  background: #001F54;
+  font-family: "Source Sans Pro", -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
+body[data-path="login"] .page-content-wrapper,
+body[data-path="app-download"] .page-content-wrapper {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 32px 16px;
+}
+
+body[data-path="login"] .page-card,
+body[data-path="app-download"] .page-card {
+  background: #ffffff;
+  border-top: 4px solid #FFBF00;
+  border-radius: 12px;
+  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.28);
+  max-width: 420px;
+  width: 100%;
+}
+
+body[data-path="login"] .page-card-head .app-logo {
+  background: #001F54;
+  border-radius: 10px;
+  padding: 14px 20px;
+  max-width: 100%;
+  height: auto;
+  width: auto;
+  max-height: 88px;
+  object-fit: contain;
+}
+
+body[data-path="login"] .page-card-head h4,
+body[data-path="app-download"] h4 {
+  font-family: "Playfair Display", Georgia, serif;
+  color: #001F54;
+}
+
+body[data-path="login"] .page-card-subtitle {
+  color: #4A5568;
+}
+
+/* Primary buttons in brand navy. */
+body[data-path="login"] .es-button[data-variant="solid"],
+body[data-path="login"] button.btn-forgot,
+body[data-path="login"] button.btn-ldap-login {
+  background: #001F54;
+  border-color: #001F54;
+  color: #ffffff;
+}
+
+body[data-path="login"] .es-button[data-variant="solid"]:hover {
+  background: #4682B4;
+  border-color: #4682B4;
+}
+
+/* Footer powered-by line + login page footer. */
+body[data-path="login"] .footer,
+body[data-path="app-download"] .footer {
+  color: rgba(255, 255, 255, 0.75);
+  background: transparent;
+}
+
+body[data-path="login"] .footer a,
+body[data-path="app-download"] .footer a {
+  color: #FFBF00;
+}
