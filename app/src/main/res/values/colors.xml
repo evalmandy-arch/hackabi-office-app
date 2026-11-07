@@ -2,4 +2,6 @@
 <resources>
     <!-- Brand: Deep Navy. Keeps the launcher, splash and system bars on-brand. -->
     <color name="splash">#001F54</color>
+    <!-- Plate behind the adaptive launcher icon (the mark itself is transparent). -->
+    <color name="icon_background">#FFFFFF</color>
 </resources>

@@ -1,4 +1,12 @@
 /**
+ * LEGACY generator — not used for the current artwork.
+ *
+ * The files in public/pwa/suite were rebuilt from the supplied Home Office PNG
+ * artwork (transparent colour mark / white emblem), not from
+ * src/assets/app-logos/suite.svg. Running this script would put the old logo
+ * back, so treat the committed PNGs as the source of truth.
+ *
+ * Original purpose:
  * Regenerates the suite PWA's artwork in public/pwa/suite: the home-screen
  * icons and the iOS launch screens, all from the suite logo.
  *

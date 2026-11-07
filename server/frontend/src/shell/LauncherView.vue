@@ -20,25 +20,19 @@
 
     <div class="flex-1 overflow-auto">
       <div class="mx-auto flex min-h-full max-w-5xl flex-col px-6 pt-[8%] pb-16">
-        <div class="mb-12 flex flex-col items-center text-center">
+        <div class="mb-12 flex justify-center">
           <img
-            :src="brandIconLight"
-            alt=""
-            class="size-28 dark:hidden"
+            :src="brandLockupLight"
+            alt="Home Office"
+            class="h-24 w-auto dark:hidden sm:h-28"
             draggable="false"
           />
           <img
-            :src="brandIconDark"
-            alt=""
-            class="hidden size-28 dark:block"
+            :src="brandLockupDark"
+            alt="Home Office"
+            class="hidden h-24 w-auto dark:block sm:h-28"
             draggable="false"
           />
-          <h1
-            class="brand-wordmark mt-5 text-center text-[2.75rem] font-bold leading-[0.95] text-ink-gray-9"
-          >
-            <span class="block">Home</span>
-            <span class="block">Office</span>
-          </h1>
         </div>
 
         <div class="mx-auto grid grid-cols-3 gap-x-10 gap-y-10 min-[480px]:grid-cols-4 min-[480px]:gap-x-20">
@@ -68,8 +62,8 @@ import { useRouter } from 'vue-router'
 import { SUITE_APPS } from '@/apps/registry'
 import { useStartMeeting } from '@/apps/meet/composables/useStartMeeting'
 import settingsLogo from '@/assets/app-logos/settings.svg'
-import brandIconLight from '@/assets/brand/mark-navy.png'
-import brandIconDark from '@/assets/brand/mark-white.png'
+import brandLockupDark from '@/assets/brand/logo-lockup-dark.png'
+import brandLockupLight from '@/assets/brand/logo-lockup-light.png'
 import { useCurrentUser, useSessionStore } from '@/boot/session'
 import { useThemeMenuOption } from '@/composables/useThemeMenuOption'
 import LauncherTile from '@/shell/LauncherTile.vue'
