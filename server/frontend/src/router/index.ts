@@ -12,10 +12,10 @@ import { createResource } from 'frappe-ui'
 import { SUITE_APPS, SUITE_FAVICON, isInstallableApp } from '@/apps/registry'
 import { lastAppPrefix, rememberLastApp } from '@/utils/lastApp'
 import { routes as calendarRoutes } from '@/apps/calendar/routes'
+import { routes as converterRoutes } from '@/apps/converter/routes'
 import { routes as driveRoutes } from '@/apps/drive/routes'
 import { routes as mailRoutes } from '@/apps/mail/routes'
 import { routes as meetRoutes } from '@/apps/meet/routes'
-import { routes as roomsRoutes } from '@/apps/rooms/routes'
 import { routes as formsRoutes } from '@/apps/forms/routes'
 import { routes as sheetsRoutes } from '@/apps/sheets/routes'
 import { routes as slidesRoutes } from '@/apps/slides/routes'
@@ -48,11 +48,11 @@ declare module 'vue-router' {
 
 const appRoutes: Record<string, RouteRecordRaw[]> = {
   drive: driveRoutes,
+  converter: converterRoutes,
   slides: slidesRoutes,
   writer: writerRoutes,
   sheets: sheetsRoutes,
   meet: meetRoutes,
-  rooms: roomsRoutes,
   forms: formsRoutes,
   mail: mailRoutes,
   calendar: calendarRoutes,
@@ -76,7 +76,6 @@ const appRuntimeLoaders: Record<string, () => Promise<AppRuntime>> = {
   slides: () => import('@/apps/slides/runtime'),
   writer: () => import('@/apps/writer/runtime'),
   meet: () => import('@/apps/meet/runtime'),
-  rooms: () => import('@/apps/rooms/runtime'),
   forms: () => import('@/apps/forms/runtime'),
   mail: () => import('@/apps/mail/runtime'),
   calendar: () => import('@/apps/calendar/runtime'),

@@ -30,7 +30,7 @@ app.use(translationPlugin)
 router.isReady().then(() => {
   app.mount('#app')
   // Anything queued while offline sends as soon as the app can reach the
-  // server, whichever app the user opens first. The Rooms and Forms runtimes
-  // call this too; it only ever installs one listener per page.
+  // server, whichever app the user opens first. The Forms runtime calls this
+  // too; it only ever installs one listener per page.
   startQueueFlush()
 })

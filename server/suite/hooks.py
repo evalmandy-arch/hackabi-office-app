@@ -84,8 +84,8 @@ website_route_rules = [
     {"from_route": "/meet/<path:app_path>", "to_route": "suite"},
     {"from_route": "/calendar", "to_route": "suite"},
     {"from_route": "/calendar/<path:app_path>", "to_route": "suite"},
-    {"from_route": "/rooms", "to_route": "suite"},
-    {"from_route": "/rooms/<path:app_path>", "to_route": "suite"},
+    {"from_route": "/converter", "to_route": "suite"},
+    {"from_route": "/converter/<path:app_path>", "to_route": "suite"},
     {"from_route": "/forms", "to_route": "suite"},
     {"from_route": "/forms/<path:app_path>", "to_route": "suite"},
     # Public form links (/f/<slug>) are rendered by the same SPA so they work
@@ -98,6 +98,10 @@ home_page = "suite"
 
 # mail — website redirects
 website_redirects = [
+    # Rooms became Teams: Frappe Gameplan on the same site at /g. Old links
+    # and bookmarks keep working instead of landing on a 404.
+    {"source": "/rooms", "target": "/g", "redirect_http_status": 301},
+    {"source": "/rooms/.*", "target": "/g", "redirect_http_status": 301},
     {
         "source": "/auth/validate",
         "target": "/api/method/suite.mail.api.auth.validate",
@@ -331,6 +335,8 @@ scheduler_events = {
     "daily": [
         # meet
         "suite.meet.api.recording.cleanup_failed_recordings",
+        # app-download (Android APK straight from the GitHub release)
+        "suite.suite_core.api.app_release.sync_apk",
         # drive
         "suite.drive.api.scripts.auto_delete_from_trash",
         "suite.drive.api.scripts.clear_deleted_files",

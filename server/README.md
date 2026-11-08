@@ -8,7 +8,7 @@ server/
 ├── Dockerfile              builds ghcr.io/evalmandy-arch/hackabi-suite-backend
 ├── check.py                build-time sanity check (fails the image, not the site)
 ├── package.json / yarn.lock  frontend workspace (images, deps)
-├── frontend/               the Home Office SPA source (brand, Rooms, Forms, ...)
+├── frontend/               the Home Office SPA source (brand, Converter, Forms, ...)
 └── suite/                  the Python package that is copied over the base app
     ├── hooks.py            app metadata + website route rules
     ├── drive/api/*.py      Rooms, office previews, file endpoints
@@ -19,9 +19,10 @@ server/
 ```
 
 The heavy, unmodified bench (Frappe 16, ERPNext 16, the upstream `suite` app,
-Helpdesk, Telephony, Node 24, Chromium, OnlyOffice) lives in the base image
-`ghcr.io/evalmandy-arch/hackabi-suite-base:v2`. Only our files are layered on
-top, so an image build takes a couple of minutes instead of an hour.
+Helpdesk, Telephony, Teams/Gameplan, Node, Chromium, OnlyOffice) lives in the
+base image `ghcr.io/evalmandy-arch/hackabi-suite-base:v3`. Only our files are
+layered on top, so an image build takes a couple of minutes instead of an hour.
+The base recipe is `base-v3.Dockerfile` plus `gameplan_brand.py`.
 
 ## Rebuild and deploy
 

@@ -39,7 +39,8 @@
           <LauncherTile
             v-for="app in apps"
             :key="app.id"
-            :to="app.prefix"
+            :to="app.href ? undefined : app.prefix"
+            :href="app.href"
             :logo="app.logo"
             :label="app.name"
           />
@@ -59,7 +60,7 @@ import { Avatar, Dropdown, toast } from 'frappe-ui'
 import { CircleUser, LogOut } from 'lucide-vue-next'
 import { useRouter } from 'vue-router'
 
-import { SUITE_APPS } from '@/apps/registry'
+import { SUITE_LAUNCHER_APPS } from '@/apps/registry'
 import { useStartMeeting } from '@/apps/meet/composables/useStartMeeting'
 import settingsLogo from '@/assets/app-logos/settings.svg'
 import brandLockupDark from '@/assets/brand/logo-lockup-dark.png'
@@ -73,7 +74,7 @@ import { useWorkspace } from '@/shell/useWorkspace'
 import { useRootStore } from '@/stores/root'
 import { setupTheme } from '@/utils/setupTheme'
 
-const apps = SUITE_APPS
+const apps = SUITE_LAUNCHER_APPS
 const router = useRouter()
 const root = useRootStore()
 const { fullName, imageURL } = useCurrentUser()

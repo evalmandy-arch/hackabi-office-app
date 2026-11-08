@@ -1,0 +1,10 @@
+<svg width="48" height="48" viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <rect width="48" height="48" rx="12" fill="#4682B4"/>
+  <!-- Two people and a shared conversation: one team. -->
+  <circle cx="18.5" cy="18" r="4.5" fill="#FFFFFF"/>
+  <path d="M10 34.5C10 29.8 13.8 26 18.5 26C23.2 26 27 29.8 27 34.5" fill="#FFFFFF"/>
+  <circle cx="31" cy="20" r="3.6" fill="#FFBF00"/>
+  <path d="M26 33.5C26 29.9 28.9 27 32.5 27C36.1 27 39 29.9 39 33.5" fill="#FFBF00"/>
+  <!-- A speech bubble tail: discussion lives here too. -->
+  <path d="M31 9.5H39C40.1 9.5 41 10.4 41 11.5V15.5C41 16.6 40.1 17.5 39 17.5H36.5L33.5 20V17.5H31C29.9 17.5 29 16.6 29 15.5V11.5C29 10.4 29.9 9.5 31 9.5Z" fill="#FFFFFF"/>
+</svg>

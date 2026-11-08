@@ -10,10 +10,11 @@
  * imported so Vite fingerprints them into the shared shell bundle.
  */
 import calendarLogo from '@/assets/app-logos/calendar.svg'
+import converterLogo from '@/assets/app-logos/converter.svg'
 import driveLogo from '@/assets/app-logos/drive.svg'
 import mailLogo from '@/assets/app-logos/mail.svg'
 import meetLogo from '@/assets/app-logos/meet.svg'
-import roomsLogo from '@/assets/app-logos/rooms.svg'
+import teamsLogo from '@/assets/app-logos/teams.svg'
 import formsLogo from '@/assets/app-logos/forms.svg'
 import sheetsLogo from '@/assets/app-logos/sheets.svg'
 import slidesLogo from '@/assets/app-logos/slides.svg'
@@ -37,6 +38,12 @@ interface SuiteApp {
    * appears. Set it as each app gets its phone layout.
    */
   pwa?: boolean
+  /**
+   * Leaves this SPA for another page on the same site. External apps have no
+   * route group here (the server renders them), so they are kept out of
+   * `SUITE_APPS` and listed in `SUITE_EXTERNAL_APPS` instead.
+   */
+  href?: string
 }
 
 export interface SuiteAppSwitcherItem {
@@ -58,7 +65,7 @@ export const SUITE_LOGO_DARK = logoLockupDark
 
 export const SUITE_APPS: SuiteApp[] = [
   { id: 'drive', name: 'Drive', prefix: '/drive', logo: driveLogo },
-  { id: 'rooms', name: 'Rooms', prefix: '/rooms', logo: roomsLogo, pwa: true },
+  { id: 'converter', name: 'Converter', prefix: '/converter', logo: converterLogo },
   { id: 'forms', name: 'Forms', prefix: '/forms', logo: formsLogo, pwa: true },
   { id: 'slides', name: 'Slides', prefix: '/slides', logo: slidesLogo },
   { id: 'writer', name: 'Writer', prefix: '/writer', logo: writerLogo },
@@ -68,17 +75,34 @@ export const SUITE_APPS: SuiteApp[] = [
   { id: 'calendar', name: 'Calendar', prefix: '/calendar', logo: calendarLogo, pwa: true },
 ]
 
+/**
+ * Apps rendered by the server rather than this SPA. Teams is Frappe Gameplan,
+ * mounted at `/g`; it is linked rather than routed so the suite bundle does not
+ * carry a second copy of it.
+ */
+export const SUITE_EXTERNAL_APPS: SuiteApp[] = [
+  { id: 'teams', name: 'Teams', prefix: '/g', href: '/g', logo: teamsLogo },
+]
+
+/** What the '/suite' launcher shows, in order. */
+export const SUITE_LAUNCHER_APPS: SuiteApp[] = [
+  SUITE_APPS[0], // Drive
+  SUITE_APPS[1], // Converter
+  ...SUITE_EXTERNAL_APPS,
+  ...SUITE_APPS.slice(2), // Forms … Calendar
+]
+
 /** Whether the suite PWA's manifest and install offer belong on this app's routes. */
 export function isInstallableApp(appId: unknown): boolean {
   return !!SUITE_APPS.find((app) => app.id === appId)?.pwa
 }
 
-const SUITE_APP_SWITCHER_ITEMS: SuiteAppSwitcherItem[] = SUITE_APPS.map((app) => ({
+const SUITE_APP_SWITCHER_ITEMS: SuiteAppSwitcherItem[] = SUITE_LAUNCHER_APPS.map((app) => ({
   name: app.id,
   title: app.name,
-  route: app.prefix,
+  route: app.href || app.prefix,
   logo: app.logo,
-  spa: true,
+  spa: !app.href,
 }))
 
 const DESK_APP_SWITCHER_ITEM: SuiteAppSwitcherItem = {

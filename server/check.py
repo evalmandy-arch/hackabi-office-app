@@ -14,6 +14,7 @@ EXPECTED = [
     "drive/utils/overrides.py",
     "writer/api/links.py",
     "suite_core/api/__init__.py",
+    "suite_core/api/app_release.py",
     "suite_core/api/forms.py",
     "suite_core/api/office_forms.py",
     "www/office.html",

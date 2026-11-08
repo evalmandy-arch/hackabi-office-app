@@ -794,11 +794,20 @@ def convert(file: str, target: str = "pdf"):
 
 
 @frappe.whitelist()
-def merge(files, name: str = None):
-	"""Combine several documents into one, in the order given."""
+def merge(files, name: str = None, target: str = "docx"):
+	"""Combine several documents into one, in the order given.
+
+	The combined file is built as a Word document, then, when the caller asked
+	for a PDF, passed through the same conversion path as `convert` so the
+	result is byte-identical to converting the merged file by hand.
+	"""
 	ids = _as_list(files)
 	if len(ids) < 2:
 		frappe.throw("Choose at least two documents to combine.")
+
+	target = (target or "docx").lower()
+	if target not in ("docx", "pdf"):
+		target = "docx"
 
 	docs = [_readable(file) for file in ids]
 	first, rest = docs[0], docs[1:]
@@ -815,6 +824,8 @@ def merge(files, name: str = None):
 
 	stem = (name or (first.file_name or "Merged")).rsplit(".", 1)[0]
 	out = _store(f"{stem} (combined).docx", first.folder or get_user_folder().name, data)
+	if target == "pdf":
+		return convert(out.name, "pdf")
 	return {"name": out.name, "file_name": out.file_name, "url": f"/office?file={out.name}"}
 
 
