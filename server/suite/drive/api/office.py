@@ -809,18 +809,21 @@ def merge(files, name: str = None, target: str = "docx"):
 	if target not in ("docx", "pdf"):
 		target = "docx"
 
-	docs = [_readable(file) for file in ids]
-	first, rest = docs[0], docs[1:]
+	docs, cleanup = _docx_inputs(ids)
+	try:
+		first, rest = docs[0], docs[1:]
 
-	steps = [f'builderJS.OpenFile("{_source_url(first)}");']
-	for index, other in enumerate(rest, start=1):
-		steps.append(f'var tmp{index} = builderJS.OpenTmpFile("{_source_url(other)}");')
-		steps.append(f"Api.MergeDocuments(tmp{index});")
-		steps.append(f"tmp{index}.Close();")
-	steps.append('builderJS.SaveFile("docx", "merged.docx");')
-	steps.append("builderJS.CloseFile();")
+		steps = [f'builderJS.OpenFile("{_source_url(first)}");']
+		for index, other in enumerate(rest, start=1):
+			steps.append(f'var tmp{index} = builderJS.OpenTmpFile("{_source_url(other)}");')
+			steps.append(f"Api.MergeDocuments(tmp{index});")
+			steps.append(f"tmp{index}.Close();")
+		steps.append('builderJS.SaveFile("docx", "merged.docx");')
+		steps.append("builderJS.CloseFile();")
 
-	data = _builder("\n".join(steps), "merged.docx")
+		data = _builder("\n".join(steps), "merged.docx")
+	finally:
+		_drop_converted(cleanup)
 
 	stem = (name or (first.file_name or "Merged")).rsplit(".", 1)[0]
 	out = _store(f"{stem} (combined).docx", first.folder or get_user_folder().name, data)
@@ -829,20 +832,59 @@ def merge(files, name: str = None, target: str = "docx"):
 	return {"name": out.name, "file_name": out.file_name, "url": f"/office?file={out.name}"}
 
 
+def _docx_inputs(ids):
+	"""Load files for the Document Builder, converting anything that is not
+	already a Word document first.
+
+	The builder opens OOXML files directly; a .txt / .rtf / .odt / PDF opened
+	through it fails with error -3, so those go through the conversion service
+	and produce a .docx beside their source. Those copies are listed second so
+	the caller can tidy them up once the build has run.
+	"""
+	docs = []
+	cleanup = []
+	for file in ids:
+		doc = _readable(file)
+		extension = _file_type(doc)
+		if extension == "docx":
+			docs.append(doc)
+			continue
+		if not TYPE_BY_EXT.get(extension):
+			frappe.throw("Only documents can be combined or compared here.")
+		out = convert(doc.name, "docx")
+		docs.append(frappe.get_doc("File", out["name"]))
+		cleanup.append(out["name"])
+	return docs, cleanup
+
+
+def _drop_converted(names):
+	"""Remove the .docx copies `_docx_inputs` made. Best-effort only: a file
+	that will not delete is harmless; failing the whole job over tidying up
+	would be worse."""
+	for name in names:
+		try:
+			frappe.delete_doc("File", name, force=True, ignore_permissions=True)
+		except Exception:  # noqa: BLE001
+			continue
+
+
 @frappe.whitelist()
 def compare(file: str, other: str):
 	"""Compare two documents; the result opens with tracked changes."""
-	left = _readable(file)
-	right = _readable(other)
-	script = (
-		f'builderJS.OpenFile("{_source_url(left)}");\n'
-		f'var revision = builderJS.OpenTmpFile("{_source_url(right)}");\n'
-		"Api.CompareDocuments(revision);\n"
-		"revision.Close();\n"
-		'builderJS.SaveFile("docx", "compared.docx");\n'
-		"builderJS.CloseFile();\n"
-	)
-	data = _builder(script, "compared.docx")
+	docs, cleanup = _docx_inputs([file, other])
+	try:
+		left, right = docs
+		script = (
+			f'builderJS.OpenFile("{_source_url(left)}");\n'
+			f'var revision = builderJS.OpenTmpFile("{_source_url(right)}");\n'
+			"Api.CompareDocuments(revision);\n"
+			"revision.Close();\n"
+			'builderJS.SaveFile("docx", "compared.docx");\n'
+			"builderJS.CloseFile();\n"
+		)
+		data = _builder(script, "compared.docx")
+	finally:
+		_drop_converted(cleanup)
 	stem = (left.file_name or "Comparison").rsplit(".", 1)[0]
 	out = _store(f"{stem} (compared).docx", left.folder or get_user_folder().name, data)
 	return {"name": out.name, "file_name": out.file_name, "url": f"/office?file={out.name}"}
