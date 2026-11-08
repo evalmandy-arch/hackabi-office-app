@@ -5,6 +5,14 @@ export const ASSETS_CACHE_NAME = 'slides-assets'
 export const SHELL_CACHE_NAME = 'slides-shell'
 export const PINNED_CACHE_NAME = 'slides-pinned'
 
+// suite-wide caches (added so the whole app opens offline, not just slides):
+// the app shell serves every SPA route from one browser document, so every
+// navigation's HTML is stored under a single fixed key; files holds opened
+// file bytes so they stay openable offline.
+export const SUITE_SHELL_CACHE_NAME = 'suite-shell'
+export const SUITE_SHELL_KEY = '/suite'
+export const FILES_CACHE_NAME = 'suite-files'
+
 export const PIN_HEADER = 'x-slides-pin'
 
 // localStorage: one offline copy record per presentation
@@ -19,4 +27,8 @@ export const USER_CACHE_NAMES = [
 	API_CACHE_NAME,
 	MEDIA_CACHE_NAME,
 	PINNED_CACHE_NAME,
+	// per-user too: the suite shell carries the signed-in session, and the
+	// files cache holds this user's documents
+	SUITE_SHELL_CACHE_NAME,
+	FILES_CACHE_NAME,
 ]

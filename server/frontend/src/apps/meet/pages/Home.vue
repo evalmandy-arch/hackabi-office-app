@@ -131,6 +131,15 @@
 						:display-participants="scheduledParticipants"
 						:excluded-emails="currentUserEmail ? [currentUserEmail] : []"
 					/>
+					<div class="flex items-center justify-between gap-3 rounded-8 border border-outline-gray-1 p-3">
+						<div>
+							<div class="text-sm-medium text-ink-gray-8">Restricted meeting</div>
+							<div class="text-sm text-ink-gray-6">
+								People wait in the lobby until you admit them.
+							</div>
+						</div>
+						<Switch v-model="scheduleRestricted" />
+					</div>
 				</div>
 			</template>
 			<template #actions>
@@ -154,6 +163,7 @@ import {
 	Button,
 	Dialog,
 	FormControl,
+	Switch,
 	toast,
 	useCall,
 } from "frappe-ui";
@@ -199,6 +209,10 @@ const scheduleDate = ref(dayjs().format("YYYY-MM-DD"));
 const scheduleStartTime = ref(dayjs().add(1, "hour").startOf("hour").format("HH:mm"));
 const scheduleEndTime = ref(dayjs().add(2, "hour").startOf("hour").format("HH:mm"));
 const scheduleParticipants = ref<CalendarParticipant[]>([]);
+// "Restricted" = everyone waits in the lobby for a host to admit them, the
+// same rule as the instant restricted meet; the backend takes it as
+// meeting_type on the scheduled room.
+const scheduleRestricted = ref(false);
 const upcomingMeetingsRef = ref<{ reload: () => void } | null>(null);
 
 watch(scheduleStartTime, (startTime) => {
@@ -269,6 +283,7 @@ const scheduleMeeting = useCall({
 		time_zone: dayjs.tz?.guess?.() || Intl.DateTimeFormat().resolvedOptions().timeZone,
 		participants: scheduledParticipants.value,
 		send_scheduling_messages: scheduledParticipants.value.length > 1,
+		meeting_type: scheduleRestricted.value ? "restricted" : "open",
 	}),
 	immediate: false,
 	onSuccess: () => {
@@ -292,6 +307,7 @@ const openScheduleDialog = async () => {
 			toast.error("Set up Calendar before scheduling a Meet.");
 			return;
 		}
+	scheduleRestricted.value = false;
 		showScheduleDialog.value = true;
 	} catch (error) {
 		console.error("Failed to load calendar account:", error);

@@ -33,4 +33,12 @@ router.isReady().then(() => {
   // server, whichever app the user opens first. The Forms runtime calls this
   // too; it only ever installs one listener per page.
   startQueueFlush()
+
+  // Offline support for the whole suite: the service worker caches the app
+  // shell, the JS/CSS bundles and opened files, so the app opens and files
+  // open without a connection (document editing still needs the server).
+  // SlidesShell registers the same worker; registering twice is a no-op.
+  if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+    navigator.serviceWorker.register('/service-worker.js').catch(() => {})
+  }
 })

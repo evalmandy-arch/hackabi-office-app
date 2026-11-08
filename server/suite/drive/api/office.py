@@ -231,6 +231,14 @@ MIME_BY_EXT = {
 	"txt": "text/plain",
 }
 
+# Every output type the document server's converter accepts — the Converter
+# app's per-family options are drawn from this list, so a bad target fails here
+# with a clear message instead of a mysterious unfinished conversion.
+CONVERT_TARGETS = {
+	"pdf", "docx", "odt", "txt", "html", "rtf", "doc",
+	"xlsx", "xls", "ods", "csv", "pptx", "odp", "png", "jpg",
+}
+
 BUILDER_URL = "http://onlyoffice:8000/docbuilder"
 CONVERTER_URL = "http://onlyoffice/ConvertService.ashx"
 
@@ -395,9 +403,15 @@ def editor_config(file: str):
 				"comments": can_edit,
 				"plugins": False,
 				"customer": {"name": "Home Office", "www": base},
+				# The editor header is a dark steel blue, so the "dark header"
+				# image must be the white mark; the navy mark is only readable
+				# on a light header. getSuitableLogo() picks imageDark for a
+				# dark header, so mapping them the intuitive way showed a navy
+				# logo on navy blue — nearly invisible.
 				"logo": {
 					"image": f"{base}/assets/suite/brand/editor-logo-light.png",
-					"imageDark": f"{base}/assets/suite/brand/editor-logo-dark.png",
+					"imageDark": f"{base}/assets/suite/brand/editor-logo-light.png",
+					"imageLight": f"{base}/assets/suite/brand/editor-logo-dark.png",
 					"url": f"{base}/suite",
 				},
 			},
@@ -745,6 +759,8 @@ def convert(file: str, target: str = "pdf"):
 	target = (target or "pdf").lower()
 	if not TYPE_BY_EXT.get(extension):
 		frappe.throw("This file cannot be converted here.")
+	if target not in CONVERT_TARGETS:
+		frappe.throw("That output format isn't available here.")
 
 	key = hashlib.md5(f"{doc.name}:{doc.modified}:{target}".encode()).hexdigest()
 	url = _source_url(doc)

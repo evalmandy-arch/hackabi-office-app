@@ -183,7 +183,10 @@
       </div>
     </div>
 
-    <script src="/web-apps/apps/api/documents/api.js?v=1"></script>
+    <!-- Loaded async: the document config fetch below starts right away, in
+         parallel with this download, instead of waiting for it. The editor is
+         created once both are ready. -->
+    <script src="/web-apps/apps/api/documents/api.js?v=1" async></script>
     <script>
       (function () {
         var params = new URLSearchParams(window.location.search);
@@ -202,23 +205,36 @@
         var elSpinner = document.getElementById("spinner");
         var elDownload = document.getElementById("download");
 
-        // Rebrand the same-origin editor iframe: the header logo is a fixed
-        // background image (header-logo_s.svg), so replace it with the Home
-        // Office mark and strip the "ONLYOFFICE" suffix from the iframe title.
-        // Safe to call repeatedly.
-        function rebrandFrame() {
-          var frame = document.querySelector("iframe");
-          if (!frame) return false;
+        // Rebrand the same-origin editor iframe. Two things do the work:
+        //   1. the config's customization.logo (primary), which the editor
+        //      renders as an <img> in #header-logo, and
+        //   2. this injection as a backstop: a CSS rule for the default <i>
+        //      mark, and an <img> src swap so a navy mark can never land on
+        //      the dark header.
+        // The editor rebuilds its header as it boots (fonts, theme) and on
+        // theme changes, so a one-shot rebrand is lost. A mutation observer
+        // keeps the logo applied for the whole session; applying is idempotent
+        // and cheap, so it runs whenever the header changes.
+        var LOGO_URL = "/assets/suite/brand/editor-logo-light.png";
+
+        function applyLogo(doc) {
           try {
-            var doc = frame.contentWindow && frame.contentWindow.document;
             if (!doc || !doc.getElementById("header-logo")) return false;
             var style = doc.getElementById("ho-rebrand");
             if (!style) {
               style = doc.createElement("style");
               style.id = "ho-rebrand";
               style.textContent =
-                "#header-logo i{background-image:url('/assets/suite/brand/editor-logo-light.png') !important;background-size:contain !important;background-position:left center;background-repeat:no-repeat !important;}";
-              doc.head.appendChild(style);
+                "#header-logo i{background-image:url('/assets/suite/brand/editor-logo-light.png') !important;background-size:contain !important;background-position:left center;background-repeat:no-repeat !important;}" +
+                "#header-logo img{max-height:20px;max-width:300px;object-fit:contain;}";
+              if (doc.head) doc.head.appendChild(style);
+            }
+            var img = doc.querySelector("#header-logo img");
+            if (img) {
+              var src = img.getAttribute("src") || "";
+              if (src.indexOf("/assets/suite/brand/editor-logo") === -1) {
+                img.src = LOGO_URL;
+              }
             }
             if (doc.title && / - ONLYOFFICE$/.test(doc.title)) {
               doc.title = doc.title.replace(/ - ONLYOFFICE$/, " – Home Office");
@@ -228,6 +244,51 @@
             /* same origin, but the document may not be parsed yet */
             return false;
           }
+        }
+
+        var observer = null;
+        var pendingApply = null;
+        var observedDoc = null;
+
+        function armRebrand(frame) {
+          var win;
+          var doc;
+          try {
+            win = frame.contentWindow;
+            doc = win && win.document;
+          } catch (e) {
+            return;
+          }
+          if (!doc || doc === observedDoc) return;
+          if (observer) {
+            try {
+              observer.disconnect();
+            } catch (e) {}
+          }
+          observedDoc = doc;
+          if (observer) {
+            /* keep the same observer, watch the new document */
+          } else {
+            observer = new MutationObserver(function () {
+              if (pendingApply) return;
+              // coalesce bursts (typing re-renders constantly)
+              pendingApply = setTimeout(function () {
+                pendingApply = null;
+                applyLogo(doc);
+              }, 300);
+            });
+          }
+          try {
+            observer.observe(doc.documentElement, { childList: true, subtree: true });
+          } catch (e) {}
+          applyLogo(doc);
+        }
+
+        function rebrandFrame() {
+          var frame = document.querySelector("iframe");
+          if (!frame) return false;
+          armRebrand(frame);
+          return true;
         }
 
         function back() {
@@ -280,27 +341,42 @@
           encodeURIComponent(file) +
           "&trigger_download=1";
 
-        fetch(
+        // The editor API script may still be downloading when the config
+        // arrives. Wait for it instead of failing with "still starting":
+        // on a slow link that error was the most common way an open failed.
+        var apiReady = new Promise(function (resolve) {
+          var ticks = 0;
+          (function wait() {
+            if (window.DocsAPI) return resolve(true);
+            ticks += 1;
+            if (ticks >= 600) return resolve(Boolean(window.DocsAPI)); // 30s
+            setTimeout(wait, 50);
+          })();
+        });
+
+        var configPromise = fetch(
           "/api/method/suite.drive.api.office.editor_config?file=" +
             encodeURIComponent(file),
           { credentials: "same-origin", headers: { Accept: "application/json" } }
-        )
-          .then(function (response) {
-            if (response.status === 403 || response.status === 401) {
-              throw new Error("Your session has expired. Open the app again and sign in.");
+        ).then(function (response) {
+          if (response.status === 403 || response.status === 401) {
+            throw new Error("Your session has expired. Open the app again and sign in.");
+          }
+          return response.json().then(function (body) {
+            if (!response.ok || !body || !body.message) {
+              throw new Error(
+                (body && body.exception && body.exception.split("\n")[0]) ||
+                  (body && body._server_messages) ||
+                  "This file could not be opened."
+              );
             }
-            return response.json().then(function (body) {
-              if (!response.ok || !body || !body.message) {
-                throw new Error(
-                  (body && body.exception && body.exception.split("\n")[0]) ||
-                    (body && body._server_messages) ||
-                    "This file could not be opened."
-                );
-              }
-              return body.message;
-            });
-          })
-          .then(function (payload) {
+            return body.message;
+          });
+        });
+
+        Promise.all([configPromise, apiReady])
+          .then(function (results) {
+            var payload = results[0];
             elName.textContent = payload.title || "Document";
             document.title = (payload.title || "Document") + " \u2013 Home Office";
             if (!payload.config || !payload.config.document) {
@@ -349,15 +425,18 @@
             editor = new DocsAPI.DocEditor("editor", config);
 
             // The editor rebuilds its own DOM more than once while it boots
-            // (fonts, theme, layout), so a one-shot rebrand would be lost.
-            // Poll while it warms up: cheap, idempotent, self-terminating.
-            var pollTicks = 0;
+            // (fonts, theme, layout). The mutation observer keeps the logo
+            // applied through every rebuild; this slow poll is the backstop
+            // for the (rare) case of the iframe document being replaced.
             var rebrandPoll = window.setInterval(function () {
-              pollTicks += 1;
-              if (rebrandFrame() || pollTicks >= 60) {
-                window.clearInterval(rebrandPoll);
-              }
-            }, 500);
+              var frame = document.querySelector("iframe");
+              if (!frame || !frame.contentWindow) return;
+              armRebrand(frame);
+              rebrandFrame();
+            }, 3000);
+            window.addEventListener("beforeunload", function () {
+              window.clearInterval(rebrandPoll);
+            });
 
             setTimeout(function () {
               if (!opened) {

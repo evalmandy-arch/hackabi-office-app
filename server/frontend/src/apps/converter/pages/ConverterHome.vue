@@ -159,19 +159,55 @@
               {{ mode === 'merge' ? 'One combined file' : mode === 'compare' ? 'A tracked-changes copy' : 'One result per file' }}
             </p>
 
-            <div class="mt-4 grid grid-cols-2 gap-2">
+            <!-- Output: one picker per file kind, so a mixed batch still
+                 offers Excel for the spreadsheets and Word for the documents
+                 instead of collapsing to a single format. -->
+            <div v-if="mode === 'convert'" class="mt-4 space-y-4">
+              <div v-for="group in convertGroups" :key="group.kind">
+                <div class="mb-1.5 flex items-center gap-1.5">
+                  <component :is="group.icon" class="size-3.5 text-[#4682B4]" />
+                  <span class="text-p-sm font-medium text-ink-gray-8">{{ group.label }}</span>
+                  <span class="text-p-xs text-ink-gray-5">
+                    {{ group.count === 1 ? '1 file' : `${group.count} files` }}
+                  </span>
+                </div>
+                <div class="grid grid-cols-2 gap-2">
+                  <button
+                    v-for="option in group.targets"
+                    :key="option.value"
+                    type="button"
+                    class="flex items-start gap-2 rounded-3 border px-2.5 py-2.5 text-left transition"
+                    :class="
+                      targetByKind[group.kind] === option.value
+                        ? 'border-[#001F54] bg-[#001F54]/5 ring-1 ring-[#001F54]'
+                        : 'border-outline-gray-2 hover:bg-surface-gray-1'
+                    "
+                    :disabled="busy"
+                    @click="targetByKind[group.kind] = option.value"
+                  >
+                    <component :is="option.icon" class="mt-0.5 size-4 shrink-0 text-[#4682B4]" />
+                    <span class="min-w-0">
+                      <span class="block text-p-sm font-medium text-ink-gray-8">{{ option.label }}</span>
+                      <span class="mt-0.5 block text-p-xs leading-snug text-ink-gray-5">{{ option.hint }}</span>
+                    </span>
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <div v-else-if="mode === 'merge'" class="mt-4 grid grid-cols-2 gap-2">
               <button
-                v-for="option in targets"
+                v-for="option in mergeTargets"
                 :key="option.value"
                 type="button"
                 class="flex items-start gap-2 rounded-3 border px-2.5 py-2.5 text-left transition"
                 :class="
-                  target === option.value
+                  mergeTarget === option.value
                     ? 'border-[#001F54] bg-[#001F54]/5 ring-1 ring-[#001F54]'
                     : 'border-outline-gray-2 hover:bg-surface-gray-1'
                 "
                 :disabled="busy"
-                @click="target = option.value"
+                @click="mergeTarget = option.value"
               >
                 <component :is="option.icon" class="mt-0.5 size-4 shrink-0 text-[#4682B4]" />
                 <span class="min-w-0">
@@ -180,6 +216,10 @@
                 </span>
               </button>
             </div>
+
+            <p v-else class="mt-3 rounded-3 bg-surface-gray-1 px-3 py-2 text-p-sm text-ink-gray-6">
+              One Word document with tracked changes, opened in the editor.
+            </p>
 
             <Button
               class="mt-4 w-full"
@@ -207,7 +247,11 @@
               </li>
               <li class="flex gap-2">
                 <Check class="mt-0.5 size-3.5 shrink-0 text-[#00AEEF]" />
-                Batch-convert several files to PDF in one go.
+                Documents become PDF, Word, HTML, rich text or pictures; spreadsheets become Excel, CSV, ODS, PDF or pictures — each kind gets its own options above.
+              </li>
+              <li class="flex gap-2">
+                <Check class="mt-0.5 size-3.5 shrink-0 text-[#00AEEF]" />
+                Batch-convert several files (even mixed) in one go.
               </li>
               <li class="flex gap-2">
                 <Check class="mt-0.5 size-3.5 shrink-0 text-[#00AEEF]" />
@@ -353,6 +397,7 @@ import {
   FileText,
   FolderOpen,
   GitCompare,
+  Image as ImageIcon,
   Layers,
   Plus,
   Presentation,
@@ -388,11 +433,57 @@ const TARGETS = {
   docx: { value: 'docx', label: 'Word', hint: 'Editable document', icon: FileText },
   odt: { value: 'odt', label: 'OpenDocument', hint: 'Editable text', icon: FileText },
   txt: { value: 'txt', label: 'Plain text', hint: 'Just the words', icon: FileText },
+  html: { value: 'html', label: 'HTML', hint: 'Web page', icon: FileText },
+  rtf: { value: 'rtf', label: 'Rich text', hint: 'Formatted plain text', icon: FileText },
   xlsx: { value: 'xlsx', label: 'Excel', hint: 'Editable sheet', icon: Table },
   ods: { value: 'ods', label: 'OpenDocument', hint: 'Editable sheet', icon: Table },
   csv: { value: 'csv', label: 'CSV', hint: 'Raw rows', icon: Table },
+  xls: { value: 'xls', label: 'Excel (old)', hint: 'Legacy Excel file', icon: Table },
   pptx: { value: 'pptx', label: 'PowerPoint', hint: 'Editable slides', icon: Presentation },
   odp: { value: 'odp', label: 'OpenDocument', hint: 'Editable slides', icon: Presentation },
+  png: { value: 'png', label: 'PNG picture', hint: 'First page as a picture', icon: ImageIcon },
+  jpg: { value: 'jpg', label: 'JPG picture', hint: 'First page as a picture', icon: ImageIcon },
+}
+
+const KIND_LABEL = {
+  word: 'Documents',
+  cell: 'Spreadsheets',
+  slide: 'Presentations',
+  pdf: 'PDF files',
+}
+
+const KIND_ICON = {
+  word: FileText,
+  cell: Table,
+  slide: Presentation,
+  pdf: FileText,
+}
+
+// Each kind converts inside its own family: a spreadsheet becomes Excel/CSV/ODS,
+// a document becomes Word/ODT/text — the two never cross (a document can't
+// become a spreadsheet). Every option below is converter-verified.
+const TARGETS_BY_KIND = {
+  word: [
+    TARGETS.pdf,
+    TARGETS.docx,
+    TARGETS.odt,
+    TARGETS.txt,
+    TARGETS.html,
+    TARGETS.rtf,
+    TARGETS.png,
+    TARGETS.jpg,
+  ],
+  cell: [
+    TARGETS.pdf,
+    TARGETS.xlsx,
+    TARGETS.ods,
+    TARGETS.csv,
+    TARGETS.xls,
+    TARGETS.png,
+    TARGETS.jpg,
+  ],
+  slide: [TARGETS.pdf, TARGETS.pptx, TARGETS.odp],
+  pdf: [TARGETS.pdf, TARGETS.docx],
 }
 
 const WORD_EXT = new Set([
@@ -405,7 +496,10 @@ const PDF_EXT = new Set(['pdf', 'djvu', 'oxps', 'xps', 'ofd'])
 const ACCEPTED_EXT = new Set([...WORD_EXT, ...CELL_EXT, ...SLIDE_EXT, ...PDF_EXT])
 
 const mode = ref('convert')
-const target = ref('pdf')
+// Each file kind converts with its own target, so a mixed batch still offers
+// Excel for the spreadsheets in it. Defaults: PDF everywhere, Word for PDFs.
+const targetByKind = ref({ word: 'pdf', cell: 'pdf', slide: 'pdf', pdf: 'docx' })
+const mergeTarget = ref('pdf')
 const items = ref([])
 const results = ref([])
 const busy = ref(false)
@@ -475,24 +569,27 @@ function statusClass(item) {
   return ''
 }
 
-const targets = computed(() => {
-  if (mode.value === 'merge') return [TARGETS.pdf, TARGETS.docx]
-  if (mode.value === 'compare') return [TARGETS.docx]
-
-  const kinds = new Set(items.value.map((item) => kindOf(item.file_name)))
-  if (kinds.size === 1) {
-    const only = [...kinds][0]
-    if (only === 'word') return [TARGETS.pdf, TARGETS.docx, TARGETS.odt, TARGETS.txt]
-    if (only === 'cell') return [TARGETS.pdf, TARGETS.xlsx, TARGETS.ods, TARGETS.csv]
-    if (only === 'slide') return [TARGETS.pdf, TARGETS.pptx, TARGETS.odp]
-    if (only === 'pdf') return [TARGETS.pdf, TARGETS.docx]
+// One output picker per file kind present, so a mixed batch converts documents
+// to document formats AND spreadsheets to spreadsheet formats in one run,
+// instead of collapsing to PDF-only.
+const convertGroups = computed(() => {
+  const counts = {}
+  for (const item of items.value) {
+    const kind = kindOf(item.file_name)
+    counts[kind] = (counts[kind] || 0) + 1
   }
-  return [TARGETS.pdf]
+  return Object.keys(TARGETS_BY_KIND)
+    .filter((kind) => counts[kind])
+    .map((kind) => ({
+      kind,
+      label: KIND_LABEL[kind],
+      icon: KIND_ICON[kind],
+      targets: TARGETS_BY_KIND[kind],
+      count: counts[kind],
+    }))
 })
 
-watch(targets, (list) => {
-  if (!list.some((option) => option.value === target.value)) target.value = list[0].value
-})
+const mergeTargets = computed(() => [TARGETS.pdf, TARGETS.docx])
 
 watch(mode, () => {
   results.value = []
@@ -503,7 +600,6 @@ watch(mode, () => {
     }
     item.result = null
   })
-  target.value = targets.value[0].value
 })
 
 function onDrop(event) {
@@ -630,7 +726,7 @@ async function run() {
       items.value.forEach((item) => (item.status = 'converting'))
       const result = await call('suite.drive.api.office.merge', {
         files: JSON.stringify(items.value.map((item) => item.name)),
-        target: target.value,
+        target: mergeTarget.value,
       })
       items.value.forEach((item) => (item.status = 'done'))
       addResult(result, `${items.value.length} documents combined`)
@@ -640,16 +736,17 @@ async function run() {
 
     let failed = 0
     for (const item of items.value) {
+      const target = targetByKind.value[kindOf(item.file_name)] || 'pdf'
       try {
         await uploadItem(item)
         item.status = 'converting'
         const result = await call('suite.drive.api.office.convert', {
           file: item.name,
-          target: target.value,
+          target,
         })
         item.result = result
         item.status = 'done'
-        addResult(result, `${item.file_name} → ${target.value.toUpperCase()}`)
+        addResult(result, `${item.file_name} → ${target.toUpperCase()}`)
       } catch (error) {
         failed += 1
         item.status = 'error'

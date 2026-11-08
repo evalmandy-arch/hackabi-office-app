@@ -47,12 +47,55 @@ const isShell = (request, url) =>
 	isSlidesPath(url.pathname) &&
 	(request.mode === 'navigate' || request.headers.get(PIN_HEADER) === 'shell')
 
+// every SPA route serves the same suite.html document, so navigations to any
+// of them are served the cached shell when offline (the slides shell above is
+// the same document, cached for its own pinned flow and left as it is)
+const SUITE_PATHS = [
+	'/',
+	'/suite',
+	'/drive',
+	'/mail',
+	'/calendar',
+	'/meet',
+	'/forms',
+	'/writer',
+	'/sheets',
+	'/converter',
+	'/f',
+]
+const isSuiteShell = (request, url) =>
+	request.mode === 'navigate' &&
+	SUITE_PATHS.some((base) =>
+		base === '/' ? url.pathname === '/' : url.pathname === base || url.pathname.startsWith(base + '/'),
+	)
+
+// the fingerprinted bundle under frontend is shared by every suite app, so a
+// cached bundle asset is safe to serve for any client (it is content-hashed
+// and stores no user data)
+const isSuiteAsset = (url) =>
+	url.pathname.startsWith('/assets/suite/frontend/') && !url.pathname.endsWith('.map')
+
+// file bytes: Drive serves them from the raw file routes, and the editor's
+// download link uses the content endpoint — both are plain GETs whose bodies
+// are the file itself, keyed by the full url
+export const isFileContent = (url) =>
+	url.pathname.startsWith('/private/files/') ||
+	url.pathname.startsWith('/files/') ||
+	url.pathname === '/api/method/suite.drive.api.files.get_file_content'
+
+// cap one cached file at 50 MB; bigger blobs stay network-only
+export const MAX_FILE_CACHE_BYTES = 50 * 1024 * 1024
+
 export const getRequestType = (request, clientState) => {
 	const url = new URL(request.url)
 	if (isShell(request, url)) return 'shell'
 	// nothing outside slides requests these urls, so they need no client check
 	if (isMedia(url)) return 'media'
 	if (isSlidesStatic(url)) return 'asset'
+	// everything below serves every app in the suite, not just slides
+	if (isSuiteShell(request, url)) return 'suite-shell'
+	if (isSuiteAsset(url)) return 'asset'
+	if (isFileContent(url)) return 'file'
 	if (!isSlidesClient(request, clientState)) return 'other'
 	if (isAPI(url) || isPresentationDoc(url)) return 'api'
 	if (isBundleAsset(url)) return 'asset'
@@ -67,12 +110,19 @@ export const isMediaContentType = (response) => {
 export const isCacheable = (type, response) => {
 	const contentType = response.headers.get('Content-Type') || ''
 	if (type === 'media') return isMediaContentType(response)
+	if (type === 'file') {
+		// a login or error page stored under a file key would be replayed as the
+		// file, and a huge blob would crowd out everything else
+		if (response.redirected || contentType.startsWith('text/html')) return false
+		const length = Number(response.headers.get('Content-Length') || 0)
+		return Number.isNaN(length) ? true : length <= MAX_FILE_CACHE_BYTES
+	}
 	// a login or 404 page stored under an asset key would be replayed as the asset
 	if (type === 'asset') {
 		return !response.redirected && !contentType.startsWith('text/html')
 	}
 	// a login redirect or the logged-out shell would be replayed offline as the app
-	if (type === 'shell') {
+	if (type === 'shell' || type === 'suite-shell') {
 		return (
 			!response.redirected &&
 			contentType.startsWith('text/html') &&

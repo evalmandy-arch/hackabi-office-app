@@ -25,7 +25,7 @@ import {
 } from "../utils/media/LocalCaptureSession";
 import type { MediaAttachmentFacade } from "../utils/media/VideoElementManager";
 import notificationContextManager from "../utils/notificationContext";
-import { isMobileDevice } from "../utils/device";
+import { isMobileDevice, screenShareHint } from "../utils/device";
 import type { SFUClient } from "../utils/SFUClient";
 import type { SFUMeetingManager } from "../utils/SFUMeetingManager";
 import type { ConnectionState } from "./useConnectionState";
@@ -1322,16 +1322,22 @@ export function useMediaControls(deps: MediaControlsDeps): MediaControlsAPI {
 					selfBrowserSurface?: "include" | "exclude";
 					surfaceSwitching?: "include" | "exclude";
 				};
-				const screenShareOptions: ScreenShareOptions = {
-					video: {
-						width: { ideal: 1920, max: 1920 },
-						height: { ideal: 1080, max: 1080 },
-						frameRate: { ideal: 10, max: 20 },
-					},
-					displaySurface: "window",
-					selfBrowserSurface: "exclude",
-					surfaceSwitching: "include",
-				};
+				// Mobile browsers accept plain { video: true } and reject hard
+				// desktop-style constraints. Ask for the plain thing where the
+				// screen is a phone, so a supported browser never hears
+				// "not available on this device" for asking too specifically.
+				const screenShareOptions: ScreenShareOptions = isMobileDevice()
+					? { video: true }
+					: {
+							video: {
+								width: { ideal: 1920, max: 1920 },
+								height: { ideal: 1080, max: 1080 },
+								frameRate: { ideal: 10, max: 20 },
+							},
+							displaySurface: "window",
+							selfBrowserSurface: "exclude",
+							surfaceSwitching: "include",
+						};
 
 				const screenStream =
 					await navigator.mediaDevices.getDisplayMedia(screenShareOptions);
@@ -1426,7 +1432,7 @@ export function useMediaControls(deps: MediaControlsDeps): MediaControlsAPI {
 				console.log("User cancelled screen share");
 			} else if ((error as Error).name === "NotSupportedError" || !navigator.mediaDevices || !("getDisplayMedia" in navigator.mediaDevices)) {
 				console.error("Screen share not supported on this device:", error);
-				toast.error("Screen sharing is not available on this device. Try Chrome or Edge on Android, or a desktop.");
+				toast.error(screenShareHint());
 			} else {
 				console.error("Screen share failed:", error);
 				toast.error("Failed to start screen sharing");

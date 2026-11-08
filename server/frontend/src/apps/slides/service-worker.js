@@ -7,6 +7,9 @@ import {
 	API_CACHE_NAME,
 	ASSETS_CACHE_NAME,
 	SHELL_CACHE_NAME,
+	SUITE_SHELL_CACHE_NAME,
+	SUITE_SHELL_KEY,
+	FILES_CACHE_NAME,
 	// outside CACHE_MAX_AGE: a pinned copy must survive the sweep
 	PINNED_CACHE_NAME,
 	PIN_HEADER,
@@ -15,12 +18,18 @@ import {
 // one document serves every slides url, so the entry has a fixed key
 const SHELL_CACHE_KEY = '/slides'
 
+// opened file bytes are personal data with a short memory: keep at most this
+// many of them, so an offline disk fills with recent files, not old ones
+const FILES_CACHE_MAX_ENTRIES = 200
+
 const DAY = 24 * 60 * 60 * 1000
 
 // membership is what makes a cache expiring; the sweep reads straight off this
 const CACHE_MAX_AGE = {
 	[MEDIA_CACHE_NAME]: DAY,
 	[ASSETS_CACHE_NAME]: 30 * DAY,
+	[SUITE_SHELL_CACHE_NAME]: 30 * DAY,
+	[FILES_CACHE_NAME]: 7 * DAY,
 }
 
 self.addEventListener('install', () => {
@@ -59,6 +68,27 @@ const cleanupOldCacheEntries = async (name, maxAge) => {
 	}
 }
 
+// opened file bytes grow with every file, so the file cache also needs a
+// count cap: keep the newest entries and drop the oldest
+const trimFilesCache = async () => {
+	const cache = await openCache(FILES_CACHE_NAME)
+	if (!cache) return
+
+	const keys = await cache.keys()
+	if (keys.length <= FILES_CACHE_MAX_ENTRIES) return
+
+	const stamped = []
+	for (const request of keys) {
+		const response = await matchCache(cache, request)
+		const cachedAt = parseInt(response && response.headers.get('x-cached-time'), 10)
+		stamped.push([Number.isNaN(cachedAt) ? 0 : cachedAt, request])
+	}
+	stamped.sort((a, b) => a[0] - b[0])
+	for (const entry of stamped.slice(0, stamped.length - FILES_CACHE_MAX_ENTRIES)) {
+		await cache.delete(entry[1])
+	}
+}
+
 const handleSWActivate = async () => {
 	// this takes control of all client pages that are already open
 	await self.clients.claim()
@@ -68,6 +98,7 @@ const handleSWActivate = async () => {
 			cleanupOldCacheEntries(name, maxAge).catch(() => {}),
 		),
 	)
+	await trimFilesCache().catch(() => {})
 }
 
 self.addEventListener('activate', (event) => {
@@ -212,10 +243,38 @@ const getShellResponse = async (event) => {
 	return networkFirst(event, 'shell', cache, SHELL_CACHE_KEY)
 }
 
+// every SPA route serves the same suite.html, so navigations anywhere in the
+// suite land on one stored copy when the network is gone
+const getSuiteShellResponse = async (event) => {
+	const cache = await openCache(SUITE_SHELL_CACHE_NAME)
+	if (!cache) return fetch(event.request)
+
+	return networkFirst(event, 'suite-shell', cache, SUITE_SHELL_KEY)
+}
+
+// opened file bytes: go to the network first (a file edited online must not
+// serve its old bytes), fall back to the stored copy when offline. Seeks
+// slice out of the stored body, so PDFs and video keep their targets.
+const getFileResponse = async (event) => {
+	const cache = await openCache(FILES_CACHE_NAME)
+	if (!cache) return fetch(event.request)
+
+	const network = fetchAndCache(event, 'file', cache)
+	try {
+		return await network
+	} catch {
+		const cached = await matchCache(cache, event.request)
+		if (!cached) return network
+		return respondFromCache(event, cached)
+	}
+}
+
 const getResponseForRequest = async (event, type, url) => {
 	if (type === 'media') return getMediaResponse(event)
 	if (type === 'asset') return getAssetResponse(event, url)
 	if (type === 'shell') return getShellResponse(event)
+	if (type === 'suite-shell') return getSuiteShellResponse(event)
+	if (type === 'file') return getFileResponse(event)
 
 	const cache = await openCache(API_CACHE_NAME)
 	if (!cache) return fetch(event.request)
