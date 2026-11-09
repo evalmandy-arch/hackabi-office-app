@@ -563,7 +563,7 @@ def ai_assist(text: str, action: str = "rewrite", language: str = "en", file: st
 
 	Nothing here runs until ``office_ai`` is in the site config, e.g.
 
-	    bench --site hcbs.com.ng set-config office_ai \
+	    bench --site desk.hackabi.com set-config office_ai \
 	      '{"api_key": "sk-...", "base_url": "https://api.openai.com/v1",
 	        "model": "gpt-4o-mini"}'
 	"""
