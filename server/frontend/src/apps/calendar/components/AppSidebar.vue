@@ -29,7 +29,7 @@ import CalendarModal from '@/apps/calendar/components/Modals/CalendarModal.vue'
 import DeleteCalendarModal from '@/apps/calendar/components/Modals/DeleteCalendarModal.vue'
 import { useCalendarActions } from '@/apps/calendar/composables/useCalendarActions'
 import CommandPaletteSidebarItem from '@/shell/CommandPaletteSidebarItem.vue'
-import SuiteLogo from '@/components/SuiteLogo.vue'
+import SuiteMark from '@/components/SuiteMark.vue'
 import { useShortcuts } from '@/apps/calendar/composables/useShortcuts'
 import type { CalendarRow } from '@/apps/calendar/utils/calendars'
 
@@ -199,7 +199,7 @@ const menuItems = computed(() => [
 		<!-- No padding around the header: its own inset centres the logo in the
 		     collapsed rail, in line with the icons of the px-2 body below. -->
 		<div class="flex h-full flex-col">
-			<SidebarHeader :title="title" :subtitle="subtitle" :menu-items="menuItems" :logo="SuiteLogo" />
+			<SidebarHeader :title="title" :subtitle="subtitle" :menu-items="menuItems" :logo="SuiteMark" />
 			<div class="flex-1 overflow-y-auto overflow-x-hidden px-2">
 				<SidebarSection>
 					<CommandPaletteSidebarItem />
