@@ -70,7 +70,6 @@
               :key="option"
               :model-value="(values[field.key] || []).includes(option)"
               :label="option"
-              variant="outline"
               @update:model-value="(checked) => toggleCheck(field.key, option, checked)"
             />
           </div>

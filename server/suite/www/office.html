@@ -229,9 +229,10 @@
 
         function isDarkHeader(el) {
           try {
+            var view = (el.ownerDocument && el.ownerDocument.defaultView) || window;
             var node = el;
             while (node && node !== el.ownerDocument.documentElement) {
-              var bg = getComputedStyle(node).backgroundColor;
+              var bg = view.getComputedStyle(node).backgroundColor;
               if (bg && bg.indexOf("rgba") === -1 && bg !== "transparent") {
                 var m = bg.match(/\d+/g);
                 if (m && m.length >= 3) {
