@@ -213,12 +213,20 @@ textarea {
     'Segoe UI', sans-serif;
 }
 
+/* Playfair is the editorial face: page titles and display copy. App chrome
+   headings (a toolbar title, a card heading, a form section label) stay in the
+   body face, which is what makes every app read as one Frappe UI product
+   instead of a mix of serif and sans. Tag a heading `.font-display` when it is
+   genuinely a title. */
 h1,
 h2,
 h3,
 h4,
 h5,
-h6,
+h6 {
+  font-family: inherit;
+}
+
 .font-display {
   font-family: 'Playfair Display', Georgia, 'Times New Roman', serif;
 }

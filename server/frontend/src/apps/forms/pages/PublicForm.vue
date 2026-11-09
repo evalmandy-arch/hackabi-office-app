@@ -59,7 +59,7 @@
               alt=""
               class="mb-3 max-h-14 max-w-[160px] object-contain"
             />
-            <h1 class="text-xl-semibold text-ink-gray-9">{{ form.title }}</h1>
+            <h1 class="font-display text-xl-semibold text-ink-gray-9">{{ form.title }}</h1>
             <p v-if="form.description" class="mt-2 whitespace-pre-line text-p-base text-ink-gray-6">
               {{ form.description }}
             </p>

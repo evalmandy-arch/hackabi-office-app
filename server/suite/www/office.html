@@ -224,8 +224,39 @@
         // We do the same check here: measure the header's background
         // luminance and pick the white (light) or navy (dark) lockup to
         // match, so the badge reads on both dark and light headers.
-        var LOGO_LIGHT = "/assets/suite/brand/editor-logo-light.png";
-        var LOGO_DARK = "/assets/suite/brand/editor-logo-dark.png";
+        // The version suffix is deliberate. The document server keeps an editor
+        // config (and the logo URL inside it) for the life of a document key,
+        // and browsers cache these unhashed brand files. Bumping the version
+        // is what makes a logo change actually reach a document that was
+        // already open before the change.
+        var LOGO_VERSION = "3";
+        var LOGO_LIGHT = "/assets/suite/brand/editor-logo-light.png?v=" + LOGO_VERSION;
+        var LOGO_DARK = "/assets/suite/brand/editor-logo-dark.png?v=" + LOGO_VERSION;
+
+        // Brand type and colour for the editor chrome only. Scoping every rule
+        // to the toolbar, ribbon, menus and dialog boxes leaves the page canvas
+        // alone, so a Word file keeps the fonts it was written in.
+        var CHROME_CSS = [
+          "@font-face{font-family:'Source Sans Pro';font-style:normal;font-weight:400;font-display:swap;src:url('/assets/suite/fonts/source-sans-pro-400.woff2') format('woff2')}",
+          "@font-face{font-family:'Source Sans Pro';font-style:normal;font-weight:600;font-display:swap;src:url('/assets/suite/fonts/source-sans-pro-600.woff2') format('woff2')}",
+          "@font-face{font-family:'Source Sans Pro';font-style:normal;font-weight:700;font-display:swap;src:url('/assets/suite/fonts/source-sans-pro-700.woff2') format('woff2')}",
+          "#app-title,#box-document-title,#toolbar,.toolbar,.tabs,.toolbar-header{background-color:#001F54 !important}",
+          "#app-title,#box-document-title{border-bottom:1px solid #4682B4 !important}",
+          ".tabs .ribtab.active{background-color:#0b2f6b !important}",
+          "#app-title,#app-title *,#toolbar,#toolbar *,.tabs,.tabs *,.statusbar,.statusbar *,.dropdown-menu,.dropdown-menu *,.menu,.menu *,.modal,.modal *,.toolbar-fullview-panel,.toolbar-fullview-panel *{font-family:'Source Sans Pro',-apple-system,'Segoe UI',Arial,sans-serif !important}",
+        ].join("");
+
+        function applyBrand(doc) {
+          try {
+            if (!doc || !doc.head || doc.getElementById("ho-brand")) return;
+            var style = doc.createElement("style");
+            style.id = "ho-brand";
+            style.textContent = CHROME_CSS;
+            doc.head.appendChild(style);
+          } catch (e) {
+            /* the document may not be parsed yet */
+          }
+        }
 
         function isDarkHeader(el) {
           try {
@@ -315,6 +346,7 @@
           try {
             observer.observe(doc.documentElement, { childList: true, subtree: true });
           } catch (e) {}
+          applyBrand(doc);
           applyLogo(doc);
         }
 

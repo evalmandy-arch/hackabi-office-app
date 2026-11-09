@@ -1,0 +1,56 @@
+/* Home Office Teams (Frappe Gameplan) - suite typography.
+   Linked from gameplan/www/g.html at image build time (see image_setup.py).
+
+   Gameplan ships its own Inter stack and its stylesheet is loaded after this
+   one, so the family is forced with !important. Only the type is overridden:
+   Gameplan's layout, components and colours are its own and are left alone. */
+
+@font-face {
+  font-family: 'Source Sans Pro';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('/assets/suite/fonts/source-sans-pro-400.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Source Sans Pro';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url('/assets/suite/fonts/source-sans-pro-600.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Source Sans Pro';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url('/assets/suite/fonts/source-sans-pro-700.woff2') format('woff2');
+}
+
+html,
+body,
+button,
+input,
+select,
+textarea,
+[role='button'] {
+  font-family: 'Source Sans Pro', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto,
+    'Helvetica Neue', Arial, sans-serif !important;
+}
+
+/* Keep code and keyboard hints monospaced; they are content, not chrome. */
+code,
+pre,
+kbd,
+samp,
+.font-mono,
+.font-mono * {
+  font-family: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono',
+    monospace !important;
+}
+
+::selection {
+  background: rgba(0, 174, 239, 0.25);
+}

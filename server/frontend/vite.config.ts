@@ -78,6 +78,11 @@ export default defineConfig(({ mode }) => ({
     __VUE_PROD_HYDRATION_MISMATCH_DETAILS__: 'false',
     __SITE_NAME__: JSON.stringify(defaultSite),
     __SOCKETIO_PORT__: JSON.stringify(commonSiteConfig.socketio_port || 9000),
+    // Which build the browser is running. Shown in Settings, so "the update is
+    // not showing up" can be answered with a version instead of a guess.
+    'import.meta.env.VITE_BUILD_ID': JSON.stringify(
+      String((globalThis as any).process?.env?.GITHUB_SHA || '').slice(0, 7) || 'dev',
+    ),
   },
   // Served by Frappe at /assets/suite/frontend/ (build output lands in
   // ../suite/public/frontend -> exposed as /assets/suite/frontend).

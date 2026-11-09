@@ -41,6 +41,12 @@
           @update:model-value="(value) => saveUserField('time_zone', value)"
         />
       </SettingsRow>
+      <SettingsRow
+        :title="__('Version')"
+        :description="__('The build this window is running. Quote it when reporting a problem.')"
+      >
+        <span class="text-sm text-ink-gray-6">Home Office {{ buildId }}</span>
+      </SettingsRow>
     </div>
   </AppSettingsBody>
 </template>
@@ -69,6 +75,10 @@ const THEME_OPTIONS = [
 ]
 
 const session = useSessionStore()
+
+const buildId = String(
+  (import.meta.env as Record<string, unknown>).VITE_BUILD_ID || 'dev',
+)
 
 const user = createDocumentResource({
   doctype: 'User',

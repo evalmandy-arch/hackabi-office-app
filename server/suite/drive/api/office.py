@@ -65,6 +65,12 @@ TOKEN_TTL = 12 * 3600
 # document converts afresh.
 SESSION_TTL = 12 * 3600
 
+# Bump when the brand artwork changes. It goes on the logo URL (so neither the
+# browser nor the document server serves yesterday's mark) and into the session
+# key, because the document server caches the whole editor config - logo
+# included - under that key for as long as the session lives.
+LOGO_VERSION = "3"
+
 # Optional integrations.  Both stay off until a key is placed in the site
 # config; nothing in the editor pretends to work without one.
 AI_CONFIG_KEY = "office_ai"
@@ -96,6 +102,7 @@ def _session_key(doc) -> str:
 			doc.file_size,
 			getattr(doc, "content_hash", None),
 			getattr(doc, "file_modified", None) or doc.modified,
+			LOGO_VERSION,
 		)
 	)
 	key = hashlib.sha1(version.encode()).hexdigest()[:20]
@@ -409,9 +416,9 @@ def editor_config(file: str):
 				# dark header, so mapping them the intuitive way showed a navy
 				# logo on navy blue — nearly invisible.
 				"logo": {
-					"image": f"{base}/assets/suite/brand/editor-logo-light.png",
-					"imageDark": f"{base}/assets/suite/brand/editor-logo-light.png",
-					"imageLight": f"{base}/assets/suite/brand/editor-logo-dark.png",
+					"image": f"{base}/assets/suite/brand/editor-logo-light.png?v={LOGO_VERSION}",
+					"imageDark": f"{base}/assets/suite/brand/editor-logo-light.png?v={LOGO_VERSION}",
+					"imageLight": f"{base}/assets/suite/brand/editor-logo-dark.png?v={LOGO_VERSION}",
 					"url": f"{base}/suite",
 				},
 			},
@@ -434,16 +441,6 @@ def editor_config(file: str):
 			"ai": bool(_ai_config().get("api_key")),
 			"sign": bool(_sign_config().get("api_key")),
 		},
-	}
-	
-	return {
-		"config": config,
-		"token": _jwt(config),
-		"title": name,
-		"type": document_type,
-		"editable": can_edit,
-		"canWrite": bool(can_write),
-		"back": f"/drive/f/{doc.name}",
 	}
 
 

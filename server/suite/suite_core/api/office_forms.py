@@ -788,7 +788,7 @@ def list_forms():
 				"submissions": row.submissions or 0,
 				"modified": row.modified,
 				"pdf_file": row.pdf_file or "",
-				"cover_image": row.cover_image or "",
+				"cover_image": _guest_image_url(row.cover_image or ""),
 				"is_public": bool(row.is_public),
 				"slug": row.slug or "",
 				"can_edit": row.owner == frappe.session.user
@@ -820,6 +820,16 @@ def get_form(name):
 		"public_url": _public_url(doc),
 	}
 	out.update(_settings(doc))
+	# The same pictures the public page shows are shown in the internal form
+	# view. They live under /private/files, which Frappe only serves to someone
+	# who may read the File row - so an employee filling in a form owned by
+	# somebody else got a broken cover. Route them through public_image, which
+	# allows a signed-in caller for any form picture.
+	for key in ("cover_image", "logo_image", "background_image"):
+		out[key] = _guest_image_url(out.get(key))
+	for field in out["fields"]:
+		if field.get("type") == "image":
+			field["image"] = _guest_image_url(field.get("image"))
 	return out
 
 
@@ -998,11 +1008,13 @@ def public_form(slug):
 
 
 def _guest_image_url(url):
-	"""A picture on a public form must load for someone with no account.
+	"""A picture on a form loads through public_image, not /private/files.
 
 	Files in Drive live under /private/files, which Frappe only serves to people
-	who may read the File record. A guest may not, so the same picture is handed
-	out by `public_image` instead.
+	who may read the File record. Neither a guest nor a colleague filling in
+	somebody else's form may, so the same picture is handed out by
+	`public_image` instead - public forms to anyone, all forms to a signed-in
+	caller.
 	"""
 	try:
 		from urllib.parse import quote
@@ -1016,11 +1028,17 @@ def _guest_image_url(url):
 	)
 
 
-def _is_public_asset(url):
-	"""True only for a picture that some public form actually shows."""
+def _is_form_asset(url, public_only=False):
+	"""True only for a picture that some form actually shows.
+
+	A guest may only reach pictures a *public* form shows. A signed-in user may
+	reach any form's pictures: `list_forms` already hands every published form
+	to them, so the decoration is not more private than the form itself.
+	"""
+	filters = {"is_public": 1} if public_only else {}
 	rows = frappe.get_all(
 		FORM,
-		filters={"is_public": 1},
+		filters=filters,
 		fields=["cover_image", "logo_image", "background_image", "fields_json"],
 		limit=500,
 		ignore_permissions=True,
@@ -1047,7 +1065,7 @@ def public_image(path=None):
 	full = os.path.realpath(os.path.join(root, url[len("/private/files/") :]))
 	if not full.startswith(root + os.sep) or not os.path.isfile(full):
 		raise frappe.DoesNotExistError(_("That picture is not available."))
-	if not _is_public_asset(url):
+	if not _is_form_asset(url, public_only=(frappe.session.user == "Guest")):
 		raise frappe.DoesNotExistError(_("That picture is not available."))
 
 	with open(full, "rb") as handle:
