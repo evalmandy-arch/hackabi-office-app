@@ -67,7 +67,7 @@ FORM_FIELDS = [
 	("logo_image", "Logo", "Data", {}),
 	("background_color", "Background colour", "Data", {"default": "#f6f7fb"}),
 	("background_image", "Background image", "Data", {}),
-	("theme_color", "Theme colour", "Data", {"default": "#2563eb"}),
+	("theme_color", "Theme colour", "Data", {"default": "#001F54"}),
 	("welcome_message", "Welcome message", "Small Text", {}),
 	("confirmation_message", "Message after sending", "Small Text", {}),
 	("collect_email", "Ask for email", "Check", {"default": "0"}),
@@ -428,11 +428,11 @@ def _pdf_bytes(title, description, fields, values=None, form=None):
 	from io import BytesIO
 
 	values = values or {}
-	theme = str((form or {}).get("theme_color") if form else "") or "#2563eb"
+	theme = str((form or {}).get("theme_color") if form else "") or "#001F54"
 	try:
 		accent = HexColor(theme)
 	except Exception:
-		accent = HexColor("#2563eb")
+		accent = HexColor("#001F54")
 
 	buffer = BytesIO()
 	page_width, page_height = A4
@@ -736,7 +736,7 @@ def _settings(doc):
 		"logo_image": doc.logo_image or "",
 		"background_color": doc.background_color or "#f6f7fb",
 		"background_image": doc.background_image or "",
-		"theme_color": doc.theme_color or "#2563eb",
+		"theme_color": doc.theme_color or "#001F54",
 		"welcome_message": doc.welcome_message or "",
 		"confirmation_message": doc.confirmation_message
 		or _("Thank you — your answer has been saved."),

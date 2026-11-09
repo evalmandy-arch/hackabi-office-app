@@ -52,12 +52,14 @@ export function printDoc(html, settings = {}) {
     geist: 'var(--font-geist)',
     'ibm-plex': 'var(--font-ibm-plex)',
     inter: 'var(--font-inter)',
+    'source-sans': 'var(--font-source-sans)',
+    playfair: 'var(--font-playfair)',
     jetbrains: 'var(--font-jetbrains)',
     lora: 'var(--font-lora)',
     merriweather: 'var(--font-merriweather)',
     nunito: 'var(--font-nunito)',
   }
-  const fontFamily = fontMap[settings?.font_family]
+  const fontFamily = fontMap[settings?.font_family] || fontMap['source-sans']
   // The print document reuses the editor stylesheet, so it needs the same
   // custom properties the editor sets — otherwise paragraphs fall back to the
   // prose defaults and print looser than what is on screen.
@@ -197,6 +199,26 @@ export function dynamicList(k) {
 }
 
 export const FONT_FAMILIES = [
+  {
+    label: 'Source Sans Pro (Home Office)',
+    key: 'source-sans',
+    action: (editor) =>
+      editor.chain().focus().setFontFamily('var(--font-source-sans)').run(),
+    isActive: (editor) =>
+      editor.isActive('textStyle', {
+        fontFamily: 'var(--font-source-sans)',
+      }),
+  },
+  {
+    label: 'Playfair Display (Home Office)',
+    key: 'playfair',
+    action: (editor) =>
+      editor.chain().focus().setFontFamily('var(--font-playfair)').run(),
+    isActive: (editor) =>
+      editor.isActive('textStyle', {
+        fontFamily: 'var(--font-playfair)',
+      }),
+  },
   {
     label: 'Caveat',
     key: 'caveat',

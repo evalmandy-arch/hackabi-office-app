@@ -15,6 +15,7 @@ import { useSettingsMenuOption } from "@/composables/useSettingsMenuOption";
 import { setupTheme, switchTheme, themeMode } from "@/utils/setupTheme";
 import { useSessionStore } from "../../../boot/session";
 import CommandPaletteSidebarItem from "@/shell/CommandPaletteSidebarItem.vue";
+import SuiteLogo from "@/components/SuiteLogo.vue";
 
 import LucideHome from "~icons/lucide/home";
 import LucideCalendar from "~icons/lucide/calendar";
@@ -111,7 +112,7 @@ const showShortcutsDialog = inject(
 			title="Home Office"
 			:subtitle="userName"
 			:menu-items="settingsItems"
-			logo="Home Office"
+			:logo="SuiteLogo"
 		/>
 		<div class="flex-1 px-2">
 			<SidebarSection>

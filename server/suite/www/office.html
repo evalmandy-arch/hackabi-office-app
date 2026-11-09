@@ -27,7 +27,7 @@
         overflow: hidden;
         background: var(--surface);
         color: var(--ink);
-        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+        font-family: "Source Sans Pro", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
           "Helvetica Neue", Arial, sans-serif;
         -webkit-text-size-adjust: 100%;
       }
@@ -112,7 +112,8 @@
         text-align: center;
       }
       .card .title {
-        font-size: 16px;
+        font-family: "Playfair Display", Georgia, serif;
+        font-size: 20px;
         font-weight: 600;
         margin-bottom: 6px;
         word-break: break-word;
@@ -215,25 +216,57 @@
         // theme changes, so a one-shot rebrand is lost. A mutation observer
         // keeps the logo applied for the whole session; applying is idempotent
         // and cheap, so it runs whenever the header changes.
-        var LOGO_URL = "/assets/suite/brand/editor-logo-light.png";
+        // The editor header is dark steel blue, so the "dark header"
+        // image must be the white mark; the navy mark is only readable
+        // on a light header. getSuitableLogo() picks imageDark for a
+        // dark header, so mapping them the intuitive way showed a navy
+        // logo on navy blue — nearly invisible.
+        // We do the same check here: measure the header's background
+        // luminance and pick the white (light) or navy (dark) lockup to
+        // match, so the badge reads on both dark and light headers.
+        var LOGO_LIGHT = "/assets/suite/brand/editor-logo-light.png";
+        var LOGO_DARK = "/assets/suite/brand/editor-logo-dark.png";
+
+        function isDarkHeader(el) {
+          try {
+            var node = el;
+            while (node && node !== el.ownerDocument.documentElement) {
+              var bg = getComputedStyle(node).backgroundColor;
+              if (bg && bg.indexOf("rgba") === -1 && bg !== "transparent") {
+                var m = bg.match(/\d+/g);
+                if (m && m.length >= 3) {
+                  var lum = (0.299 * +m[0] + 0.587 * +m[1] + 0.114 * +m[2]) / 255;
+                  return lum < 0.5;
+                }
+                break;
+              }
+              node = node.parentElement;
+            }
+          } catch (e) {}
+          // Assume dark: the editor's default header is dark steel blue.
+          return true;
+        }
 
         function applyLogo(doc) {
           try {
             if (!doc || !doc.getElementById("header-logo")) return false;
+            var header = doc.getElementById("header-logo");
+            var url = isDarkHeader(header) ? LOGO_LIGHT : LOGO_DARK;
             var style = doc.getElementById("ho-rebrand");
             if (!style) {
               style = doc.createElement("style");
               style.id = "ho-rebrand";
-              style.textContent =
-                "#header-logo i{background-image:url('/assets/suite/brand/editor-logo-light.png') !important;background-size:contain !important;background-position:left center;background-repeat:no-repeat !important;}" +
-                "#header-logo img{max-height:20px;max-width:300px;object-fit:contain;}";
               if (doc.head) doc.head.appendChild(style);
             }
+            style.textContent =
+              "#header-logo i{background-image:url('" + url + "') !important;background-size:contain !important;background-position:left center;background-repeat:no-repeat !important;}" +
+              "#header-logo img{max-height:20px;max-width:300px;object-fit:contain;}" +
+              "#header-logo img{font:0/0 a !important;color:transparent !important;text-indent:-999px !important;overflow:hidden !important;}";
             var img = doc.querySelector("#header-logo img");
             if (img) {
               var src = img.getAttribute("src") || "";
-              if (src.indexOf("/assets/suite/brand/editor-logo") === -1) {
-                img.src = LOGO_URL;
+              if (src !== url) {
+                img.src = url;
               }
             }
             if (doc.title && / - ONLYOFFICE$/.test(doc.title)) {

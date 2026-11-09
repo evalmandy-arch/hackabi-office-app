@@ -49,8 +49,8 @@ describe('cssColorToDocx — CSS color → docx hex', () => {
   it('surrounding whitespace is trimmed', () => {
     expect(cssColorToDocx('  #1a2b3c  ')).toBe('1A2B3C')
   })
-  it('rgb()/hsl() are not parsed — known gap, not a hex or mapped var', () => {
-    expect(cssColorToDocx('rgb(255, 0, 0)')).toBeUndefined()
+  it('rgb() is parsed to hex', () => {
+    expect(cssColorToDocx('rgb(255, 0, 0)')).toBe('FF0000')
   })
   it('a hex string of the wrong length (too long or too short) is rejected, not truncated', () => {
     expect(cssColorToDocx('#1a2b3c4d')).toBeUndefined()
@@ -82,6 +82,8 @@ describe('cssFontToDocx — CSS font-family → docx font name', () => {
   })
   it('known var maps to its display name', () => {
     expect(cssFontToDocx('var(--font-inter)')).toBe('Inter')
+    expect(cssFontToDocx('var(--font-source-sans)')).toBe('Source Sans Pro')
+    expect(cssFontToDocx('var(--font-playfair)')).toBe('Playfair Display')
   })
   it('unmapped family list takes the first family', () => {
     expect(cssFontToDocx('Arial, sans-serif')).toBe('Arial')

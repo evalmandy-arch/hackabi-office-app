@@ -16,13 +16,12 @@
             </p>
           </div>
         </div>
-        <a
+        <Button
           href="/drive"
-          class="inline-flex items-center gap-1.5 rounded-3 border border-outline-gray-2 px-3 py-2 text-p-sm text-ink-gray-7 hover:bg-surface-gray-2"
-        >
-          <FolderOpen class="size-4" />
-          Open Drive
-        </a>
+          variant="outline"
+          :icon-left="FolderOpen"
+          label="Open Drive"
+        />
       </div>
     </header>
 
@@ -30,23 +29,7 @@
       <div class="grid gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">
         <section class="min-w-0 space-y-4">
           <!-- Mode: convert / merge / compare -->
-          <div class="grid grid-cols-3 gap-1 rounded-4 border border-outline-gray-1 bg-surface-base p-1">
-            <button
-              v-for="option in MODES"
-              :key="option.value"
-              type="button"
-              class="flex items-center justify-center gap-2 rounded-3 px-2 py-2.5 text-p-sm transition"
-              :class="
-                mode === option.value
-                  ? 'bg-[#001F54] text-white shadow-sm'
-                  : 'text-ink-gray-6 hover:bg-surface-gray-2'
-              "
-              @click="mode = option.value"
-            >
-              <component :is="option.icon" class="size-4 shrink-0" />
-              <span class="truncate">{{ option.label }}</span>
-            </button>
-          </div>
+          <TabButtons v-model="mode" :options="modeOptions" fluid />
 
           <!-- Drop zone -->
           <label
@@ -85,23 +68,21 @@
               {{ items.length }} {{ items.length === 1 ? 'file' : 'files' }} selected
             </p>
             <div class="flex items-center gap-2">
-              <button
-                type="button"
-                class="inline-flex items-center gap-1.5 rounded-3 px-2.5 py-1.5 text-p-sm text-[#001F54] hover:bg-surface-gray-2"
+              <Button
+                variant="subtle"
+                size="sm"
+                :icon-left="FolderOpen"
+                label="Add from Drive"
                 @click="openDrive"
-              >
-                <FolderOpen class="size-4" />
-                Add from Drive
-              </button>
-              <button
+              />
+              <Button
                 v-if="items.length"
-                type="button"
-                class="inline-flex items-center gap-1.5 rounded-3 px-2.5 py-1.5 text-p-sm text-ink-gray-5 hover:bg-surface-gray-2"
+                variant="ghost"
+                size="sm"
+                :icon-left="Trash2"
+                label="Clear"
                 @click="clearAll"
-              >
-                <Trash2 class="size-4" />
-                Clear
-              </button>
+              />
             </div>
           </div>
 
@@ -121,24 +102,22 @@
                     <span v-if="item.error" class="text-ink-red-6">{{ item.error }}</span>
                   </p>
                 </div>
-                <button
+                <Button
                   v-if="item.result"
-                  type="button"
-                  class="inline-flex items-center gap-1 rounded-3 border border-outline-gray-2 px-2.5 py-1.5 text-p-sm text-ink-gray-7 hover:bg-surface-gray-2"
+                  variant="outline"
+                  size="sm"
+                  :icon-left="ExternalLink"
+                  label="Open"
                   @click="openResult(item.result)"
-                >
-                  <ExternalLink class="size-3.5" />
-                  Open
-                </button>
-                <button
-                  type="button"
-                  class="rounded-2 p-1.5 text-ink-gray-4 hover:bg-surface-gray-2 hover:text-ink-gray-7 disabled:opacity-40"
+                />
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  :icon-left="X"
                   :disabled="busy"
                   :aria-label="`Remove ${item.file_name}`"
                   @click="removeItem(item)"
-                >
-                  <X class="size-4" />
-                </button>
+                />
               </li>
             </ul>
           </div>
@@ -176,7 +155,8 @@
                     v-for="option in group.targets"
                     :key="option.value"
                     type="button"
-                    class="flex items-start gap-2 rounded-3 border px-2.5 py-2.5 text-left transition"
+                    :aria-pressed="targetByKind[group.kind] === option.value"
+                    class="flex items-start gap-2 rounded-3 border px-2.5 py-2.5 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#001F54]/40"
                     :class="
                       targetByKind[group.kind] === option.value
                         ? 'border-[#001F54] bg-[#001F54]/5 ring-1 ring-[#001F54]'
@@ -200,7 +180,8 @@
                 v-for="option in mergeTargets"
                 :key="option.value"
                 type="button"
-                class="flex items-start gap-2 rounded-3 border px-2.5 py-2.5 text-left transition"
+                :aria-pressed="mergeTarget === option.value"
+                class="flex items-start gap-2 rounded-3 border px-2.5 py-2.5 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#001F54]/40"
                 :class="
                   mergeTarget === option.value
                     ? 'border-[#001F54] bg-[#001F54]/5 ring-1 ring-[#001F54]'
@@ -333,21 +314,8 @@
             <X class="size-4" />
           </button>
         </div>
-        <div class="flex gap-1 overflow-x-auto border-b border-outline-gray-1 px-3 py-2">
-          <button
-            v-for="kind in DRIVE_KINDS"
-            :key="kind.value"
-            type="button"
-            class="shrink-0 rounded-3 px-3 py-1.5 text-p-sm"
-            :class="
-              pickerKind === kind.value
-                ? 'bg-[#001F54] text-white'
-                : 'text-ink-gray-6 hover:bg-surface-gray-2'
-            "
-            @click="pickerKind = kind.value"
-          >
-            {{ kind.label }}
-          </button>
+        <div class="border-b border-outline-gray-1 px-3 py-2">
+          <TabButtons v-model="pickerKind" :options="driveKindOptions" />
         </div>
         <div class="min-h-40 flex-1 overflow-y-auto p-2">
           <div v-if="pickerLoading" class="flex items-center justify-center gap-2 py-12 text-p-sm text-ink-gray-5">
@@ -388,7 +356,7 @@
 
 <script setup>
 import { computed, ref, watch } from 'vue'
-import { Button, Spinner, call, toast, useFileUpload, usePageMeta } from 'frappe-ui'
+import { Button, Spinner, TabButtons, call, toast, useFileUpload, usePageMeta } from 'frappe-ui'
 import {
   ArrowRight,
   Check,
@@ -420,6 +388,9 @@ const MODES = [
   { value: 'merge', label: 'Merge', icon: Layers },
   { value: 'compare', label: 'Compare', icon: GitCompare },
 ]
+const modeOptions = computed(() =>
+  MODES.map((m) => ({ value: m.value, label: m.label, iconLeft: m.icon })),
+)
 
 const DRIVE_KINDS = [
   { value: 'word', label: 'Documents' },
@@ -427,6 +398,9 @@ const DRIVE_KINDS = [
   { value: 'slide', label: 'Presentations' },
   { value: 'pdf', label: 'PDFs' },
 ]
+const driveKindOptions = computed(() =>
+  DRIVE_KINDS.map((k) => ({ value: k.value, label: k.label })),
+)
 
 const TARGETS = {
   pdf: { value: 'pdf', label: 'PDF', hint: 'Share, print, sign', icon: FileText },

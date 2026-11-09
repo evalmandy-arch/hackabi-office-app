@@ -1,6 +1,8 @@
 <template>
   <!-- One form's questions. Used by the in-app fill screen and the public page,
-       so a form looks and behaves the same wherever it is opened. -->
+       so a form looks and behaves the same wherever it is opened.
+       All controls are Frappe UI (FormControl / Checkbox / RadioGroup) so
+       spacing, focus rings and typography match the rest of the suite. -->
   <div class="space-y-5">
     <div v-for="field in fields" :key="field.key">
       <h3
@@ -28,73 +30,64 @@
 
       <template v-else>
         <label
+          v-if="field.type !== 'radio' && field.type !== 'checkboxes' && field.type !== 'checkbox'"
           class="block text-p-sm font-medium text-ink-gray-8"
           :for="'f-' + field.key"
         >
           {{ field.label }}
           <span v-if="field.required" :style="{ color: themeColor }">*</span>
         </label>
-        <p v-if="field.help" class="text-p-sm text-ink-gray-5">{{ field.help }}</p>
+        <p v-if="field.help && field.type !== 'radio' && field.type !== 'checkboxes' && field.type !== 'checkbox'" class="mt-0.5 text-p-sm text-ink-gray-5">
+          {{ field.help }}
+        </p>
 
         <!-- Multiple choice -->
-        <div v-if="field.type === 'radio'" class="mt-2 space-y-2">
-          <label
+        <RadioGroup
+          v-if="field.type === 'radio'"
+          v-model="values[field.key]"
+          :label="field.label"
+          :description="field.help"
+          :required="!!field.required"
+          class="mt-1"
+        >
+          <Radio
             v-for="option in field.options || []"
             :key="option"
-            class="flex items-center gap-2 text-p-base text-ink-gray-8"
-          >
-            <input
-              v-model="values[field.key]"
-              type="radio"
-              :name="'r-' + field.key"
-              :value="option"
-              :style="{ accentColor: themeColor }"
-              class="size-4"
-            />
-            {{ option }}
-          </label>
-        </div>
+            :value="option"
+            :label="option"
+          />
+        </RadioGroup>
 
-        <!-- Checkboxes -->
-        <div v-else-if="field.type === 'checkboxes'" class="mt-2 space-y-2">
-          <label
-            v-for="option in field.options || []"
-            :key="option"
-            class="flex items-center gap-2 text-p-base text-ink-gray-8"
-          >
-            <input
-              v-model="values[field.key]"
-              type="checkbox"
-              :value="option"
-              :style="{ accentColor: themeColor }"
-              class="size-4"
+        <!-- Checkboxes (multi) -->
+        <div v-else-if="field.type === 'checkboxes'" class="mt-2">
+          <p class="text-p-sm font-medium text-ink-gray-8">
+            {{ field.label }}<span v-if="field.required" :style="{ color: themeColor }">*</span>
+          </p>
+          <p v-if="field.help" class="mt-0.5 text-p-sm text-ink-gray-5">{{ field.help }}</p>
+          <div class="mt-2 space-y-2">
+            <Checkbox
+              v-for="option in field.options || []"
+              :key="option"
+              :model-value="(values[field.key] || []).includes(option)"
+              :label="option"
+              variant="outline"
+              @update:model-value="(checked) => toggleCheck(field.key, option, checked)"
             />
-            {{ option }}
-          </label>
+          </div>
         </div>
 
         <!-- Linear scale -->
         <div v-else-if="field.type === 'scale'" class="mt-2">
-          <div class="flex items-center gap-1">
-            <button
+          <div class="flex flex-wrap items-center gap-1.5">
+            <Button
               v-for="step in scaleSteps(field)"
               :key="step"
-              type="button"
-              class="flex size-9 items-center justify-center rounded-3 border text-p-sm"
-              :class="
-                String(values[field.key]) === String(step)
-                  ? 'border-transparent text-white'
-                  : 'border-outline-gray-2 text-ink-gray-7'
-              "
-              :style="
-                String(values[field.key]) === String(step)
-                  ? { backgroundColor: themeColor }
-                  : {}
-              "
+              :variant="String(values[field.key]) === String(step) ? 'solid' : 'subtle'"
+              :theme="String(values[field.key]) === String(step) ? 'blue' : 'gray'"
+              :label="String(step)"
+              :style="String(values[field.key]) === String(step) ? { backgroundColor: themeColor, borderColor: themeColor, color: '#fff' } : {}"
               @click="values[field.key] = String(step)"
-            >
-              {{ step }}
-            </button>
+            />
           </div>
           <div
             v-if="field.min_label || field.max_label"
@@ -106,50 +99,49 @@
         </div>
 
         <!-- Dropdown -->
-        <select
+        <FormControl
           v-else-if="field.type === 'select'"
           :id="'f-' + field.key"
           v-model="values[field.key]"
-          class="mt-1 w-full rounded-3 border border-outline-gray-2 bg-surface-base px-3 py-2 text-p-base text-ink-gray-9"
-        >
-          <option value="">Choose…</option>
-          <option v-for="option in field.options || []" :key="option" :value="option">
-            {{ option }}
-          </option>
-        </select>
+          type="select"
+          variant="outline"
+          size="md"
+          placeholder="Choose…"
+          class="mt-1"
+          :options="field.options || []"
+        />
 
         <!-- Long answer -->
-        <textarea
+        <FormControl
           v-else-if="field.type === 'textarea'"
           :id="'f-' + field.key"
           v-model="values[field.key]"
-          rows="4"
-          class="mt-1 w-full resize-none rounded-3 border border-outline-gray-2 bg-surface-base px-3 py-2 text-p-base text-ink-gray-9"
-        ></textarea>
+          type="textarea"
+          variant="outline"
+          size="md"
+          :rows="4"
+          class="mt-1"
+        />
 
         <!-- Single checkbox -->
-        <label
+        <Checkbox
           v-else-if="field.type === 'checkbox'"
-          class="mt-2 flex items-center gap-2 text-p-base text-ink-gray-8"
-        >
-          <input
-            :id="'f-' + field.key"
-            v-model="values[field.key]"
-            type="checkbox"
-            :style="{ accentColor: themeColor }"
-            class="size-5"
-          />
-          Yes
-        </label>
+          :id="'f-' + field.key"
+          v-model="values[field.key]"
+          :label="field.label + (field.required ? ' *' : '')"
+          :description="field.help"
+          class="mt-2"
+        />
 
         <!-- Signature -->
         <div v-else-if="field.type === 'signature'" class="mt-1">
-          <input
+          <FormControl
             :id="'f-' + field.key"
             v-model="values[field.key]"
             type="text"
+            variant="outline"
+            size="md"
             placeholder="Type your full name to sign"
-            class="w-full rounded-3 border border-outline-gray-2 bg-surface-base px-3 py-3 text-p-base italic text-ink-gray-9"
           />
           <p class="mt-1 text-p-sm text-ink-gray-5">
             Typing your name is your signature on this form.
@@ -175,13 +167,12 @@
             <p class="mt-1 truncate text-p-sm text-ink-amber-7">
               {{ attachments[field.key].name }} — will upload when you send.
             </p>
-            <button
-              type="button"
-              class="text-p-sm text-ink-gray-5 underline"
+            <Button
+              variant="ghost"
+              size="sm"
+              label="Remove"
               @click="clearFile(field)"
-            >
-              Remove
-            </button>
+            />
           </div>
           <p v-else-if="values[field.key]" class="mt-1 truncate text-p-sm text-ink-gray-5">
             {{ values[field.key] }}
@@ -189,13 +180,14 @@
         </div>
 
         <!-- Everything else is a text-like input -->
-        <input
+        <FormControl
           v-else
           :id="'f-' + field.key"
           v-model="values[field.key]"
           :type="inputType(field.type)"
-          :inputmode="field.type === 'number' ? 'decimal' : undefined"
-          class="mt-1 w-full rounded-3 border border-outline-gray-2 bg-surface-base px-3 py-2 text-p-base text-ink-gray-9"
+          variant="outline"
+          size="md"
+          class="mt-1"
         />
       </template>
     </div>
@@ -204,12 +196,13 @@
 
 <script setup>
 import { onBeforeUnmount } from 'vue'
+import { Button, Checkbox, FormControl, Radio, RadioGroup } from 'frappe-ui'
 
 const props = defineProps({
   fields: { type: Array, default: () => [] },
   values: { type: Object, required: true },
   attachments: { type: Object, required: true },
-  themeColor: { type: String, default: '#2563eb' },
+  themeColor: { type: String, default: '#001F54' },
 })
 
 const emit = defineEmits(['pick-file', 'clear-file'])
@@ -231,6 +224,14 @@ function scaleSteps(field) {
   const steps = []
   for (let step = low; step <= high; step += 1) steps.push(step)
   return steps
+}
+
+function toggleCheck(key, option, checked) {
+  const current = Array.isArray(props.values[key]) ? [...props.values[key]] : []
+  const next = checked
+    ? (current.includes(option) ? current : [...current, option])
+    : current.filter((item) => item !== option)
+  props.values[key] = next
 }
 
 function pickFile(field, event) {

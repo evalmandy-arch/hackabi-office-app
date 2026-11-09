@@ -83,6 +83,8 @@ const FONT_MAP = {
   'var(--font-geist)': 'Geist',
   'var(--font-ibm-plex)': 'IBM Plex Sans',
   'var(--font-inter)': 'Inter',
+  'var(--font-source-sans)': 'Source Sans Pro',
+  'var(--font-playfair)': 'Playfair Display',
   'var(--font-jetbrains)': 'JetBrains Mono',
   'var(--font-lora)': 'Lora',
   'var(--font-merriweather)': 'Merriweather',
@@ -95,6 +97,8 @@ const FONT_MAP = {
   geist: 'Geist',
   'ibm-plex': 'IBM Plex Sans',
   inter: 'Inter',
+  'source-sans': 'Source Sans Pro',
+  playfair: 'Playfair Display',
   jetbrains: 'JetBrains Mono',
   lora: 'Lora',
   merriweather: 'Merriweather',
@@ -979,6 +983,8 @@ export async function downloadDocxFromHtml(html, filename, settings = {}) {
     geist: 'var(--font-geist)',
     'ibm-plex': 'var(--font-ibm-plex)',
     inter: 'var(--font-inter)',
+    'source-sans': 'var(--font-source-sans)',
+    playfair: 'var(--font-playfair)',
     jetbrains: 'var(--font-jetbrains)',
     lora: 'var(--font-lora)',
     merriweather: 'var(--font-merriweather)',
@@ -986,7 +992,7 @@ export async function downloadDocxFromHtml(html, filename, settings = {}) {
   }
 
   const fontVar = fontMap[fontSetting] || fontSetting
-  const defaultFont = cssFontToDocx(fontVar) || 'Inter'
+  const defaultFont = cssFontToDocx(fontVar) || 'Source Sans Pro'
   const baseFontSize = pxToDocxSize(settings?.font_size ?? 15) || 28
 
   const defaultSpacing = {

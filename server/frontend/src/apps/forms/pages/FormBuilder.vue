@@ -81,25 +81,27 @@
 
       <template v-else>
         <!-- Basics -->
-        <label class="block text-p-sm font-medium text-ink-gray-7">Form title</label>
-        <input
+        <FormControl
           v-model="title"
           type="text"
+          label="Form title"
+          variant="outline"
+          size="md"
           maxlength="140"
           placeholder="e.g. Customer feedback"
-          class="mt-1 w-full rounded-3 border border-outline-gray-2 bg-surface-base px-3 py-2 text-p-base text-ink-gray-9"
         />
 
-        <label class="mt-4 block text-p-sm font-medium text-ink-gray-7">
-          Description
-        </label>
-        <textarea
+        <FormControl
           v-model="description"
-          rows="3"
+          type="textarea"
+          label="Description"
+          variant="outline"
+          size="md"
+          :rows="3"
           maxlength="2000"
+          class="mt-4"
           placeholder="Shown under the title."
-          class="mt-1 w-full resize-none rounded-3 border border-outline-gray-2 bg-surface-base px-3 py-2 text-p-base text-ink-gray-9"
-        ></textarea>
+        />
 
         <!-- Sharing -->
         <div class="mt-6 rounded-4 border border-outline-gray-2 p-3">
@@ -111,10 +113,9 @@
                 feedback and customers.
               </p>
             </div>
-            <input
+            <Checkbox
               v-model="settings.is_public"
-              type="checkbox"
-              class="mt-1 size-5 shrink-0"
+              size="md"
             />
           </div>
 
@@ -146,14 +147,8 @@
           </div>
 
           <div class="mt-3 flex flex-wrap gap-4">
-            <label class="flex items-center gap-2 text-p-sm text-ink-gray-7">
-              <input v-model="settings.collect_name" type="checkbox" class="size-4" />
-              Ask for a name
-            </label>
-            <label class="flex items-center gap-2 text-p-sm text-ink-gray-7">
-              <input v-model="settings.collect_email" type="checkbox" class="size-4" />
-              Ask for an email
-            </label>
+            <Checkbox v-model="settings.collect_name" label="Ask for a name" size="md" />
+            <Checkbox v-model="settings.collect_email" label="Ask for an email" size="md" />
           </div>
         </div>
 
@@ -161,26 +156,22 @@
         <h2 class="mt-6 text-p-base font-medium text-ink-gray-8">Look</h2>
         <div class="mt-2 grid grid-cols-2 gap-3">
           <div>
-            <label class="block text-p-sm text-ink-gray-6">Theme colour</label>
-            <div class="mt-1 flex items-center gap-2">
-              <input v-model="settings.theme_color" type="color" class="size-9 rounded-2 border border-outline-gray-2" />
-              <input
-                v-model="settings.theme_color"
-                type="text"
-                class="w-full rounded-3 border border-outline-gray-2 px-2 py-1.5 text-p-sm"
-              />
-            </div>
+            <FormControl
+              v-model="settings.theme_color"
+              type="text"
+              label="Theme colour"
+              variant="outline"
+              placeholder="#001F54"
+            />
+            <p class="mt-1.5 text-p-xs text-ink-gray-5">Default is Deep Navy <code>#001F54</code>.</p>
           </div>
           <div>
-            <label class="block text-p-sm text-ink-gray-6">Background</label>
-            <div class="mt-1 flex items-center gap-2">
-              <input v-model="settings.background_color" type="color" class="size-9 rounded-2 border border-outline-gray-2" />
-              <input
-                v-model="settings.background_color"
-                type="text"
-                class="w-full rounded-3 border border-outline-gray-2 px-2 py-1.5 text-p-sm"
-              />
-            </div>
+            <FormControl
+              v-model="settings.background_color"
+              type="text"
+              label="Background"
+              variant="outline"
+            />
           </div>
         </div>
 
@@ -200,15 +191,15 @@
 
         <input ref="imagePicker" type="file" accept="image/*" class="hidden" @change="imagePicked" />
 
-        <label class="mt-4 block text-p-sm font-medium text-ink-gray-7">
-          Message after sending
-        </label>
-        <input
+        <FormControl
           v-model="settings.confirmation_message"
           type="text"
+          label="Message after sending"
+          variant="outline"
+          size="md"
+          class="mt-4"
           maxlength="300"
           placeholder="Thank you — your answer has been saved."
-          class="mt-1 w-full rounded-3 border border-outline-gray-2 bg-surface-base px-3 py-2 text-p-base text-ink-gray-9"
         />
 
         <p v-if="error" class="mt-3 rounded-3 bg-surface-red-1 px-3 py-2 text-p-sm text-ink-red-6">
@@ -232,85 +223,95 @@
                 {{ index + 1 }}
               </span>
               <div class="min-w-0 flex-1">
-                <input
+                <FormControl
                   v-model="field.label"
                   type="text"
+                  variant="outline"
+                  size="md"
                   maxlength="200"
-                  class="w-full rounded-3 border border-outline-gray-2 bg-surface-base px-3 py-2 text-p-base font-medium text-ink-gray-9"
                   :placeholder="placeholderFor(field.type)"
                 />
                 <div class="mt-2 flex flex-wrap items-center gap-2">
-                  <select
+                  <FormControl
                     v-model="field.type"
-                    class="rounded-3 border border-outline-gray-2 bg-surface-base px-2 py-1.5 text-p-sm text-ink-gray-8"
-                    @change="typeChanged(field)"
-                  >
-                    <option v-for="(item, value) in FIELD_TYPES" :key="value" :value="value">
-                      {{ item }}
-                    </option>
-                  </select>
-                  <label
+                    type="select"
+                    variant="outline"
+                    size="sm"
+                    :options="fieldTypeOptions"
+                    @update:model-value="typeChanged(field)"
+                  />
+                  <Checkbox
                     v-if="canBeRequired(field.type)"
-                    class="flex items-center gap-1.5 text-p-sm text-ink-gray-7"
-                  >
-                    <input v-model="field.required" type="checkbox" class="size-4" />
-                    Required
-                  </label>
-                  <label
+                    v-model="field.required"
+                    label="Required"
+                    size="md"
+                  />
+                  <Checkbox
                     v-if="index > 0"
-                    class="flex items-center gap-1.5 text-p-sm text-ink-gray-7"
-                  >
-                    <input v-model="field.new_page" type="checkbox" class="size-4" />
-                    Start new page
-                  </label>
+                    v-model="field.new_page"
+                    label="Start new page"
+                    size="md"
+                  />
                 </div>
 
-                <div v-if="hasOptions(field.type)" class="mt-2">
-                  <label class="block text-p-sm text-ink-gray-6">
-                    Choices, one per line
-                  </label>
-                  <textarea
-                    v-model="field.optionsText"
-                    rows="3"
-                    placeholder="Excellent&#10;Good&#10;Poor"
-                    class="mt-1 w-full resize-none rounded-3 border border-outline-gray-2 bg-surface-base px-3 py-2 text-p-sm text-ink-gray-9"
-                  ></textarea>
-                </div>
+                <FormControl
+                  v-if="hasOptions(field.type)"
+                  v-model="field.optionsText"
+                  type="textarea"
+                  label="Choices, one per line"
+                  variant="outline"
+                  :rows="3"
+                  class="mt-2"
+                  placeholder="Excellent&#10;Good&#10;Poor"
+                />
 
                 <div v-if="field.type === 'scale'" class="mt-2 grid grid-cols-2 gap-2">
-                  <div>
-                    <label class="block text-p-sm text-ink-gray-6">From</label>
-                    <input v-model.number="field.min" type="number" min="0" max="9" class="w-full rounded-3 border border-outline-gray-2 px-2 py-1.5 text-p-sm" />
-                  </div>
-                  <div>
-                    <label class="block text-p-sm text-ink-gray-6">To</label>
-                    <input v-model.number="field.max" type="number" min="2" max="10" class="w-full rounded-3 border border-outline-gray-2 px-2 py-1.5 text-p-sm" />
-                  </div>
-                  <input v-model="field.min_label" type="text" placeholder="Label for the lowest" class="rounded-3 border border-outline-gray-2 px-2 py-1.5 text-p-sm" />
-                  <input v-model="field.max_label" type="text" placeholder="Label for the highest" class="rounded-3 border border-outline-gray-2 px-2 py-1.5 text-p-sm" />
+                  <FormControl
+                    v-model.number="field.min"
+                    type="number"
+                    label="From"
+                    variant="outline"
+                    size="sm"
+                    :min="0"
+                    :max="9"
+                  />
+                  <FormControl
+                    v-model.number="field.max"
+                    type="number"
+                    label="To"
+                    variant="outline"
+                    size="sm"
+                    :min="2"
+                    :max="10"
+                  />
+                  <FormControl v-model="field.min_label" type="text" variant="outline" placeholder="Label for the lowest" />
+                  <FormControl v-model="field.max_label" type="text" variant="outline" placeholder="Label for the highest" />
                 </div>
 
                 <div v-if="field.type === 'image'" class="mt-2">
                   <Button variant="outline" size="sm" label="Choose picture" @click="pickFieldImage(field)" />
                   <img v-if="field.image" :src="field.image" alt="" class="mt-2 max-h-32 rounded-3 object-cover" />
-                  <input
+                  <FormControl
                     v-model="field.caption"
                     type="text"
+                    variant="outline"
+                    size="sm"
+                    class="mt-2"
                     maxlength="300"
                     placeholder="Caption (optional)"
-                    class="mt-2 w-full rounded-3 border border-outline-gray-2 px-2 py-1.5 text-p-sm"
                   />
                 </div>
 
-                <div v-if="!isLayout(field.type)" class="mt-2">
-                  <input
-                    v-model="field.help"
-                    type="text"
-                    maxlength="300"
-                    placeholder="Hint under the question (optional)"
-                    class="w-full rounded-3 border border-outline-gray-2 bg-surface-base px-3 py-1.5 text-p-sm text-ink-gray-7"
-                  />
-                </div>
+                <FormControl
+                  v-if="!isLayout(field.type)"
+                  v-model="field.help"
+                  type="text"
+                  variant="outline"
+                  size="sm"
+                  class="mt-2"
+                  maxlength="300"
+                  placeholder="Hint under the question (optional)"
+                />
               </div>
 
               <div class="flex shrink-0 flex-col gap-1">
@@ -375,7 +376,7 @@
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { Button, Spinner, call, toast, usePageMeta } from 'frappe-ui'
+import { Button, Checkbox, FormControl, Spinner, call, toast, usePageMeta } from 'frappe-ui'
 import {
   ArrowDown,
   ArrowLeft,
@@ -422,7 +423,7 @@ const settings = reactive({
   logo_image: '',
   background_image: '',
   background_color: '#f6f7fb',
-  theme_color: '#2563eb',
+  theme_color: '#001F54',
   confirmation_message: 'Thank you — your answer has been saved.',
 })
 const loading = ref(true)
@@ -439,6 +440,9 @@ let imageTarget = null
 
 const formName = computed(() => String(route.params.formName || ''))
 const isNew = computed(() => !formName.value)
+const fieldTypeOptions = computed(() =>
+  Object.entries(FIELD_TYPES).map(([value, label]) => ({ label, value })),
+)
 
 usePageMeta(() => appPageMeta(isNew.value ? 'New form' : 'Edit form', 'Forms'))
 

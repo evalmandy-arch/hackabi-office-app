@@ -198,6 +198,12 @@
 /* ---------------------------------------------------------------------------
    Type
    --------------------------------------------------------------------------- */
+/* Frappe UI's plugin stamps `html { font-family: InterVar, ... }`. Put the
+   brand body face first so every Frappe UI component (Button, FormControl,
+   Dialog, …) inherits Source Sans Pro, not Inter. Headings stay Playfair. */
+html {
+  font-family: 'Source Sans Pro', InterVar, ui-sans-serif, system-ui, sans-serif;
+}
 body,
 button,
 input,

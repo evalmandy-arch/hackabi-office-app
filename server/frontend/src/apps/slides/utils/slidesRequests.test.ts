@@ -16,9 +16,11 @@ describe('getRequestType', () => {
 	it.each([
 		['a slides navigation', request('/slides/p1', { mode: 'navigate' }), undefined, 'shell'],
 		['the pin action storing the shell', request('/slides/p1', { headers: { 'x-slides-pin': 'shell' } }), undefined, 'shell'],
-		['a drive navigation', request('/drive', { mode: 'navigate' }), undefined, 'other'],
+		['a drive navigation', request('/drive', { mode: 'navigate' }), undefined, 'suite-shell'],
+		['a converter navigation', request('/converter', { mode: 'navigate' }), undefined, 'suite-shell'],
+		['a forms navigation', request('/forms', { mode: 'navigate' }), undefined, 'suite-shell'],
 		['owner media with the marker', request('/private/files/a.png?slides_media=1', { referrer: '' }), undefined, 'media'],
-		['drive media without the marker', request('/private/files/a.png', { referrer: `${ORIGIN}/drive` }), undefined, 'other'],
+		['drive media without the marker', request('/private/files/a.png', { referrer: `${ORIGIN}/drive` }), undefined, 'file'],
 		['proxied media from a stylesheet-less viewer', request('/api/method/suite.slides.api.file.get_media_file?src=%2Ffiles%2Fa.png', { referrer: '' }), undefined, 'media'],
 		['a slides font from a stylesheet with no client state', request('/assets/suite/slides/fonts/Inter.woff2', { referrer: `${ORIGIN}/assets/suite/frontend/assets/routes-x.css` }), undefined, 'asset'],
 		['a slides api call from a slides page', request('/api/method/suite.slides.api.presentation.get'), undefined, 'api'],
@@ -26,7 +28,7 @@ describe('getRequestType', () => {
 		['another doctype through the generic client', request('/api/method/frappe.client.get?doctype=File'), undefined, 'other'],
 		['a slides api call from a drive referrer and unknown client', request('/api/method/suite.slides.api.presentation.get', { referrer: `${ORIGIN}/drive` }), undefined, 'other'],
 		['a bundle chunk from a slides page', request(bundleChunk), undefined, 'asset'],
-		['a bundle chunk from a slides page that has left', request(bundleChunk), 'left', 'other'],
+		['a bundle chunk from a slides page that has left', request(bundleChunk), 'left', 'asset'],
 		['a bundle chunk from a drive referrer that entered slides', request(bundleChunk, { referrer: `${ORIGIN}/drive` }), 'entered', 'asset'],
 		['a source map', request(`${bundleChunk}.map`), undefined, 'other'],
 	])('types %s', (_name, req, clientState, expected) => {

@@ -25,7 +25,7 @@
 					:title="title"
 					:subtitle="subtitle"
 					:menu-items="menuItems"
-					logo="Home Office"
+					:logo="SuiteLogo"
 				/>
 
 				<div class="flex-1 overflow-y-auto overflow-x-hidden px-2">
@@ -137,6 +137,7 @@ import FolderModal from '@/apps/mail/components/Modals/FolderModal.vue'
 import QuotaBar from '@/apps/mail/components/QuotaBar.vue'
 import UpcomingEvents from '@/apps/mail/components/UpcomingEvents.vue'
 import CommandPaletteSidebarItem from '@/shell/CommandPaletteSidebarItem.vue'
+import SuiteLogo from '@/components/SuiteLogo.vue'
 
 import type { MailboxData } from '@/apps/mail/types'
 

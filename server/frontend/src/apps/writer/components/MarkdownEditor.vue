@@ -46,7 +46,7 @@ const extensions = [RichTextKit]
               <EditorContent
                 class="prose-sm prose-v3"
                 :style="{
-                  fontFamily: `var(--font-${settings?.font_family})`,
+                  fontFamily: `var(--font-${settings?.font_family || 'source-sans'})`,
                   fontSize: `${settings?.font_size || 15}px`,
                   lineHeight: cssLineHeight(settings?.line_height),
                 }"

@@ -25,21 +25,21 @@ describe('slides caches per user', () => {
 
 		await clearSlidesUserData()
 
-		expect(deleted).toEqual(['slides-shell', 'slides-api', 'slides-media', 'slides-pinned'])
+		expect(deleted).toEqual(['slides-shell', 'slides-api', 'slides-media', 'slides-pinned', 'suite-shell', 'suite-files'])
 		expect(localStorage.getItem('slides-offline-copy:p1')).toBeNull()
 		expect(localStorage.getItem('unrelated')).toBe('1')
 	})
 
 	it('clears when another user last owned the caches, then keeps them for the new one', async () => {
 		await claimSlidesCachesFor('a@x.com')
-		expect(deleted).toHaveLength(4)
+		expect(deleted).toHaveLength(6)
 
 		deleted.length = 0
 		await claimSlidesCachesFor('a@x.com')
 		expect(deleted).toHaveLength(0)
 
 		await claimSlidesCachesFor('b@x.com')
-		expect(deleted).toHaveLength(4)
+		expect(deleted).toHaveLength(6)
 	})
 
 	it('drops the unsynced drafts when a different user takes over', async () => {

@@ -108,7 +108,7 @@
           :fields="currentPageFields"
           :values="values"
           :attachments="attachments"
-          :theme-color="form?.theme_color || '#2563eb'"
+          :theme-color="form?.theme_color || '#001F54'"
           @pick-file="pickFile"
           @clear-file="clearFile"
         />
@@ -118,23 +118,21 @@
         </p>
 
         <div v-if="pageCount > 1" class="flex gap-2">
-          <button
+          <Button
             v-if="pageIndex > 0"
-            type="button"
-            class="flex-1 rounded-3 border border-outline-gray-2 bg-surface-base px-4 py-2 text-p-sm text-ink-gray-7"
+            variant="outline"
+            class="flex-1"
+            label="Back"
             @click="prevPage"
-          >
-            Back
-          </button>
-          <button
+          />
+          <Button
             v-if="!isLastPage"
-            type="button"
-            class="flex-1 rounded-3 px-4 py-2 text-p-sm font-medium text-white"
-            :style="{ backgroundColor: form?.theme_color || '#2563eb' }"
+            variant="solid"
+            class="flex-1"
+            label="Continue"
+            :style="{ backgroundColor: form?.theme_color || '#001F54', borderColor: form?.theme_color || '#001F54' }"
             @click="nextPage"
-          >
-            Continue
-          </button>
+          />
         </div>
 
         <Button

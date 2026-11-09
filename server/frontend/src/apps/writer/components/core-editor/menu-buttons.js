@@ -134,7 +134,7 @@ export function buildMenuButtons({ editor, settings, isPainting, openSettings })
       component: h(ManageFont, {
         editor,
         font_size: +settings.font_size || 15,
-        font_family: settings.font_family || 'inter',
+        font_family: settings.font_family || 'source-sans',
       }),
       action: () => {},
     },

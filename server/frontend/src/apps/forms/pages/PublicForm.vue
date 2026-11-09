@@ -31,13 +31,13 @@
           <CheckCircle2 class="mx-auto mb-3 size-10 text-ink-green-7" />
           <p class="text-lg-semibold text-ink-gray-9">Submitted</p>
           <p class="mt-2 text-p-base text-ink-gray-6">{{ confirmation }}</p>
-          <button
-            class="mt-6 rounded-3 px-4 py-2 text-p-sm font-medium text-white"
-            :style="{ backgroundColor: themeColor }"
+          <Button
+            variant="solid"
+            class="mt-6"
+            label="Send another answer"
+            :style="{ backgroundColor: themeColor, borderColor: themeColor }"
             @click="again"
-          >
-            Send another answer
-          </button>
+          />
         </div>
       </div>
 
@@ -91,24 +91,20 @@
           v-if="pageCount > 1"
           class="flex items-center justify-between gap-2 pt-1"
         >
-          <button
+          <Button
             v-if="pageIndex > 0"
-            type="button"
-            class="rounded-3 border border-outline-gray-2 bg-surface-base px-4 py-2 text-p-sm text-ink-gray-7"
+            variant="outline"
+            label="Back"
             @click="prevPage"
-          >
-            Back
-          </button>
+          />
           <span v-else></span>
-          <button
+          <Button
             v-if="!isLastPage"
-            type="button"
-            class="rounded-3 px-4 py-2 text-p-sm font-medium text-white"
-            :style="{ backgroundColor: themeColor }"
+            variant="solid"
+            label="Continue"
+            :style="{ backgroundColor: themeColor, borderColor: themeColor }"
             @click="nextPage"
-          >
-            Continue
-          </button>
+          />
         </div>
 
         <!-- Who is answering (optional) -->
@@ -117,21 +113,23 @@
           class="space-y-3 rounded-4 border border-outline-gray-2 bg-surface-base px-4 py-5 shadow-sm sm:px-6"
         >
           <div v-if="form.collect_name">
-            <label class="block text-p-sm font-medium text-ink-gray-8">Your name</label>
-            <input
+            <FormControl
               v-model="who.name"
               type="text"
+              label="Your name"
+              variant="outline"
+              size="md"
               maxlength="140"
-              class="mt-1 w-full rounded-3 border border-outline-gray-2 bg-surface-base px-3 py-2 text-p-base text-ink-gray-9"
             />
           </div>
           <div v-if="form.collect_email">
-            <label class="block text-p-sm font-medium text-ink-gray-8">Your email</label>
-            <input
+            <FormControl
               v-model="who.email"
               type="email"
+              label="Your email"
+              variant="outline"
+              size="md"
               maxlength="140"
-              class="mt-1 w-full rounded-3 border border-outline-gray-2 bg-surface-base px-3 py-2 text-p-base text-ink-gray-9"
             />
           </div>
         </div>
@@ -151,14 +149,14 @@
         </p>
 
         <div class="pb-8 pt-1">
-          <button
+          <Button
+            variant="solid"
             type="submit"
-            class="w-full rounded-3 px-6 py-3 text-p-base font-medium text-white disabled:opacity-60 sm:w-auto"
-            :style="{ backgroundColor: themeColor }"
-            :disabled="submitting"
-          >
-            {{ submitting ? 'Sending…' : 'Submit' }}
-          </button>
+            :loading="submitting"
+            class="w-full sm:w-auto"
+            :label="submitting ? 'Sending…' : 'Submit'"
+            :style="{ backgroundColor: themeColor, borderColor: themeColor }"
+          />
         </div>
       </form>
     </div>
@@ -168,7 +166,7 @@
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useRoute } from 'vue-router'
-import { Spinner, call, usePageMeta } from 'frappe-ui'
+import { Button, FormControl, Spinner, call, usePageMeta } from 'frappe-ui'
 import { CheckCircle2 } from 'lucide-vue-next'
 
 import { appPageMeta } from '@/utils/documentTitle'
@@ -190,7 +188,7 @@ const attachments = reactive({})
 const who = reactive({ name: '', email: '' })
 
 const slug = computed(() => String(route.params.slug || ''))
-const themeColor = computed(() => form.value?.theme_color || '#2563eb')
+const themeColor = computed(() => form.value?.theme_color || '#001F54')
 const questionFields = computed(() => form.value?.fields || [])
 const pageIndex = ref(0)
 const pages = computed(() => formPages(questionFields.value))

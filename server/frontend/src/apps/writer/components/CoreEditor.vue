@@ -292,8 +292,7 @@ const gridStyle = computed(() => ({
 }))
 
 const editorStyle = computed(() => ({
-  fontFamily:
-    props.settings?.font_family && `var(--font-${props.settings.font_family})`,
+  fontFamily: `var(--font-${props.settings?.font_family || 'source-sans'})`,
   '--editor-font-size': `${props.settings?.font_size || 15}px`,
   '--editor-line-height': cssLineHeight(props.settings?.line_height),
   '--paragraph-spacing-before': `${props.settings?.paragraph_spacing_before || 0}px`,

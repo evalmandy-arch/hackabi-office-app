@@ -1,5 +1,7 @@
 body {
   --font-inter: 'InterVar', inherit;
+  --font-source-sans: 'Source Sans Pro', sans-serif;
+  --font-playfair: 'Playfair Display', serif;
   --font-fantasy: fantasy, inherit;
   --font-lora: 'Lora', serif;
   --font-roboto: 'Roboto', inherit;
