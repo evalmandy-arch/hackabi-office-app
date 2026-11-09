@@ -91,10 +91,11 @@
 
       <form v-else class="space-y-5 px-4 py-4" @submit.prevent="submit">
         <img
-          v-if="form?.cover_image"
+          v-if="form?.cover_image && !coverFailed"
           :src="form.cover_image"
           alt=""
           class="h-32 w-full rounded-4 object-cover"
+          @error="coverFailed = true"
         />
         <p v-if="form?.description" class="whitespace-pre-line text-p-base text-ink-gray-6">
           {{ form.description }}
@@ -181,6 +182,8 @@ const saved = ref(false)
 const queued = ref(false)
 const savedMessage = ref('')
 
+const coverFailed = ref(false)
+
 const formName = computed(() => String(route.params.formName || ''))
 const fields = computed(() => form.value?.fields || [])
 const pageIndex = ref(0)
@@ -241,6 +244,7 @@ async function load() {
     })
     form.value = result.data
     offline.value = result.offline
+    coverFailed.value = false
     resetValues()
   } catch (err) {
     offline.value = !!err?.offline
