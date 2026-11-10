@@ -14,7 +14,13 @@ set -euo pipefail
 
 WEBAPPS="${1:-/var/www/onlyoffice/documentserver/web-apps}"
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-ASSETS="${HO_BRAND_ASSETS:-$HERE/brand-assets}"
+if [ -n "${HO_BRAND_ASSETS:-}" ]; then
+	ASSETS="$HO_BRAND_ASSETS"
+elif [ -d "$HERE/brand-assets" ]; then
+	ASSETS="$HERE/brand-assets"
+else
+	ASSETS="/tmp/ho-brand"
+fi
 APPS="$WEBAPPS/apps"
 COMMON="$APPS/common/main/resources/img"
 EMBED="$APPS/common/embed/resources/img"
