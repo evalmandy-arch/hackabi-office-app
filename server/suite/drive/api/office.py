@@ -410,6 +410,11 @@ def editor_config(file: str):
 				"comments": can_edit,
 				"plugins": False,
 				"customer": {"name": "Home Office", "www": base},
+				# The document server's own loader shows ONLYOFFICE's mark
+				# before the editor reads `logo`. Hand it our mark as well so
+				# the phone's first paint is Home Office, not ONLYOFFICE.
+				"loaderName": "Home Office",
+				"loaderLogo": f"{base}/assets/suite/brand/home-office-icon.svg?v={LOGO_VERSION}",
 				# The editor header is a dark steel blue, so the "dark header"
 				# image must be the white mark; the navy mark is only readable
 				# on a light header. getSuitableLogo() picks imageDark for a

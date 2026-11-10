@@ -231,6 +231,10 @@
         var LOGO_VERSION = "4";
         var LOGO_LIGHT = "/assets/suite/brand/editor-logo-light.png?v=" + LOGO_VERSION;
         var LOGO_DARK = "/assets/suite/brand/editor-logo-dark.png?v=" + LOGO_VERSION;
+        // Compact mark for the phone's editor navigation bar. It is the colour
+        // house-and-arrow icon on transparency, so it reads on the white phone
+        // header without the navy plaque the wordmark needs on desktop.
+        var BRAND_ICON = "/assets/suite/brand/home-office-icon.svg?v=" + LOGO_VERSION;
 
         // Brand type for the editor chrome only. Scoping every rule to the
         // toolbar, ribbon, menus and dialog boxes leaves the page canvas
@@ -243,6 +247,14 @@
           "@font-face{font-family:'Source Sans Pro';font-style:normal;font-weight:600;font-display:swap;src:url('/assets/suite/fonts/source-sans-pro-600.woff2') format('woff2')}",
           "@font-face{font-family:'Source Sans Pro';font-style:normal;font-weight:700;font-display:swap;src:url('/assets/suite/fonts/source-sans-pro-700.woff2') format('woff2')}",
           "#app-title,#app-title *,#toolbar,#toolbar *,.tabs,.tabs *,.statusbar,.statusbar *,.dropdown-menu,.dropdown-menu *,.menu,.menu *,.modal,.modal *,.toolbar-fullview-panel,.toolbar-fullview-panel *,.left-panel,.left-panel *,.tool-menu-btns,.tool-menu-btns *,.search-panel,.search-panel *,.side-panel,.side-panel *{font-family:'Source Sans Pro',-apple-system,'Segoe UI',Arial,sans-serif !important}",
+          // Brand the editor header before its own JavaScript paints. The
+          // document server ships ONLYOFFICE's own mark in CSS, and its config
+          // logo only replaces it once the editor is ready, which is the
+          // mobile flash. These rules are already in the iframe when the
+          // header is built, so ONLYOFFICE's mark never reaches the screen.
+          "#header-logo i{width:118px;height:24px;margin:2px 0;background-image:url('" + LOGO_LIGHT + "') !important;background-size:contain !important;background-position:left center !important;background-repeat:no-repeat !important}",
+          "#header-logo img{max-height:24px;max-width:300px;object-fit:contain;font:0/0 a !important;color:transparent !important;text-indent:-999px !important;overflow:hidden !important}",
+          "i.icon.icon-logo{background-image:url('" + BRAND_ICON + "') !important;background-size:contain !important;background-position:center !important;background-repeat:no-repeat !important}",
         ].join("");
 
         function applyBrand(doc) {
@@ -323,16 +335,14 @@
           } catch (e) {
             return;
           }
-          if (!doc || doc === observedDoc) return;
-          if (observer) {
-            try {
-              observer.disconnect();
-            } catch (e) {}
-          }
-          observedDoc = doc;
-          if (observer) {
-            /* keep the same observer, watch the new document */
-          } else {
+          if (!doc) return;
+          // Idempotent on purpose: the early poll calls this while the
+          // iframe is still parsing, so the style lands before the editor's
+          // own script paints the header. A later call is a no-op.
+          applyBrand(doc);
+          applyLogo(doc);
+          if (doc === observedDoc || !doc.documentElement) return;
+          if (!observer) {
             observer = new MutationObserver(function () {
               if (pendingApply) return;
               // coalesce bursts (typing re-renders constantly)
@@ -344,9 +354,10 @@
           }
           try {
             observer.observe(doc.documentElement, { childList: true, subtree: true });
-          } catch (e) {}
-          applyBrand(doc);
-          applyLogo(doc);
+          } catch (e) {
+            return;
+          }
+          observedDoc = doc;
         }
 
         function rebrandFrame() {
@@ -459,6 +470,7 @@
               onAppReady: function () {
                 opened = true;
                 elState.hidden = true;
+                window.clearInterval(earlyPoll);
                 setTimeout(resize, 50);
                 rebrandFrame();
                 setTimeout(rebrandFrame, 800);
@@ -489,6 +501,19 @@
 
             editor = new DocsAPI.DocEditor("editor", config);
 
+            // Catch the iframe as soon as the API inserts it. The editor's
+            // header is painted long before onAppReady fires, so waiting for
+            // that event is what let ONLYOFFICE's mark flash on the phone.
+            // 20 ms is cheap; onAppReady stops the poll, and the timeout is a
+            // backstop for an editor that never becomes ready.
+            var earlyPoll = window.setInterval(function () {
+              var frame = document.querySelector("iframe");
+              if (frame) armRebrand(frame);
+            }, 20);
+            window.setTimeout(function () {
+              window.clearInterval(earlyPoll);
+            }, 20000);
+
             // The editor rebuilds its own DOM more than once while it boots
             // (fonts, theme, layout). The mutation observer keeps the logo
             // applied through every rebuild; this slow poll is the backstop
@@ -500,6 +525,7 @@
               rebrandFrame();
             }, 3000);
             window.addEventListener("beforeunload", function () {
+              window.clearInterval(earlyPoll);
               window.clearInterval(rebrandPoll);
             });
 
