@@ -216,14 +216,13 @@
         // theme changes, so a one-shot rebrand is lost. A mutation observer
         // keeps the logo applied for the whole session; applying is idempotent
         // and cheap, so it runs whenever the header changes.
-        // The editor header is dark steel blue, so the "dark header"
-        // image must be the white mark; the navy mark is only readable
-        // on a light header. getSuitableLogo() picks imageDark for a
-        // dark header, so mapping them the intuitive way showed a navy
-        // logo on navy blue — nearly invisible.
-        // We do the same check here: measure the header's background
-        // luminance and pick the white (light) or navy (dark) lockup to
-        // match, so the badge reads on both dark and light headers.
+        // The editor uses ONLYOFFICE's own (light) chrome now, so its header
+        // is a light strip: the navy lockup is the readable one there, while
+        // the white lockup is for a dark header. getSuitableLogo() picks
+        // imageDark for a dark header, so mapping them the intuitive way put
+        // a navy logo on navy blue — nearly invisible. We measure the header's
+        // background luminance and pick the white (light) or navy (dark)
+        // lockup to match, so the badge reads on both dark and light headers.
         // The version suffix is deliberate. The document server keeps an editor
         // config (and the logo URL inside it) for the life of a document key,
         // and browsers cache these unhashed brand files. Bumping the version
@@ -233,16 +232,16 @@
         var LOGO_LIGHT = "/assets/suite/brand/editor-logo-light.png?v=" + LOGO_VERSION;
         var LOGO_DARK = "/assets/suite/brand/editor-logo-dark.png?v=" + LOGO_VERSION;
 
-        // Brand type and colour for the editor chrome only. Scoping every rule
-        // to the toolbar, ribbon, menus and dialog boxes leaves the page canvas
-        // alone, so a Word file keeps the fonts it was written in.
+        // Brand type for the editor chrome only. Scoping every rule to the
+        // toolbar, ribbon, menus and dialog boxes leaves the page canvas
+        // alone, so a Word file keeps the fonts it was written in. The ribbon
+        // keeps ONLYOFFICE's own colours on purpose: recolouring its widget
+        // chrome fought the editor's own theme and read as a half-branded
+        // hybrid, so only the typeface is ours.
         var CHROME_CSS = [
           "@font-face{font-family:'Source Sans Pro';font-style:normal;font-weight:400;font-display:swap;src:url('/assets/suite/fonts/source-sans-pro-400.woff2') format('woff2')}",
           "@font-face{font-family:'Source Sans Pro';font-style:normal;font-weight:600;font-display:swap;src:url('/assets/suite/fonts/source-sans-pro-600.woff2') format('woff2')}",
           "@font-face{font-family:'Source Sans Pro';font-style:normal;font-weight:700;font-display:swap;src:url('/assets/suite/fonts/source-sans-pro-700.woff2') format('woff2')}",
-          "#app-title,#box-document-title,#toolbar,.toolbar,.tabs,.toolbar-header,.extra,.extra.right{background-color:#001F54 !important}",
-          "#app-title,#box-document-title{border-bottom:1px solid #4682B4 !important}",
-          ".tabs .ribtab.active{background-color:#0b2f6b !important}",
           "#app-title,#app-title *,#toolbar,#toolbar *,.tabs,.tabs *,.statusbar,.statusbar *,.dropdown-menu,.dropdown-menu *,.menu,.menu *,.modal,.modal *,.toolbar-fullview-panel,.toolbar-fullview-panel *,.left-panel,.left-panel *,.tool-menu-btns,.tool-menu-btns *,.search-panel,.search-panel *,.side-panel,.side-panel *{font-family:'Source Sans Pro',-apple-system,'Segoe UI',Arial,sans-serif !important}",
         ].join("");
 
