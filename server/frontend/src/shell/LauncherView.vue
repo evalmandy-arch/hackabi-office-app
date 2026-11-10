@@ -1,23 +1,6 @@
 <template>
   <!-- '/suite' launcher: the Home Office app switcher. -->
   <div class="flex h-full flex-col">
-    <header class="flex h-12 shrink-0 items-center justify-between border-b p-2">
-      <div v-if="workspaceName" class="flex items-center gap-2">
-        <Avatar :image="workspaceLogo" :label="workspaceName" shape="square" size="lg" />
-        <div class="text-md-medium">{{ workspaceName }}</div>
-      </div>
-      <div v-else />
-
-      <Dropdown :options="userMenuOptions" align="end">
-        <button
-          class="flex rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-outline-gray-3"
-          :aria-label="__('User menu')"
-        >
-          <Avatar :image="imageURL" :label="fullName" size="lg" />
-        </button>
-      </Dropdown>
-    </header>
-
     <div class="flex-1 overflow-auto">
       <div class="mx-auto flex min-h-full max-w-5xl flex-col px-6 pt-[8%] pb-16">
         <div class="mb-12 flex justify-center">
@@ -55,9 +38,8 @@
 </template>
 
 <script setup lang="ts">
-import { h, onMounted, onUnmounted } from 'vue'
-import { Avatar, Dropdown, toast } from 'frappe-ui'
-import { CircleUser, LogOut } from 'lucide-vue-next'
+import { onMounted, onUnmounted } from 'vue'
+import { toast } from 'frappe-ui'
 import { useRouter } from 'vue-router'
 
 import { SUITE_LAUNCHER_APPS } from '@/apps/registry'
@@ -65,19 +47,15 @@ import { useStartMeeting } from '@/apps/meet/composables/useStartMeeting'
 import settingsLogo from '@/assets/app-logos/settings.svg'
 import brandLockupDark from '@/assets/brand/logo-lockup-dark.png'
 import brandLockupLight from '@/assets/brand/logo-lockup-light.png'
-import { useCurrentUser, useSessionStore } from '@/boot/session'
-import { useThemeMenuOption } from '@/composables/useThemeMenuOption'
 import LauncherTile from '@/shell/LauncherTile.vue'
 import SuiteSettingsDialog from '@/shell/settings/SuiteSettingsDialog.vue'
 import { openSettings, settingsTab, showSettings } from '@/shell/settings/useSettingsDialog'
-import { useWorkspace } from '@/shell/useWorkspace'
 import { useRootStore } from '@/stores/root'
 import { setupTheme } from '@/utils/setupTheme'
 
 const apps = SUITE_LAUNCHER_APPS
 const router = useRouter()
 const root = useRootStore()
-const { fullName, imageURL } = useCurrentUser()
 const { startMeeting } = useStartMeeting()
 
 const composeMail = () => router.push({ path: '/mail', query: { compose: '1' } })
@@ -154,24 +132,6 @@ const unregisterPaletteGroups = root.registerPaletteGroups('suite-launcher', () 
     ],
   },
 ])
-
-const { workspaceName, workspaceLogo } = useWorkspace()
-
-const sessionStore = useSessionStore()
-
-const userMenuOptions = [
-  {
-    label: __('My Profile'),
-    icon: h(CircleUser, { class: 'stroke-[1.5]' }),
-    onClick: () => openSettings('profile'),
-  },
-  useThemeMenuOption(),
-  {
-    label: __('Log out'),
-    icon: h(LogOut, { class: 'stroke-[1.5]' }),
-    onClick: () => sessionStore.logout.submit(),
-  },
-]
 
 onMounted(() => {
   setupTheme()

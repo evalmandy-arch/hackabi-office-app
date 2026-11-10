@@ -47,6 +47,17 @@
       >
         <span class="text-sm text-ink-gray-6">Home Office {{ buildId }}</span>
       </SettingsRow>
+      <SettingsRow
+        :title="__('Sign out')"
+        :description="__('Log out of Home Office on this device')"
+      >
+        <Button
+          variant="subtle"
+          theme="red"
+          :label="__('Sign out')"
+          @click="session.logout.submit()"
+        />
+      </SettingsRow>
     </div>
   </AppSettingsBody>
 </template>
@@ -54,6 +65,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import {
+  Button,
   Combobox,
   Select,
   SettingsRow,
