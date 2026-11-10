@@ -69,7 +69,7 @@ SESSION_TTL = 12 * 3600
 # browser nor the document server serves yesterday's mark) and into the session
 # key, because the document server caches the whole editor config - logo
 # included - under that key for as long as the session lives.
-LOGO_VERSION = "3"
+LOGO_VERSION = "4"
 
 # Optional integrations.  Both stay off until a key is placed in the site
 # config; nothing in the editor pretends to work without one.

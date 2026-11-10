@@ -229,7 +229,7 @@
         // and browsers cache these unhashed brand files. Bumping the version
         // is what makes a logo change actually reach a document that was
         // already open before the change.
-        var LOGO_VERSION = "3";
+        var LOGO_VERSION = "4";
         var LOGO_LIGHT = "/assets/suite/brand/editor-logo-light.png?v=" + LOGO_VERSION;
         var LOGO_DARK = "/assets/suite/brand/editor-logo-dark.png?v=" + LOGO_VERSION;
 
@@ -240,7 +240,7 @@
           "@font-face{font-family:'Source Sans Pro';font-style:normal;font-weight:400;font-display:swap;src:url('/assets/suite/fonts/source-sans-pro-400.woff2') format('woff2')}",
           "@font-face{font-family:'Source Sans Pro';font-style:normal;font-weight:600;font-display:swap;src:url('/assets/suite/fonts/source-sans-pro-600.woff2') format('woff2')}",
           "@font-face{font-family:'Source Sans Pro';font-style:normal;font-weight:700;font-display:swap;src:url('/assets/suite/fonts/source-sans-pro-700.woff2') format('woff2')}",
-          "#app-title,#box-document-title,#toolbar,.toolbar,.tabs,.toolbar-header{background-color:#001F54 !important}",
+          "#app-title,#box-document-title,#toolbar,.toolbar,.tabs,.toolbar-header,.extra,.extra.right{background-color:#001F54 !important}",
           "#app-title,#box-document-title{border-bottom:1px solid #4682B4 !important}",
           ".tabs .ribtab.active{background-color:#0b2f6b !important}",
           "#app-title,#app-title *,#toolbar,#toolbar *,.tabs,.tabs *,.statusbar,.statusbar *,.dropdown-menu,.dropdown-menu *,.menu,.menu *,.modal,.modal *,.toolbar-fullview-panel,.toolbar-fullview-panel *{font-family:'Source Sans Pro',-apple-system,'Segoe UI',Arial,sans-serif !important}",
@@ -291,8 +291,8 @@
               if (doc.head) doc.head.appendChild(style);
             }
             style.textContent =
-              "#header-logo i{background-image:url('" + url + "') !important;background-size:contain !important;background-position:left center;background-repeat:no-repeat !important;}" +
-              "#header-logo img{max-height:20px;max-width:300px;object-fit:contain;}" +
+              "#header-logo i{width:118px;height:24px;margin:2px 0;background-image:url('" + url + "') !important;background-size:contain !important;background-position:left center;background-repeat:no-repeat !important;}" +
+              "#header-logo img{max-height:24px;max-width:300px;object-fit:contain;}" +
               "#header-logo img{font:0/0 a !important;color:transparent !important;text-indent:-999px !important;overflow:hidden !important;}";
             var img = doc.querySelector("#header-logo img");
             if (img) {
