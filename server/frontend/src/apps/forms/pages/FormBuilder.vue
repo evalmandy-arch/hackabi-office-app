@@ -3,7 +3,7 @@
        real fillable PDF and files it in Drive under "Forms". -->
   <div class="flex h-full min-h-0 flex-col bg-surface-base">
     <header class="border-b border-outline-gray-1 px-2 py-2">
-      <div class="flex items-center gap-2">
+      <div class="mx-auto flex w-full max-w-3xl items-center gap-2">
         <button
           class="flex size-9 shrink-0 items-center justify-center rounded-3 text-ink-gray-7 hover:bg-surface-gray-2"
           aria-label="Back to forms"
@@ -70,7 +70,7 @@
       here.
     </div>
 
-    <div class="min-h-0 flex-1 overflow-y-auto px-4 pb-28 pt-3">
+    <div class="mx-auto min-h-0 w-full max-w-3xl flex-1 overflow-y-auto px-4 pb-28 pt-3">
       <div
         v-if="loading"
         class="flex items-center justify-center gap-2 py-16 text-p-base text-ink-gray-5"

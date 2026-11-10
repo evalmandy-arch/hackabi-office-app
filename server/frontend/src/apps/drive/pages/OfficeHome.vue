@@ -4,102 +4,115 @@
        edits, so one Drive is the source of truth. Opening a row goes to the
        Suite's own editor (/office), which reads that file and saves back over
        it: no copy, no second library, no login prompt. -->
-  <div class="flex h-full min-h-0 flex-col bg-surface-base">
-    <header
-      class="flex flex-wrap items-center gap-2 border-b border-outline-gray-1 px-4 py-3"
-    >
-      <SuiteLogo :height="24" />
-      <div class="min-w-0 flex-1">
-        <h1 class="truncate text-lg-semibold text-ink-gray-9">{{ title }}</h1>
-        <p class="truncate text-p-sm text-ink-gray-5">{{ summary }}</p>
+  <div class="flex h-full min-h-0 flex-col bg-surface-gray-1">
+    <header class="shrink-0 border-b border-outline-gray-1 bg-surface-base">
+      <div
+        class="mx-auto flex w-full max-w-5xl flex-wrap items-center gap-2 px-4 py-3 sm:px-6"
+      >
+        <SuiteLogo :height="24" />
+        <div class="min-w-0 flex-1">
+          <h1 class="truncate text-lg-semibold text-ink-gray-9">{{ title }}</h1>
+          <p class="truncate text-p-sm text-ink-gray-5">{{ summary }}</p>
+        </div>
+        <Button
+          v-if="createKind"
+          variant="solid"
+          :icon-left="Plus"
+          :loading="creating"
+          label="New"
+          @click="createNew"
+        />
+        <Button
+          variant="subtle"
+          :icon-left="UploadIcon"
+          :loading="uploading"
+          label="Upload"
+          @click="chooseFile"
+        />
+        <input
+          ref="picker"
+          type="file"
+          class="hidden"
+          :accept="accept"
+          @change="uploadPicked"
+        />
       </div>
-      <Button
-        v-if="createKind"
-        variant="solid"
-        :icon-left="Plus"
-        :loading="creating"
-        label="New"
-        @click="createNew"
-      />
-      <Button
-        variant="subtle"
-        :icon-left="UploadIcon"
-        :loading="uploading"
-        label="Upload"
-        @click="chooseFile"
-      />
-      <input
-        ref="picker"
-        type="file"
-        class="hidden"
-        :accept="accept"
-        @change="uploadPicked"
-      />
     </header>
 
     <div class="min-h-0 flex-1 overflow-y-auto">
-      <div
-        v-if="files.loading && !rows.length"
-        class="flex items-center justify-center gap-2 py-16 text-p-base text-ink-gray-5"
-      >
-        <Spinner class="size-4" />
-        Loading files…
-      </div>
-
-      <div v-else-if="files.error" class="px-6 py-16 text-center">
-        <p class="text-p-base text-ink-gray-6">{{ errorText }}</p>
-        <Button
-          class="mt-3"
-          variant="outline"
-          :icon-left="Refresh"
-          label="Try again"
-          @click="files.fetch()"
-        />
-      </div>
-
-      <div v-else-if="!rows.length" class="px-6 py-16 text-center">
-        <component :is="kindIcon" class="mx-auto mb-3 size-8 text-ink-gray-4" />
-        <p class="text-p-base text-ink-gray-6">No {{ noun }} files yet.</p>
-        <p class="mt-1 text-p-sm text-ink-gray-5">
-          Create one, or upload a file you already have.
-        </p>
-      </div>
-
-      <ul v-else>
-        <li
-          v-for="row in rows"
-          :key="row.name"
-          class="flex items-center border-b border-outline-gray-1"
+      <div class="mx-auto w-full max-w-5xl px-4 py-6 sm:px-6 sm:py-8">
+        <div
+          v-if="files.loading && !rows.length"
+          class="flex items-center justify-center gap-2 py-16 text-p-base text-ink-gray-5"
         >
-          <button
-            class="flex min-w-0 flex-1 items-center gap-3 px-4 py-3 text-left hover:bg-surface-gray-2 active:bg-surface-gray-3"
-            @click="open(row)"
+          <Spinner class="size-4" />
+          Loading files…
+        </div>
+
+        <div
+          v-else-if="files.error"
+          class="rounded-4 border border-outline-gray-1 bg-surface-base px-6 py-16 text-center shadow-sm"
+        >
+          <p class="text-p-base text-ink-gray-6">{{ errorText }}</p>
+          <Button
+            class="mt-3"
+            variant="outline"
+            :icon-left="Refresh"
+            label="Try again"
+            @click="files.fetch()"
+          />
+        </div>
+
+        <div
+          v-else-if="!rows.length"
+          class="rounded-4 border border-outline-gray-1 bg-surface-base px-6 py-16 text-center shadow-sm"
+        >
+          <component :is="kindIcon" class="mx-auto mb-3 size-8 text-ink-gray-4" />
+          <p class="text-p-base text-ink-gray-6">No {{ noun }} files yet.</p>
+          <p class="mt-1 text-p-sm text-ink-gray-5">
+            Create one, or upload a file you already have.
+          </p>
+        </div>
+
+        <ul
+          v-else
+          class="divide-y divide-outline-gray-1 overflow-hidden rounded-4 border border-outline-gray-1 bg-surface-base shadow-sm"
+        >
+          <li
+            v-for="row in rows"
+            :key="row.name"
+            class="flex items-center"
           >
-            <component
-              :is="kindIcon"
-              class="size-5 shrink-0 text-ink-gray-5"
-            />
-            <span class="min-w-0 flex-1">
-              <span class="block truncate text-p-base text-ink-gray-8">
-                {{ row.file_name }}
+            <button
+              class="flex min-w-0 flex-1 items-center gap-3 px-4 py-3 text-left hover:bg-surface-gray-2 active:bg-surface-gray-3"
+              @click="open(row)"
+            >
+              <component
+                :is="kindIcon"
+                class="size-5 shrink-0 text-ink-gray-5"
+              />
+              <span class="min-w-0 flex-1">
+                <span class="block truncate text-p-base text-ink-gray-8">
+                  {{ row.file_name }}
+                </span>
+                <span class="block text-p-sm text-ink-gray-5">
+                  {{ sizeText(row.file_size) }} · {{ dateText(row.modified) }}
+                  <template v-if="isPdf(row)"> · PDF editor</template>
+                </span>
               </span>
-              <span class="block text-p-sm text-ink-gray-5">
-                {{ sizeText(row.file_size) }} · {{ dateText(row.modified) }}
-                <template v-if="isPdf(row)"> · PDF editor</template>
-              </span>
-            </span>
-          </button>
-          <button
-            v-if="!isPdf(row)"
-            type="button"
-            class="mr-2 shrink-0 rounded-3 border border-outline-gray-2 px-2 py-1 text-p-sm text-ink-gray-7 hover:bg-surface-gray-2 disabled:opacity-60"
-            :disabled="converting === row.name"
-            @click="convertToPdf(row)"
-          >
-            {{ converting === row.name ? 'Converting…' : 'Convert to PDF' }}
-          </button>
-        </li>
-      </ul>
+            </button>
+            <button
+              v-if="!isPdf(row)"
+              type="button"
+              class="mr-2 shrink-0 rounded-3 border border-outline-gray-2 px-2 py-1 text-p-sm text-ink-gray-7 hover:bg-surface-gray-2 disabled:opacity-60"
+              :disabled="converting === row.name"
+              @click="convertToPdf(row)"
+            >
+              {{ converting === row.name ? 'Converting…' : 'Convert to PDF' }}
+            </button>
+          </li>
+        </ul>
+      </div>
     </div>
   </div>
 </template>

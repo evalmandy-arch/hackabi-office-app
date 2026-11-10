@@ -2,41 +2,43 @@
   <!-- Everything people sent back. Public answers and in-app answers sit in the
        same list, newest first, and the whole lot exports to a spreadsheet. -->
   <div class="flex h-full min-h-0 flex-col bg-surface-base">
-    <header class="flex items-center gap-2 border-b border-outline-gray-1 px-2 py-2">
-      <button
-        class="flex size-9 shrink-0 items-center justify-center rounded-3 text-ink-gray-7 hover:bg-surface-gray-2"
-        aria-label="Back to forms"
-        @click="goBack"
-      >
-        <ArrowLeft class="size-5" />
-      </button>
-      <div class="min-w-0 flex-1">
-        <h1 class="truncate text-lg-semibold text-ink-gray-9">
-          {{ title || 'Responses' }}
-        </h1>
-        <p class="truncate text-p-sm text-ink-gray-5">
-          {{ responses.length }} response{{ responses.length === 1 ? '' : 's' }}
-          <template v-if="publicCount"> · {{ publicCount }} from the public link</template>
-        </p>
+    <header class="border-b border-outline-gray-1 px-2 py-2">
+      <div class="mx-auto flex w-full max-w-3xl items-center gap-2">
+        <button
+          class="flex size-9 shrink-0 items-center justify-center rounded-3 text-ink-gray-7 hover:bg-surface-gray-2"
+          aria-label="Back to forms"
+          @click="goBack"
+        >
+          <ArrowLeft class="size-5" />
+        </button>
+        <div class="min-w-0 flex-1">
+          <h1 class="truncate text-lg-semibold text-ink-gray-9">
+            {{ title || 'Responses' }}
+          </h1>
+          <p class="truncate text-p-sm text-ink-gray-5">
+            {{ responses.length }} response{{ responses.length === 1 ? '' : 's' }}
+            <template v-if="publicCount"> · {{ publicCount }} from the public link</template>
+          </p>
+        </div>
+        <button
+          v-if="responses.length"
+          class="flex size-9 shrink-0 items-center justify-center rounded-3 text-ink-gray-6 hover:bg-surface-gray-2"
+          aria-label="Download these responses as a spreadsheet"
+          @click="exportCsv"
+        >
+          <Download class="size-4" />
+        </button>
+        <button
+          class="flex size-9 shrink-0 items-center justify-center rounded-3 text-ink-gray-6 hover:bg-surface-gray-2"
+          aria-label="Refresh"
+          @click="load"
+        >
+          <RefreshCw class="size-4" />
+        </button>
       </div>
-      <button
-        v-if="responses.length"
-        class="flex size-9 shrink-0 items-center justify-center rounded-3 text-ink-gray-6 hover:bg-surface-gray-2"
-        aria-label="Download these responses as a spreadsheet"
-        @click="exportCsv"
-      >
-        <Download class="size-4" />
-      </button>
-      <button
-        class="flex size-9 shrink-0 items-center justify-center rounded-3 text-ink-gray-6 hover:bg-surface-gray-2"
-        aria-label="Refresh"
-        @click="load"
-      >
-        <RefreshCw class="size-4" />
-      </button>
     </header>
 
-    <div class="min-h-0 flex-1 overflow-y-auto">
+    <div class="mx-auto min-h-0 w-full max-w-3xl flex-1 overflow-y-auto">
       <div
         v-if="loading"
         class="flex items-center justify-center gap-2 py-16 text-p-base text-ink-gray-5"
