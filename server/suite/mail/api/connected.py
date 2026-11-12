@@ -179,6 +179,13 @@ def _owned(name: str):
 	return doc
 
 
+def _password(doc, field: str):
+	try:
+		return doc.get_password(field)
+	except Exception:
+		return doc.get(field)
+
+
 def _settings_from_doc(doc) -> dict[str, Any]:
 	return {
 		"label": doc.label,
@@ -186,7 +193,7 @@ def _settings_from_doc(doc) -> dict[str, Any]:
 		"email_address": doc.email_address,
 		"display_name": doc.display_name,
 		"username": doc.username or doc.email_address,
-		"password": doc.get_password("password"),
+		"password": _password(doc, "password"),
 		"imap_host": doc.imap_host,
 		"imap_port": cint(doc.imap_port) or 993,
 		"imap_ssl": bool(cint(doc.imap_ssl)),
@@ -195,8 +202,8 @@ def _settings_from_doc(doc) -> dict[str, Any]:
 		"smtp_ssl": bool(cint(doc.smtp_ssl)),
 		"oauth2": bool(cint(doc.oauth2)),
 		"oauth_client_id": doc.oauth_client_id,
-		"oauth_client_secret": doc.get_password("oauth_client_secret"),
-		"oauth_refresh_token": doc.get_password("oauth_refresh_token"),
+		"oauth_client_secret": _password(doc, "oauth_client_secret"),
+		"oauth_refresh_token": _password(doc, "oauth_refresh_token"),
 	}
 
 
@@ -881,16 +888,13 @@ def list_messages(
 		like = f"%{search}%"
 		rows = frappe.get_all(
 			MESSAGE,
-			filters=[
-				["account", "=", doc.name],
-				["folder", "=", folder],
-				[
-					["subject", "like", like],
-					["from_address", "like", like],
-					["from_name", "like", like],
-					["snippet", "like", like],
-					["to_addresses", "like", like],
-				],
+			filters={"account": doc.name, "folder": folder},
+			or_filters=[
+				["subject", "like", like],
+				["from_address", "like", like],
+				["from_name", "like", like],
+				["snippet", "like", like],
+				["to_addresses", "like", like],
 			],
 			fields=[
 				"name", "subject", "from_name", "from_address", "to_addresses",
@@ -1075,6 +1079,7 @@ def send(
 	if cc_list:
 		msg["Cc"] = ", ".join(cc_list)
 	msg["Subject"] = subject or "(no subject)"
+	msg["MIME-Version"] = "1.0"
 	msg["Message-ID"] = message_id
 	msg["Date"] = _rfc2822()
 	if in_reply_to:

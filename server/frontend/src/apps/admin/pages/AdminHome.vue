@@ -97,7 +97,7 @@
 								v-if="!account.is_protected"
 								:model-value="account.enabled"
 								:disabled="busy === account.user"
-								@update:model-value="(value: boolean) => setEnabled(account, value)"
+								@update:modelValue="(value: boolean) => setEnabled(account, value)"
 							/>
 						</div>
 
