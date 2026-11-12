@@ -13,6 +13,8 @@ server/
     ├── hooks.py            app metadata + website route rules
     ├── drive/api/*.py      Rooms, office previews, file endpoints
     ├── suite_core/api/     Forms backend (fields, PDF, public links)
+    ├── suite_core/desk_admin.py  Admin console: accounts, app access, quotas, Drive quota
+    ├── mail/api/connected.py     Connected accounts (Gmail/Yahoo/Outlook/generic IMAP+SMTP)
     ├── www/suite.py        the /suite page controller
     ├── www/suite.html      generated page shell (yarn build)
     └── public/frontend/    generated assets (yarn build)
