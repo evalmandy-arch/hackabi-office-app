@@ -97,6 +97,11 @@ export const routes: RouteRecordRaw[] = [
 				props: true,
 			},
 			{
+				path: 'connected',
+				name: 'mail-connected',
+				component: () => import('@/apps/mail/pages/ConnectedAccountsView.vue'),
+			},
+			{
 				path: 'account/:accountId/mailbox/:mailbox',
 				name: 'mail-mailbox',
 				component: () => import('@/apps/mail/pages/MailboxView.vue'),

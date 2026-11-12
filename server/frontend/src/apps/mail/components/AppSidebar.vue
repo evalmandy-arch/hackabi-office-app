@@ -141,6 +141,7 @@ import SuiteMark from '@/components/SuiteMark.vue'
 
 import type { MailboxData } from '@/apps/mail/types'
 
+import Inbox from '~icons/lucide/inbox'
 import ArrowLeft from '~icons/lucide/arrow-left'
 import BookUser from '~icons/lucide/book-user'
 import CalendarClock from '~icons/lucide/calendar-clock'
@@ -538,7 +539,14 @@ const sidebarItems = computed(() => {
 	// item spacing (not the wider section gap two separate groups would create). All Inboxes first
 	// (broadest scope: all accounts), then Screener (active account). Each is conditional:
 	// All Inboxes only with more than one account, Screener only when screening is enabled.
-	const pinnedItems = []
+	const pinnedItems = [
+		{
+			label: __('Connected'),
+			icon: Inbox,
+			to: { name: 'mail-connected' },
+			activeFor: ['mail-connected'],
+		},
+	]
 	if (user.data.accounts?.length > 1)
 		pinnedItems.push({
 			label: __('All Inboxes'),

@@ -87,6 +87,24 @@ def after_migrate():
 
     _run("mail.after_migrate", mail_after_migrate)
 
+    # The desk admin table is created on first use, but creating it here means
+    # the boot payload knows who is a Desk Admin from the first request after a
+    # deploy. A failure must not stop the migration: the lazy path still runs.
+    try:
+        from suite.suite_core.desk_admin import ensure_schema as ensure_desk_admin_schema
+
+        ensure_desk_admin_schema()
+    except Exception:
+        frappe.log_error(title="suite.suite_core.boot: desk_admin.ensure_schema failed")
+
+    # Connected mail accounts (Gmail, Yahoo, Outlook, ...) — same lazy pattern.
+    try:
+        from suite.mail.api.connected import ensure_schema as ensure_connected_schema
+
+        ensure_connected_schema()
+    except Exception:
+        frappe.log_error(title="suite.suite_core.boot: connected mail ensure_schema failed")
+
 
 def after_app_install(app_name=None):
     """Run every former app's after_app_install handler, in order."""

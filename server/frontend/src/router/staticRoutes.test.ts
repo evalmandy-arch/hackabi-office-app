@@ -9,6 +9,8 @@ describe('suite route table', () => {
     ['/writer', 'writer-home'],
     ['/sheets/new', 'sheets-editor'],
     ['/meet/room-1', 'meet-meeting'],
+    ['/rooms', 'rooms-home'],
+    ['/rooms/room-1', 'rooms-room'],
     ['/mail/login', 'mail-login'],
     ['/calendar', 'calendar-root-shortcut'],
   ])('resolves %s before any navigation', (path, name) => {

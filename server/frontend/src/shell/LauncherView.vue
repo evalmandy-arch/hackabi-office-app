@@ -38,11 +38,12 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, onUnmounted } from 'vue'
+import { computed, onMounted, onUnmounted } from 'vue'
 import { toast } from 'frappe-ui'
 import { useRouter } from 'vue-router'
 
-import { SUITE_LAUNCHER_APPS } from '@/apps/registry'
+import { getLauncherApps } from '@/apps/registry'
+import { ensureAccess } from '@/apps/admin/access'
 import { useStartMeeting } from '@/apps/meet/composables/useStartMeeting'
 import settingsLogo from '@/assets/app-logos/settings.svg'
 import brandLockupDark from '@/assets/brand/logo-lockup-dark.png'
@@ -53,7 +54,7 @@ import { openSettings, settingsTab, showSettings } from '@/shell/settings/useSet
 import { useRootStore } from '@/stores/root'
 import { setupTheme } from '@/utils/setupTheme'
 
-const apps = SUITE_LAUNCHER_APPS
+const apps = computed(() => getLauncherApps())
 const router = useRouter()
 const root = useRootStore()
 const { startMeeting } = useStartMeeting()
@@ -136,6 +137,8 @@ const unregisterPaletteGroups = root.registerPaletteGroups('suite-launcher', () 
 onMounted(() => {
   setupTheme()
   document.documentElement.style.overscrollBehavior = 'none'
+  // Refresh app access so an admin's change lands without a reload.
+  ensureAccess()
 })
 
 onUnmounted(() => {

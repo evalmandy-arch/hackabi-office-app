@@ -82,6 +82,10 @@ website_route_rules = [
     {"from_route": "/mail/<path:app_path>", "to_route": "suite"},
     {"from_route": "/meet", "to_route": "suite"},
     {"from_route": "/meet/<path:app_path>", "to_route": "suite"},
+    {"from_route": "/rooms", "to_route": "suite"},
+    {"from_route": "/rooms/<path:app_path>", "to_route": "suite"},
+    {"from_route": "/admin", "to_route": "suite"},
+    {"from_route": "/admin/<path:app_path>", "to_route": "suite"},
     {"from_route": "/calendar", "to_route": "suite"},
     {"from_route": "/calendar/<path:app_path>", "to_route": "suite"},
     {"from_route": "/converter", "to_route": "suite"},
@@ -98,10 +102,6 @@ home_page = "suite"
 
 # mail — website redirects
 website_redirects = [
-    # Rooms became Teams: Frappe Gameplan on the same site at /g. Old links
-    # and bookmarks keep working instead of landing on a 404.
-    {"source": "/rooms", "target": "/g", "redirect_http_status": 301},
-    {"source": "/rooms/.*", "target": "/g", "redirect_http_status": 301},
     {
         "source": "/auth/validate",
         "target": "/api/method/suite.mail.api.auth.validate",
@@ -368,6 +368,8 @@ scheduler_events = {
         "*/5 * * * *": [
             # mail
             "suite.mail.doctype.mail_queue.mail_queue.enqueue_process_pending_emails",
+            # connected accounts in other providers (Gmail, Yahoo, Outlook, ...)
+            "suite.mail.api.connected.sync_all_accounts",
         ],
     },
 }

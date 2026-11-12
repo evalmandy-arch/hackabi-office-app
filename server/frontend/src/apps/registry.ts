@@ -14,6 +14,8 @@ import converterLogo from '@/assets/app-logos/converter.svg'
 import driveLogo from '@/assets/app-logos/drive.svg'
 import mailLogo from '@/assets/app-logos/mail.svg'
 import meetLogo from '@/assets/app-logos/meet.svg'
+import roomsLogo from '@/assets/app-logos/rooms.svg'
+import settingsLogo from '@/assets/app-logos/settings.svg'
 import teamsLogo from '@/assets/app-logos/teams.svg'
 import formsLogo from '@/assets/app-logos/forms.svg'
 import sheetsLogo from '@/assets/app-logos/sheets.svg'
@@ -23,6 +25,7 @@ import logoLockupDark from '@/assets/brand/logo-lockup-dark.png'
 import logoLockupLight from '@/assets/brand/logo-lockup-light.png'
 import writerLogo from '@/assets/app-logos/writer.svg'
 import { jmapUser, systemUser } from '@/boot/session'
+import { appEnabled, isDeskAdmin } from '@/apps/admin/access'
 
 interface SuiteApp {
   id: string
@@ -73,6 +76,8 @@ export const SUITE_APPS: SuiteApp[] = [
   { id: 'meet', name: 'Meet', prefix: '/meet', logo: meetLogo },
   { id: 'mail', name: 'Mail', prefix: '/mail', logo: mailLogo, pwa: true },
   { id: 'calendar', name: 'Calendar', prefix: '/calendar', logo: calendarLogo, pwa: true },
+  { id: 'rooms', name: 'Rooms', prefix: '/rooms', logo: roomsLogo },
+  { id: 'admin', name: 'Admin', prefix: '/admin', logo: settingsLogo },
 ]
 
 /**
@@ -89,8 +94,18 @@ export const SUITE_LAUNCHER_APPS: SuiteApp[] = [
   SUITE_APPS[0], // Drive
   SUITE_APPS[1], // Converter
   ...SUITE_EXTERNAL_APPS,
-  ...SUITE_APPS.slice(2), // Forms … Calendar
+  ...SUITE_APPS.slice(2), // Forms … Admin
 ]
+
+/**
+ * The launcher list for the signed-in account: apps an admin has closed are
+ * not offered, and Admin is offered only to a Desk Admin.
+ */
+export function getLauncherApps(): SuiteApp[] {
+  return SUITE_LAUNCHER_APPS.filter(
+    (app) => appEnabled(app.id) && (app.id !== 'admin' || isDeskAdmin.value),
+  )
+}
 
 /** Whether the suite PWA's manifest and install offer belong on this app's routes. */
 export function isInstallableApp(appId: unknown): boolean {
@@ -130,11 +145,12 @@ export function getAppSwitcherItems(
   const items = [
     ...(systemUser.value ? [DESK_APP_SWITCHER_ITEM] : []),
     ...SUITE_APP_SWITCHER_ITEMS.filter(
-      (app) => includeCurrent || app.name !== currentApp,
+      (app) =>
+        (includeCurrent || app.name !== currentApp) &&
+        appEnabled(app.name) &&
+        (app.name !== 'admin' || isDeskAdmin.value) &&
+        (jmapUser.value || (app.name !== 'mail' && app.name !== 'calendar')),
     ),
   ]
-  if (!jmapUser.value) {
-    return items.filter((app) => app.name !== 'mail' && app.name !== 'calendar')
-  }
   return items
 }

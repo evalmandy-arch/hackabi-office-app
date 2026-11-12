@@ -1,0 +1,104 @@
+"""Whitelisted endpoints for the Admin app.
+
+Every call goes through `suite.suite_core.desk_admin`, which owns the rules
+and the permission check. These wrappers exist only to normalise argument
+shapes and to keep the app's API names stable.
+"""
+
+import json
+
+import frappe
+
+from suite.suite_core import desk_admin as admin
+
+
+@frappe.whitelist()
+def get_my_access() -> dict:
+	"""What this signed-in account may open. Cheap; used by the shell."""
+	return {
+		"is_desk_admin": admin.is_desk_admin(),
+		"disabled_apps": admin.disabled_apps(),
+		"mail_configured": admin.mail_configured(),
+	}
+
+
+@frappe.whitelist()
+def get_overview() -> dict:
+	return admin.get_overview()
+
+
+@frappe.whitelist()
+def create_account(
+	email: str,
+	full_name: str,
+	password: str | None = None,
+	is_admin=False,
+	with_mailbox=True,
+	drive_quota_mb=0,
+	mail_quota_mb=0,
+) -> dict:
+	return admin.create_account(
+		email=email,
+		full_name=full_name,
+		password=password or None,
+		is_admin=_truthy(is_admin),
+		with_mailbox=_truthy(with_mailbox),
+		drive_quota_mb=_int(drive_quota_mb),
+		mail_quota_mb=_int(mail_quota_mb),
+	)
+
+
+@frappe.whitelist()
+def update_account(
+	email: str,
+	full_name: str | None = None,
+	enabled=None,
+	is_admin=None,
+	disabled_apps=None,
+	drive_quota_mb=None,
+	mail_quota_mb=None,
+	notes: str | None = None,
+	password: str | None = None,
+) -> dict:
+	values = {}
+	if full_name is not None:
+		values["full_name"] = full_name
+	if enabled is not None:
+		values["enabled"] = _truthy(enabled)
+	if is_admin is not None:
+		values["is_admin"] = _truthy(is_admin)
+	if disabled_apps is not None:
+		values["disabled_apps"] = _apps(disabled_apps)
+	if drive_quota_mb is not None:
+		values["drive_quota_mb"] = _int(drive_quota_mb)
+	if mail_quota_mb is not None:
+		values["mail_quota_mb"] = _int(mail_quota_mb)
+	if notes is not None:
+		values["notes"] = notes
+	if password:
+		values["password"] = password
+	return admin.update_account(email=email, **values)
+
+
+@frappe.whitelist()
+def delete_account(email: str, delete_files=False) -> dict:
+	return admin.delete_account(email=email, delete_files=_truthy(delete_files))
+
+
+def _apps(value) -> list[str]:
+	if isinstance(value, str):
+		value = json.loads(value or "[]")
+	return list(value or [])
+
+
+def _truthy(value) -> bool:
+	if isinstance(value, str):
+		return value.strip().lower() in ("1", "true", "yes", "on")
+	return bool(value)
+
+
+def _int(value, default: int = 0) -> int:
+	try:
+		return int(value)
+	except (TypeError, ValueError):
+		return default

@@ -8,17 +8,7 @@
 					:placeholder="__('Work signature')"
 					variant="outline"
 				/>
-				<div class="space-y-1.5">
-					<label class="text-ink-gray-5 block text-xs">{{ __('Signature Body') }}</label>
-					<TextEditor
-						editor-class="prose-sm min-h-[8rem] border rounded-b-6 border-t-0 p-2 max-w-none border-outline-gray-2"
-						:extensions="[CustomParagraphExtension]"
-						:fixed-menu="buttons"
-						:placeholder="__('Write your signature here')"
-						:content="signature.doc.html_body"
-						@change="(val: string) => (signature.doc.html_body = val)"
-					/>
-				</div>
+				<SignatureBodyEditor v-model="signature.doc.html_body" />
 			</div>
 		</template>
 	</Dialog>
@@ -27,19 +17,15 @@
 <script setup lang="ts">
 import { computed, inject, reactive, watch } from 'vue'
 import { Dialog, FormControl, useNewDoc } from 'frappe-ui'
-import { TextEditor } from 'frappe-ui/experimental'
 
+import SignatureBodyEditor from '@/apps/mail/components/SignatureBodyEditor.vue'
 import { raiseToast } from '@/apps/mail/utils'
-import { useTextEditorButtons } from '@/apps/mail/utils/composables'
-import { CustomParagraphExtension } from '@/apps/mail/utils/text-editor'
 
 const user = inject('$user')
 
 const show = defineModel<boolean>()
 
 const emit = defineEmits(['reloadSignatures'])
-
-const { buttons } = useTextEditorButtons()
 
 const defaultSignature = reactive({
 	user: user.data.name,

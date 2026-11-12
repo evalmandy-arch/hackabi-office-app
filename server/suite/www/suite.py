@@ -37,6 +37,26 @@ def get_desk_theme():
     return frappe.get_cached_value("User", frappe.session.user, "desk_theme") or "Light"
 
 
+def _desk_access():
+    """App access for the signed-in account, for the shell.
+
+    Never allowed to break the boot: a site whose admin table is mid-migration
+    should still sign its people in, with every app open.
+    """
+    if frappe.session.user == "Guest":
+        return {"suite_is_desk_admin": False, "suite_disabled_apps": []}
+    try:
+        from suite.suite_core.desk_admin import disabled_apps, is_desk_admin
+
+        return {
+            "suite_is_desk_admin": bool(is_desk_admin()),
+            "suite_disabled_apps": disabled_apps(),
+        }
+    except Exception:
+        frappe.log_error(title="Could not read desk app access for the boot payload")
+        return {"suite_is_desk_admin": False, "suite_disabled_apps": []}
+
+
 def get_boot():
     sentry_dsn = None
     if frappe.get_system_settings("enable_telemetry"):
@@ -69,6 +89,10 @@ def get_boot():
             # Workspace branding for the launcher navbar.
             "suite_workspace_name": workspace["workspace_name"],
             "suite_workspace_logo": workspace["workspace_logo"],
+            # Per-account app access (Admin app). Read synchronously by the
+            # router so a disabled app is never mounted, and by the launcher
+            # so it is not offered.
+            **_desk_access(),
             # `bench set-config disable_slides_service_worker 1` unregisters the worker
             # on every slides visit, no deploy needed
             "disable_slides_service_worker": bool(frappe.conf.get("disable_slides_service_worker")),
