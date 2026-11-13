@@ -151,14 +151,16 @@ import { Button, Combobox, ErrorMessage, Tooltip, createResource } from 'frappe-
 import LucideMail from '~icons/lucide/mail'
 import LucideUser from '~icons/lucide/user'
 
-import { SUITE_APPS, SUITE_LOGO } from '@/apps/registry'
+import { getLauncherApps, SUITE_LOGO } from '@/apps/registry'
 import { setupTheme, switchTheme, systemDark, themeMode } from '@/utils/setupTheme'
 import SetupProgressTrack from '@/shell/SetupProgressTrack.vue'
 import WorkspaceBrandingForm from '@/shell/WorkspaceBrandingForm.vue'
 import InviteStep from '@/shell/InviteStep.vue'
 import { detectTimezone, useTimezones } from '@/shell/useTimezones'
 
-const apps = SUITE_APPS
+// Only the apps this account can use: the welcome strip must not advertise
+// an app an admin has closed or that this account cannot open.
+const apps = computed(() => getLauncherApps())
 const suiteLogo = SUITE_LOGO
 
 type Step = 'welcome' | 'workspace' | 'invite' | 'ready'

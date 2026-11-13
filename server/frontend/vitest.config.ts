@@ -33,7 +33,7 @@ export default defineConfig({
 	test: {
 		environment: "jsdom",
 		include: ["src/**/*.test.{js,ts}", "recorder/**/*.test.{js,ts}"],
-		setupFiles: ["fake-indexeddb/auto"],
+		setupFiles: ["fake-indexeddb/auto", "./src/test/setupStorage.ts"],
 		retry: process.env.CI ? 2 : 0,
 		silent: true,
 		coverage: {

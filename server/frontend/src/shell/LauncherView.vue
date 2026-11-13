@@ -43,7 +43,7 @@ import { toast } from 'frappe-ui'
 import { useRouter } from 'vue-router'
 
 import { getLauncherApps } from '@/apps/registry'
-import { ensureAccess } from '@/apps/admin/access'
+import { appEnabled, ensureAccess } from '@/apps/admin/access'
 import { useStartMeeting } from '@/apps/meet/composables/useStartMeeting'
 import settingsLogo from '@/assets/app-logos/settings.svg'
 import brandLockupDark from '@/assets/brand/logo-lockup-dark.png'
@@ -76,6 +76,17 @@ const createCalendarEvent = async () => {
   } catch {
     toast.error('Could not load Calendar account.')
   }
+}
+
+// Which app each launcher shortcut opens. A shortcut for an app this account
+// cannot use is not offered in the palette either, so it never advertises an
+// app the launcher has hidden.
+const paletteCommandApps: Record<string, string> = {
+  'suite-compose-mail': 'mail',
+  'suite-start-instant-meet': 'meet',
+  'suite-new-event': 'calendar',
+  'suite-new-sheet': 'sheets',
+  'suite-new-presentation': 'slides',
 }
 
 const unregisterPaletteGroups = root.registerPaletteGroups('suite-launcher', () => [
@@ -130,7 +141,10 @@ const unregisterPaletteGroups = root.registerPaletteGroups('suite-launcher', () 
         keywords: ['account', 'personal', 'preferences', 'workspace'],
         run: () => openSettings(),
       },
-    ],
+    ].filter((command) => {
+      const appId = paletteCommandApps[command.id]
+      return !appId || appEnabled(appId)
+    }),
   },
 ])
 

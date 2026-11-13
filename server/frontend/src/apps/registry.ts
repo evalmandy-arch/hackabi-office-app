@@ -98,13 +98,28 @@ export const SUITE_LAUNCHER_APPS: SuiteApp[] = [
 ]
 
 /**
- * The launcher list for the signed-in account: apps an admin has closed are
- * not offered, and Admin is offered only to a Desk Admin.
+ * Whether this account may open an app at all: an admin may have closed it, and
+ * Admin is offered only to a Desk Admin.
  */
-export function getLauncherApps(): SuiteApp[] {
-  return SUITE_LAUNCHER_APPS.filter(
-    (app) => appEnabled(app.id) && (app.id !== 'admin' || isDeskAdmin.value),
+function appAccessible(appId: string): boolean {
+  return appEnabled(appId) && (appId !== 'admin' || isDeskAdmin.value)
+}
+
+/**
+ * Whether this account may see an app in a list: it has to be open, and mail
+ * and calendar also need a mailbox. Apps an account cannot use are hidden
+ * everywhere, not shown as dead tiles.
+ */
+export function appAvailable(appId: string): boolean {
+  return (
+    appAccessible(appId) &&
+    (jmapUser.value || (appId !== 'mail' && appId !== 'calendar'))
   )
+}
+
+/** The launcher list for the signed-in account: only the apps it can use. */
+export function getLauncherApps(): SuiteApp[] {
+  return SUITE_LAUNCHER_APPS.filter((app) => appAvailable(app.id))
 }
 
 /** Whether the suite PWA's manifest and install offer belong on this app's routes. */
@@ -133,7 +148,11 @@ const DESK_APP_SWITCHER_ITEM: SuiteAppSwitcherItem = {
  * layout (`pwa`) that the desktop menu would offer you. Desk has none, so it is left out.
  */
 export function getPhoneAppSwitcherItems(currentApp: string): SuiteAppSwitcherItem[] {
-  const current = SUITE_APP_SWITCHER_ITEMS.find((app) => app.name === currentApp)
+  // The current app stays even for an account without a mailbox: you are in it,
+  // so it works. A closed app is still dropped.
+  const current = appAccessible(currentApp)
+    ? SUITE_APP_SWITCHER_ITEMS.find((app) => app.name === currentApp)
+    : undefined
   const others = getAppSwitcherItems(currentApp).filter((app) => isInstallableApp(app.name))
   return [...(current ? [current] : []), ...others]
 }
@@ -145,11 +164,7 @@ export function getAppSwitcherItems(
   const items = [
     ...(systemUser.value ? [DESK_APP_SWITCHER_ITEM] : []),
     ...SUITE_APP_SWITCHER_ITEMS.filter(
-      (app) =>
-        (includeCurrent || app.name !== currentApp) &&
-        appEnabled(app.name) &&
-        (app.name !== 'admin' || isDeskAdmin.value) &&
-        (jmapUser.value || (app.name !== 'mail' && app.name !== 'calendar')),
+      (app) => (includeCurrent || app.name !== currentApp) && appAvailable(app.name),
     ),
   ]
   return items
