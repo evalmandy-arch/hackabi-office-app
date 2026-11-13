@@ -65,6 +65,51 @@ The base recipe is `base-v3.Dockerfile` plus `gameplan_brand.py`.
    `desk.hackabi.com` serves Home Office only (frappe + suite);
    `erp.hackabi.com` serves ERPNext + Helpdesk.
 
+## Desk admin and connected mail
+
+Two suite-native additions, both ordinary pages on `desk.hackabi.com`:
+
+### `/admin` - the account console
+
+Visible to Desk Admins only (the `Desk Access` row with `is_admin`). From
+here an admin can:
+
+- see every desk account, its mailbox address and its live usage;
+- create an account (the mailbox, mailbox quota, Drive quota and every app
+  come with it);
+- enable or disable an individual app per person - the record stores the
+  **disabled** apps, so apps added later are on by default;
+- change quotas: Drive space in MB (`Drive Settings.quota`, 0 = unlimited)
+  and mailbox size in MB (Stalwart `maxDiskQuota`, translated to bytes);
+- reset a password, promote or demote another admin, disable or delete an
+  account (a deleted account takes its mailbox, Drive settings, access row
+  and connected mail with it).
+
+`Administrator` is listed but cannot be edited or deleted, and the console
+refuses to remove the last remaining admin, so nobody can lock the desk out.
+
+### `/mail/connected` - other mailboxes
+
+Gmail, Yahoo Mail, Outlook/Microsoft 365 and any IMAP/SMTP webmail or custom
+host can be attached to the signed-in desk account. The page is in the Mail
+sidebar above the folders. Provider presets fill in the host names; the help
+text says where to get an app password.
+
+- Passwords and OAuth2 refresh tokens are stored in encrypted `Password`
+  fields in `Connected Mail Account`.
+- Message headers are synced into `Connected Message` every five minutes (and
+  on demand with **Sync**); bodies are fetched from the provider when opened,
+  never copied.
+- Sending uses the provider's own SMTP from the provider's own address, and a
+  copy is filed in that account's Sent folder.
+- Gmail and Yahoo need an app password with 2-step verification on. Outlook
+  has retired password auth for IMAP/SMTP: those accounts need an OAuth2
+  refresh token from a registered Microsoft app (the fields are in the
+  dialog).
+
+Both modules create their DocTypes on first use (`ensure_schema()` from
+`after_migrate`), so a fresh site needs no manual DocType setup.
+
 ## Local build (optional)
 
 ```bash
