@@ -17,7 +17,7 @@
 					<FormControl
 						v-model="form.email"
 						:label="__('Desk email')"
-						:placeholder="__('ada@example.com')"
+						:placeholder="mailDomain ? __('ada@{0}', [mailDomain]) : __('ada@example.com')"
 						variant="outline"
 						type="email"
 						:disabled="isEdit"
@@ -49,7 +49,7 @@
 						v-if="!isEdit && mailConfigured"
 						v-model="form.with_mailbox"
 						:label="__('Create a mailbox')"
-						:description="__('Adds a mailbox on this workspace mail domain.')"
+						:description="mailDomain ? __('Adds a mailbox on {0}.', [mailDomain]) : __('Adds a mailbox on this workspace mail domain.')"
 					/>
 				</div>
 
@@ -163,6 +163,7 @@ const props = defineProps<{
 	account?: DeskAccount | null
 	apps: DeskApp[]
 	mailConfigured: boolean
+	mailDomain?: string
 }>()
 
 const emit = defineEmits(['saved'])

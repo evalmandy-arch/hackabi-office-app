@@ -155,6 +155,7 @@
 			:account="editing"
 			:apps="apps"
 			:mail-configured="mailConfigured"
+			:mail-domain="mailDomain"
 			@saved="onSaved"
 		/>
 
@@ -221,6 +222,7 @@ const error = ref('')
 const apps = ref<DeskApp[]>([])
 const accounts = ref<DeskAccount[]>([])
 const mailConfigured = ref(false)
+const mailDomain = ref('')
 
 const showAccount = ref(false)
 const editing = ref<DeskAccount | null>(null)
@@ -252,6 +254,7 @@ async function load() {
 		apps.value = data.apps || []
 		accounts.value = data.accounts || []
 		mailConfigured.value = !!data.mail_configured
+		mailDomain.value = (data.mail_domain as string) || ''
 	} catch (thrown) {
 		error.value = messageOf(thrown)
 	} finally {

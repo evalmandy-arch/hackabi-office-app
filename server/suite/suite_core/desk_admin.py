@@ -342,7 +342,7 @@ def _mail_accounts() -> dict[str, dict]:
 
 def _create_mailbox(email: str, display_name: str, quota_mb: int) -> str:
 	"""Create the mailbox and return its server id."""
-	local, _, domain = email.partition("@")
+	local, _separator, domain = email.partition("@")
 	domain_id = _domain_id(domain)
 	if not domain_id:
 		frappe.throw(_("The mail domain {0} does not exist on the server.").format(domain))
@@ -535,12 +535,22 @@ def get_overview() -> dict:
 	"""Everything the console draws: the app list and every desk account."""
 	require_admin()
 	mail = _mail_accounts()
+	# A desk account is a System User - but an account created while its role
+	# was still Website-only (an older console bug) would otherwise vanish from
+	# this list while still owning its mailbox and files. Anyone with a Desk
+	# Access row stays visible so the mistake can be repaired from here.
 	users = frappe.get_all(
 		"User",
-		filters={"user_type": "System User", "name": ["not in", ["Guest", "Administrator"]]},
+		filters={"name": ["not in", ["Guest", "Administrator"]]},
 		pluck="name",
 		order_by="creation asc",
 	)
+	with_access = set(frappe.get_all(ACCESS, pluck="user"))
+	users = [
+		user
+		for user in users
+		if user in with_access or frappe.db.get_value("User", user, "user_type") == "System User"
+	]
 	rows = [_row(user, mail) for user in users]
 	rows.insert(
 		0,
@@ -586,9 +596,24 @@ def create_account(
 	if not (full_name or "").strip():
 		frappe.throw(_("A full name is required."))
 
-	first_name, _, last_name = (full_name or email).strip().partition(" ")
+	if with_mailbox and mail_configured():
+		# Stalwart only owns the domains the desk is the mail authority for.
+		# Fail before the user is inserted rather than leaving a half-created account.
+		domain = email.rpartition("@")[2].lower()
+		allowed = [d["name"].lower() for d in _mail_domains() if d.get("name")]
+		if allowed and domain not in allowed:
+			frappe.throw(
+				_("Mailboxes can only be created on {0}. Use an address like name@{1}.").format(
+					frappe.bold(", ".join(sorted(allowed))), sorted(allowed)[0]
+				)
+			)
 
-	roles = ["Suite User"] + (["Desk Admin"] if is_admin else [])
+	first_name, _separator, last_name = (full_name or email).strip().partition(" ")
+
+	# `Desk User` (desk_access=1) is what makes the new account a System User;
+	# `Suite User` alone has desk_access=0, which Frappe reads as a Website User
+	# that the desk cannot sign in with.
+	roles = ["Suite User", "Desk User"] + (["Desk Admin"] if is_admin else [])
 	for role in roles:
 		if not frappe.db.exists("Role", role):
 			frappe.get_doc({"doctype": "Role", "role_name": role, "desk_access": 1}).insert(
@@ -611,6 +636,11 @@ def create_account(
 		user.new_password = password
 	user.flags.ignore_permissions = True
 	user.insert()
+
+	# Frappe derives the type from the roles; double-check so a wrong cached
+	# role row can never strand the account as a Website User.
+	if frappe.db.get_value("User", email, "user_type") != "System User":
+		frappe.db.set_value("User", email, "user_type", "System User", update_modified=False)
 
 	_save_access(
 		email,
@@ -651,6 +681,12 @@ def update_account(
 	if not frappe.db.exists("User", email):
 		frappe.throw(_("No such account: {0}").format(frappe.bold(email)))
 
+	if email != "Administrator" and frappe.db.get_value("User", email, "user_type") != "System User":
+		# Repair an account created while the console still let desk accounts
+		# stay Website Users: give it the role and the type it needs.
+		_set_role(email, "Desk User", True)
+		frappe.db.set_value("User", email, "user_type", "System User", update_modified=False)
+
 	if email == "Administrator":
 		# Its name and rights are fixed; only limits and app access apply.
 		if full_name is not None or enabled is not None or is_admin is not None:
@@ -659,7 +695,7 @@ def update_account(
 	values: dict[str, Any] = {}
 
 	if full_name is not None and email != "Administrator":
-		first_name, _, last_name = (full_name or email).strip().partition(" ")
+		first_name, _separator, last_name = (full_name or email).strip().partition(" ")
 		frappe.db.set_value("User", email, {"full_name": full_name, "first_name": first_name, "last_name": last_name})
 
 	if enabled is not None and email != "Administrator":

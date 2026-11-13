@@ -169,7 +169,7 @@ def ensure_schema() -> None:
 	)
 
 	try:
-		frappe.db.add_index(MESSAGE, ["account", "folder", "uid"], "connected_message_account_folder_uid", unique=1)
+		frappe.db.add_unique(MESSAGE, ["account", "folder", "uid"], "connected_message_account_folder_uid")
 	except Exception:
 		frappe.log_error(title="Connected message index could not be created")
 	frappe.db.commit()
