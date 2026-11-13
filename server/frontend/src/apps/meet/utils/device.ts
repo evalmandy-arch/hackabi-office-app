@@ -21,19 +21,16 @@ export function isMobileDevice(): boolean {
 }
 
 export function canScreenShare(): boolean {
-	// Desktop browsers expose getDisplayMedia; newer mobile browsers do too,
-	// but some in-app WebViews hide the API while still allowing the browser
-	// picker. Keep the button visible on mobile so the feature is discoverable
-	// and the start flow can fall back / explain the limitation instead of
-	// the button vanishing entirely.
-	if (
+	// Capability, not platform, decides. Screen capture from a web page or a
+	// PWA never ships on Android (Chrome, Firefox, Samsung Internet, WebView),
+	// so advertising the button there can only end in a toast nobody can act
+	// on. On iPhone it depends on the OS (Safari 27+ supports it), so just
+	// check the API directly.
+	return (
 		typeof navigator !== "undefined" &&
-		navigator.mediaDevices &&
+		!!navigator.mediaDevices &&
 		"getDisplayMedia" in navigator.mediaDevices
-	) {
-		return true;
-	}
-	return isMobileDevice();
+	);
 }
 
 export function screenShareUnsupported(): boolean {
@@ -56,7 +53,7 @@ export function isAndroidWebView(): boolean {
 
 export function screenShareHint(): string {
 	if (isAndroidWebView()) {
-		return "Screen sharing isn't available inside the app. Open this meeting in your phone's Chrome to share your screen.";
+		return "Screen sharing isn't possible inside the app. Open this meeting in your phone's browser, or join from a computer.";
 	}
-	return "Screen sharing is not available on this device. Try Chrome or Edge on Android, or a desktop.";
+	return "Screen sharing isn't possible on this device. Use a computer or an iPhone with iOS 27 or later — or share a document with the other person and work at it together.";
 }
