@@ -31,7 +31,7 @@ from typing import Any
 import frappe
 import httpx
 from frappe import _
-from frappe.utils import cint, flt, validate_email_address
+from frappe.utils import cint, flt, get_url, validate_email_address
 
 from suite.utils import user_context
 
@@ -486,7 +486,7 @@ def _drive_usage(user: str) -> int:
 
 def _welcome_parts(full_name: str, email: str, password: str, is_reset: bool = False):
 	"""The subject and both bodies of a new user's welcome email."""
-	app_url = frappe.get_url().rstrip("/")
+	app_url = get_url().rstrip("/")
 	greeting = f"Hi {_escape_html((full_name or email).strip().partition(' ')[0])},"
 	if is_reset:
 		password_line_html = (
