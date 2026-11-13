@@ -53,11 +53,19 @@ PAGE_SIZE = 40
 # Schema (created on first use, like Rooms)
 # --------------------------------------------------------------------------- #
 
-def ensure_schema() -> None:
-	if frappe.db.exists("DocType", ACCOUNT):
-		return
+def _create_doctype(payload: dict) -> None:
+	"""Create a runtime DocType unless it is already there.
 
-	frappe.get_doc(
+	Checking each DocType on its own matters: an earlier version returned
+	early on the account table, so a half-created pair never healed.
+	"""
+	if frappe.db.exists("DocType", payload["name"]):
+		return
+	frappe.get_doc(payload).insert(ignore_permissions=True)
+
+
+def ensure_schema() -> None:
+	_create_doctype(
 		{
 			"doctype": "DocType",
 			"name": ACCOUNT,
@@ -120,9 +128,9 @@ def ensure_schema() -> None:
 				{"role": "System Manager", "read": 1, "write": 1, "create": 1, "delete": 1}
 			],
 		}
-	).insert(ignore_permissions=True)
+	)
 
-	frappe.get_doc(
+	_create_doctype(
 		{
 			"doctype": "DocType",
 			"name": MESSAGE,
@@ -151,14 +159,14 @@ def ensure_schema() -> None:
 				{"fieldname": "subject", "label": "Subject", "fieldtype": "Data", "in_list_view": 1},
 				{"fieldname": "snippet", "label": "Preview", "fieldtype": "Small Text"},
 				{"fieldname": "date", "label": "Date", "fieldtype": "Datetime", "in_list_view": 1},
-				{"fieldname": "flags", "label": "Flags", "fieldtype": "Small Text"},
+				{"fieldname": "msg_flags", "label": "Flags", "fieldtype": "Small Text"},
 				{"fieldname": "size", "label": "Size", "fieldtype": "Int"},
 			],
 			"permissions": [
 				{"role": "System Manager", "read": 1, "write": 1, "create": 1, "delete": 1}
 			],
 		}
-	).insert(ignore_permissions=True)
+	)
 
 	try:
 		frappe.db.add_index(MESSAGE, ["account", "folder", "uid"], "connected_message_account_folder_uid", unique=1)
@@ -358,7 +366,7 @@ def _flags(raw: list[bytes]) -> list[str]:
 
 
 def _message_row(doc) -> dict:
-	flags = json.loads(doc.flags or "[]")
+	flags = json.loads(doc.get("msg_flags") or "[]")
 	return {
 		"name": doc.name,
 		"account": doc.account,
@@ -682,7 +690,7 @@ def _sync_account(doc, limit: int | None = None) -> int:
 	connection = _connect_imap(settings)
 	total = 0
 	try:
-		for folder in _folders(doc.sync_folders):
+		for folder in _folders_list(doc.sync_folders):
 			try:
 				status, _ = connection.select(_quote(folder), readonly=True)
 				if status != "OK":
@@ -711,6 +719,7 @@ def _sync_account(doc, limit: int | None = None) -> int:
 				batch = fresh[start : start + 100]
 				total += _fetch_headers(connection, doc, folder, batch)
 
+		doc.db_set("message_count", frappe.db.count(MESSAGE, {"account": doc.name}), update_modified=False)
 		frappe.db.commit()
 	finally:
 		try:
@@ -774,7 +783,7 @@ def _fetch_headers(connection, doc, folder: str, uids: list[int]) -> int:
 			"subject": _header(message.get("Subject") or "") or "(no subject)",
 			"snippet": "",
 			"date": _parse_date(message.get("Date") or ""),
-			"flags": json.dumps(_flags(flags_match)),
+			"msg_flags": json.dumps(_flags(flags_match)),
 			"size": cint(size_match.group(1) if size_match else 0),
 		}
 
@@ -820,17 +829,30 @@ def _header(value) -> str:
 		return header
 
 
-def _folders(value) -> str:
+def _folders_list(value) -> list[str]:
+	"""The folders to sync, as a real list.
+
+	``sync_folders`` is stored as JSON text, but the sync loop needs a list -
+	iterating the stored string would walk it character by character.
+	"""
 	if isinstance(value, list):
 		folders = [str(folder).strip() for folder in value if str(folder).strip()]
 	elif isinstance(value, str):
 		try:
-			folders = [str(folder).strip() for folder in json.loads(value)]
+			loaded = json.loads(value)
 		except Exception:
-			folders = [folder for folder in value.splitlines() if folder.strip()]
+			loaded = None
+		if isinstance(loaded, list):
+			folders = [str(folder).strip() for folder in loaded if str(folder).strip()]
+		else:
+			folders = [folder.strip() for folder in value.splitlines() if folder.strip()]
 	else:
-		folders = ["INBOX"]
-	return json.dumps(folders or ["INBOX"])
+		folders = []
+	return folders or ["INBOX"]
+
+
+def _folders(value) -> str:
+	return json.dumps(_folders_list(value))
 
 
 def _truthy(value) -> int:
@@ -898,7 +920,7 @@ def list_messages(
 			],
 			fields=[
 				"name", "subject", "from_name", "from_address", "to_addresses",
-				"snippet", "date", "size", "flags", "uid",
+				"snippet", "date", "size", "msg_flags", "uid",
 			],
 			order_by="date desc",
 			start=offset,
@@ -910,7 +932,7 @@ def list_messages(
 			filters=filters,
 			fields=[
 				"name", "subject", "from_name", "from_address", "to_addresses",
-				"snippet", "date", "size", "flags", "uid",
+				"snippet", "date", "size", "msg_flags", "uid",
 			],
 			order_by="date desc",
 			start=offset,
@@ -1007,7 +1029,7 @@ def _mark(account: str, folder: str, uid: int, flag: str, enabled: bool) -> None
 	name, flags = frappe.db.get_value(
 		MESSAGE,
 		{"account": account, "folder": folder, "uid": uid},
-		["name", "flags"],
+		["name", "msg_flags"],
 	) or (None, None)
 	if not name:
 		return
@@ -1016,7 +1038,7 @@ def _mark(account: str, folder: str, uid: int, flag: str, enabled: bool) -> None
 		current.add(flag)
 	else:
 		current.discard(flag)
-	frappe.db.set_value(MESSAGE, name, "flags", json.dumps(sorted(current)))
+	frappe.db.set_value(MESSAGE, name, "msg_flags", json.dumps(sorted(current)))
 
 
 @frappe.whitelist()
@@ -1128,16 +1150,19 @@ def _append_to_sent(doc, settings: dict[str, Any], msg: EmailMessage) -> None:
 			)
 			if not target:
 				return
-			connection.append(_quote(target), "\\Seen", None, msg.as_bytes())
+			connection.append(target, "\\Seen", None, msg.as_bytes())
 		finally:
 			try:
 				connection.logout()
 			except Exception:
 				pass
-	except Exception:
+	except Exception as error:
 		# The mail has already been accepted; failing to file a copy must not
 		# turn a delivered message into an error the user sees.
-		frappe.log_error(title="Connected account: could not append to Sent")
+		frappe.log_error(
+			title="Connected account: could not append to Sent",
+			message=_error_text(error),
+		)
 
 
 def _rfc2822() -> str:
