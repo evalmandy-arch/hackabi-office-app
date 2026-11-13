@@ -88,6 +88,13 @@ here an admin can:
 `Administrator` is listed but cannot be edited or deleted, and the console
 refuses to remove the last remaining admin, so nobody can lock the desk out.
 
+A disabled app is hidden from that person everywhere, not merely greyed out:
+the launcher, the Apps menu, the command palette shortcuts, the phone app
+sheet, the onboarding welcome strip and the last-app restore all skip it, and
+opening its URL directly bounces back to `/suite`. Closing an app never removes
+data - it only takes the app away from the people it is closed for. A screen
+already open keeps working until the next navigation.
+
 ### `/mail/connected` - other mailboxes
 
 Gmail, Yahoo Mail, Outlook/Microsoft 365 and any IMAP/SMTP webmail or custom
