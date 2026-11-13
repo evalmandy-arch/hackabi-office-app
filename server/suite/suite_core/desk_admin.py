@@ -721,7 +721,10 @@ def delete_account(email: str, delete_files: bool = False) -> dict:
 	for doctype, filters in (
 		("User Account", {"user": email}),
 		("User Settings", {"user": email}),
+		("Mail Signature", {"user": email}),
 	):
+		if not frappe.db.exists("DocType", doctype):
+			continue
 		for name in frappe.get_all(doctype, filters=filters, pluck="name"):
 			frappe.delete_doc(doctype, name, ignore_permissions=True, force=1)
 
