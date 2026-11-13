@@ -410,11 +410,13 @@ def editor_config(file: str):
 				"comments": can_edit,
 				"plugins": False,
 				"customer": {"name": "Home Office", "www": base},
-				# The document server's own loader shows ONLYOFFICE's mark
-				# before the editor reads `logo`. Hand it our mark as well so
-				# the phone's first paint is Home Office, not ONLYOFFICE.
-				"loaderName": "Home Office",
-				"loaderLogo": f"{base}/assets/suite/brand/home-office-icon.svg?v={LOGO_VERSION}",
+				# `loaderName` / `loaderLogo` are the documented, limited
+				# branding hooks of ONLYOFFICE Docs, and Document Server
+				# treats them as a paid feature: with them set, every account
+				# - including administrators - gets a centre-screen
+				# "according to the terms of the license you are not entitled
+				# to change the loader" dialog on open. The loader keeps the
+				# document server's own mark instead.
 				# The editor header is a dark steel blue, so the "dark header"
 				# image must be the white mark; the navy mark is only readable
 				# on a light header. getSuitableLogo() picks imageDark for a

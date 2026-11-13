@@ -515,18 +515,11 @@
             }, 20000);
 
             // The editor rebuilds its own DOM more than once while it boots
-            // (fonts, theme, layout). The mutation observer keeps the logo
-            // applied through every rebuild; this slow poll is the backstop
-            // for the (rare) case of the iframe document being replaced.
-            var rebrandPoll = window.setInterval(function () {
-              var frame = document.querySelector("iframe");
-              if (!frame || !frame.contentWindow) return;
-              armRebrand(frame);
-              rebrandFrame();
-            }, 3000);
+            // (fonts, theme, layout). The mutation observer already keeps
+            // the logo applied through every rebuild, so no 3-second poll
+            // is needed - on a phone the polling cost showed up as lag.
             window.addEventListener("beforeunload", function () {
               window.clearInterval(earlyPoll);
-              window.clearInterval(rebrandPoll);
             });
 
             setTimeout(function () {
