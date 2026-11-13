@@ -36,6 +36,8 @@ def create_account(
 	with_mailbox=True,
 	drive_quota_mb=0,
 	mail_quota_mb=0,
+	send_welcome=False,
+	welcome_email: str | None = None,
 ) -> dict:
 	return admin.create_account(
 		email=email,
@@ -45,6 +47,17 @@ def create_account(
 		with_mailbox=_truthy(with_mailbox),
 		drive_quota_mb=_int(drive_quota_mb),
 		mail_quota_mb=_int(mail_quota_mb),
+		send_welcome=_truthy(send_welcome),
+		welcome_email=(welcome_email or "").strip() or None,
+	)
+
+
+@frappe.whitelist()
+def send_sign_in_details(email: str, welcome_email: str | None = None) -> dict:
+	"""Re-send the app link and a new temporary password to the given address."""
+	return admin.send_sign_in_details(
+		email=(email or "").strip().lower(),
+		welcome_email=(welcome_email or "").strip().lower() or None,
 	)
 
 

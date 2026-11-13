@@ -27,10 +27,50 @@
 				<FormControl
 					v-model="form.password"
 					:label="isEdit ? __('New password (optional)') : __('Password (optional)')"
-					:placeholder="__('Leave blank to send a reset link instead')"
+					:placeholder="__('Leave blank to generate a temporary one and email it')"
 					variant="outline"
 					type="password"
 				/>
+
+				<div class="space-y-3 rounded-5 border border-outline-gray-1 p-3">
+					<AdminToggle
+						v-if="!isEdit"
+						v-model="form.send_welcome"
+						:label="__('Email the sign-in details')"
+						:description="__('Sends the app link and the password to your chosen address.')"
+					/>
+					<template v-if="isEdit ? true : form.send_welcome">
+						<FormControl
+							v-model="form.welcome_email"
+							:label="__('Sign-in details go to')"
+							:placeholder="__('Their existing address (e.g. Gmail)')"
+							variant="outline"
+							type="email"
+						/>
+						<p v-if="!isEdit" class="text-ink-gray-5 text-xs">
+							{{ __('Use an address they can already read — their new mailbox is blind until they sign in.') }}
+						</p>
+						<div
+							v-if="isEdit"
+							class="flex flex-wrap items-center justify-between gap-3"
+						>
+							<div class="min-w-0">
+								<p class="text-sm text-ink-gray-8">{{ __('Sign-in details by email') }}</p>
+								<p class="text-ink-gray-5 text-xs">
+									{{ __('Sets a new temporary password and sends the app link and sign-in details.') }}
+								</p>
+							</div>
+							<Button
+								variant="outline"
+								size="sm"
+								:label="__('Resend')"
+								:loading="resending"
+								:disabled="resending || isProtected"
+								@click="clickResend"
+							/>
+						</div>
+					</template>
+				</div>
 
 				<div class="space-y-3 rounded-5 border border-outline-gray-1 p-3">
 					<AdminToggle
@@ -127,8 +167,27 @@
 				<p v-if="createdMailError" class="text-p-sm text-ink-amber-7">
 					{{ __('The account was created, but the mailbox was not: {0}', [createdMailError]) }}
 				</p>
+				<p v-if="createdWelcomeError" class="text-p-sm text-ink-amber-7">
+					{{ __('The account was created, but the sign-in details were not emailed: {0}', [createdWelcomeError]) }}
+				</p>
 			</div>
 		</template>
+	</Dialog>
+
+	<Dialog v-model:open="confirmResend" v-bind="resendOptions">
+		<div class="space-y-3">
+			<p class="text-p-base text-ink-gray-8">
+				{{
+					__(
+						'Email {0} the sign-in details and a new temporary password? The old password stops working.',
+						[form.welcome_email.trim()],
+					)
+				}}
+			</p>
+			<p class="text-ink-gray-5 text-xs">
+				{{ __('The new password replaces the old one — the person will need it at their next sign-in.') }}
+			</p>
+		</div>
 	</Dialog>
 </template>
 
@@ -173,6 +232,9 @@ const open = defineModel<boolean>({ default: false })
 const saving = ref(false)
 const error = ref('')
 const createdMailError = ref('')
+const createdWelcomeError = ref('')
+const resending = ref(false)
+const confirmResend = ref(false)
 
 const isEdit = computed(() => props.mode === 'edit')
 const isProtected = computed(() => !!props.account?.is_protected)
@@ -184,6 +246,8 @@ const blank = () => ({
 	is_admin: false,
 	enabled: true,
 	with_mailbox: true,
+	send_welcome: true,
+	welcome_email: '',
 	disabled_apps: [] as string[],
 	drive_quota_mb: 0,
 	mail_quota_mb: 0,
@@ -196,6 +260,8 @@ watch(open, (value) => {
 	if (!value) return
 	error.value = ''
 	createdMailError.value = ''
+	createdWelcomeError.value = ''
+	confirmResend.value = false
 	Object.assign(form, blank())
 	if (props.account) {
 		Object.assign(form, {
@@ -224,6 +290,27 @@ const options = computed(() => ({
 	],
 }))
 
+const resendOptions = computed(() => ({
+	title: __('Email the sign-in details?'),
+	actions: [
+		{
+			label: __('Cancel'),
+			variant: 'ghost' as const,
+			disabled: resending.value,
+			onClick: () => {
+				confirmResend.value = false
+			},
+		},
+		{
+			label: __('Send now'),
+			variant: 'solid' as const,
+			loading: resending.value,
+			disabled: resending.value,
+			onClick: resend,
+		},
+	],
+}))
+
 function toggleApp(id: string, allowed: boolean) {
 	const next = new Set(form.disabled_apps)
 	if (allowed) next.delete(id)
@@ -239,6 +326,7 @@ async function save() {
 	if (saving.value) return
 	error.value = ''
 	createdMailError.value = ''
+	createdWelcomeError.value = ''
 
 	if (!form.full_name.trim()) {
 		error.value = __('A full name is required.')
@@ -246,6 +334,10 @@ async function save() {
 	}
 	if (!isEdit.value && !form.email.trim()) {
 		error.value = __('A desk email is required.')
+		return
+	}
+	if (!isEdit.value && form.send_welcome && !(form.welcome_email || '').trim()) {
+		error.value = __('Enter the email address the sign-in details should go to (e.g. their Gmail), or turn off “Email the sign-in details”.')
 		return
 	}
 
@@ -280,10 +372,17 @@ async function save() {
 				with_mailbox: form.with_mailbox,
 				drive_quota_mb: numeric(form.drive_quota_mb),
 				mail_quota_mb: numeric(form.mail_quota_mb),
+				send_welcome: form.send_welcome,
+				welcome_email: form.welcome_email.trim() || undefined,
 			})
 			if (row.mail_error) {
 				createdMailError.value = row.mail_error
 				raiseToast(__('Account created; the mailbox needs attention.'), 'warning')
+			} else if (row.welcome_error) {
+				createdWelcomeError.value = row.welcome_error
+				raiseToast(__('Account created; the sign-in email needs attention.'), 'warning')
+			} else if (row.welcome_sent) {
+				raiseToast(__('Sign-in details sent to {0}.', [row.welcome_recipient]))
 			} else {
 				raiseToast(__('{0} can sign in now.', [row.full_name || row.email]))
 			}
@@ -300,6 +399,34 @@ async function save() {
 function numeric(value: unknown) {
 	const number = Number(value)
 	return Number.isFinite(number) && number > 0 ? Math.round(number) : 0
+}
+
+function clickResend() {
+	error.value = ''
+	if (!form.welcome_email.trim()) {
+		error.value = __('Enter the email address the sign-in details should go to (e.g. their Gmail).')
+		return
+	}
+	confirmResend.value = true
+}
+
+async function resend() {
+	if (resending.value) return
+	resending.value = true
+	error.value = ''
+	try {
+		const result = await call('suite.suite_core.api.admin.send_sign_in_details', {
+			email: form.email,
+			welcome_email: form.welcome_email.trim() || undefined,
+		})
+		raiseToast(__('Sign-in details sent to {0}.', [result.recipient]))
+		confirmResend.value = false
+	} catch (thrown) {
+		error.value = messageOf(thrown)
+		confirmResend.value = false
+	} finally {
+		resending.value = false
+	}
 }
 
 function messageOf(thrown: unknown) {

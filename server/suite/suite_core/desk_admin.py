@@ -25,6 +25,7 @@ on this site. Credentials live in the site config, never in the image:
 """
 
 import json
+from html import escape as _escape_html
 from typing import Any
 
 import frappe
@@ -480,6 +481,148 @@ def _drive_usage(user: str) -> int:
 
 
 # --------------------------------------------------------------------------- #
+# Sign-in details by email
+# --------------------------------------------------------------------------- #
+
+def _welcome_parts(full_name: str, email: str, password: str, is_reset: bool = False):
+	"""The subject and both bodies of a new user's welcome email."""
+	app_url = frappe.get_url().rstrip("/")
+	greeting = f"Hi {_escape_html((full_name or email).strip().partition(' ')[0])},"
+	if is_reset:
+		password_line_html = (
+			f'<p style="margin:0 0 14px;font-size:15px;line-height:22px;color:#1f2937">'
+			f'A new temporary password has been set for you:</p>'
+		)
+		password_line_text = "A new temporary password has been set for you."
+	else:
+		password_line_html = ""
+		password_line_text = ""
+	password_block_html = (
+		f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" '
+		f'style="margin:0 0 18px;border-collapse:collapse"><tr><td '
+		f'style="background:#f7f9fc;border:1px solid #dbe3ee;border-radius:8px;padding:14px 16px;font-size:15px;line-height:26px;color:#071f3a">'
+		f'<span style="display:inline-block;width:92px">Username</span><strong>{_escape_html(email)}</strong><br>'
+		f'<span style="display:inline-block;width:92px">Password</span><strong>{_escape_html(password)}</strong>'
+		f'</td></tr></table>'
+	)
+	password_block_text = f"Username: {email}\nPassword: {password}\n"
+
+	html = f"""<!doctype html>
+<html>
+<body style="margin:0;background:#f7f9fc;font-family:'Source Sans 3',SourceSansPro,Helvetica,Arial,sans-serif">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="padding:28px 0 24px">
+<tr><td align="center">
+<table role="presentation" width="520" cellpadding="0" cellspacing="0" style="max-width:520px;background:#ffffff;border:1px solid #e2e8f0;border-radius:12px;overflow:hidden">
+<tr><td style="background:#071f3a;padding:18px 24px;color:#d9a441;font-size:12px;letter-spacing:.18em;text-transform:uppercase">Hackabi Home Office</td></tr>
+<tr><td style="padding:26px 28px 8px">
+<p style="margin:0 0 14px;font-size:15px;line-height:22px;color:#1f2937">{greeting}</p>
+<p style="margin:0 0 14px;font-size:15px;line-height:22px;color:#1f2937">Welcome to your <strong>Home Office desk</strong> — mail, calendar, Teams chat, files, rooms and documents in one place. Everything you need to get going is below.</p>
+
+<p style="margin:0 0 8px;font-size:13px;font-weight:600;color:#071f3a;text-transform:uppercase;letter-spacing:.08em">Get the app</p>
+<p style="margin:0 0 14px;font-size:15px;line-height:22px;color:#1f2937">Open <a href="{app_url}" style="color:#1e5fa8;text-decoration:none;font-weight:600">{app_url}</a> in any modern browser — computer or phone. It works like a desktop app, and on your phone you can put it on the home screen: <strong>Android</strong>: ⋮ menu → “Add to Home screen”; <strong>iPhone</strong>: Share → “Add to Home Screen”.</p>
+
+<p style="margin:0 0 8px;font-size:13px;font-weight:600;color:#071f3a;text-transform:uppercase;letter-spacing:.08em">Sign in</p>
+{password_line_html}
+{password_block_html}
+<p style="margin:0 0 18px;font-size:15px;line-height:22px;color:#1f2937">For your security, change this password after your first sign-in. This email is private — do not forward it.</p>
+<p style="margin:0 0 4px;font-size:15px;line-height:22px;color:#1f2937">Problems signing in or stuck anywhere? Reply to this email or write to <a href="mailto:hello@hackabi.com" style="color:#1e5fa8;text-decoration:none">hello@hackabi.com</a> and the team will help.</p>
+<p style="margin:0 0 14px;font-size:13px;line-height:19px;color:#6b7280">If you were not expecting this, you can ignore the email.</p>
+</td></tr>
+<tr><td style="padding:16px 28px;border-top:1px solid #e2e8f0;font-size:12px;color:#6b7280">Hackabi Home Office · <a href="https://hackabi.com" style="color:#1e5fa8;text-decoration:none">hackabi.com</a></td></tr>
+</table>
+</td></tr>
+</table>
+</body>
+</html>"""
+	text = (
+		f"{greeting}\n\n"
+		f"Welcome to your Home Office desk — mail, calendar, Teams chat, files, rooms and documents in one place.\n\n"
+		f"Get the app\n"
+		f"Open {app_url} in any modern browser — computer or phone. On your phone, add it to the home screen: Android: menu -> Add to Home screen; iPhone: Share -> Add to Home Screen.\n\n"
+		f"Sign in\n"
+		f"{password_line_text}\n"
+		f"{password_block_text}\n"
+		f"Change this password after your first sign-in. Do not forward this email.\n\n"
+		f"Problems signing in? Reply to this email or write to hello@hackabi.com.\n\n"
+		f"If you were not expecting this, you can ignore the email.\n\n"
+		f"Hackabi Home Office · https://hackabi.com\n"
+	)
+	subject = "Your Hackabi Home Office account"
+	return subject, html, text
+
+
+def _default_outgoing_account() -> "frappe.Document | None":
+	accounts = frappe.get_all(
+		"Email Account",
+		filters={"default_outgoing": 1, "enable_outgoing": 1},
+		fields=["name"],
+	)
+	if not accounts:
+		return None
+	return frappe.get_doc("Email Account", accounts[0]["name"])
+
+
+def _send_smtp_mail(recipients: list[str], subject: str, html: str, text: str) -> None:
+	"""Send immediately over the default outgoing account's SMTP.
+
+	Never touches the email queue, so no copy of the message (or its
+	temporary password) is stored in this site's database.
+	"""
+	import smtplib
+	from email.message import EmailMessage
+	from email.utils import formataddr
+
+	account = _default_outgoing_account()
+	if not account:
+		frappe.throw(_("No default outgoing email account is configured on this site."))
+	password = account.get_password("password", raise_exception=False)
+	if not password:
+		frappe.throw(_("The default outgoing email account has no password stored."))
+
+	port = int(account.smtp_port or (587 if account.use_tls else 465))
+
+	message = EmailMessage()
+	message["Subject"] = subject
+	message["From"] = formataddr(("Hackabi Home Office", account.email_id))
+	message["To"] = ", ".join(recipients)
+	message.set_content(text)
+	message.add_alternative(html, subtype="html")
+
+	if account.use_ssl_for_outgoing:
+		server = smtplib.SMTP_SSL(account.smtp_server, port, timeout=20)
+	else:
+		server = smtplib.SMTP(account.smtp_server, port, timeout=20)
+	try:
+		if account.use_tls and not account.use_ssl_for_outgoing:
+			server.starttls()
+		server.login(account.email_id, password)
+		server.send_message(message)
+	finally:
+		server.quit()
+
+
+def _send_welcome_details(
+	email: str,
+	full_name: str,
+	password: str,
+	recipient: str | None = None,
+	is_reset: bool = False,
+) -> str:
+	"""Email the sign-in details. Returns the address it was sent to."""
+	target = (recipient or "").strip().lower()
+	if not target:
+		frappe.throw(_("The sign-in details need an address to go to."))
+	validate_email_address(target, throw=True)
+	subject, html, text = _welcome_parts(full_name, email, password, is_reset=is_reset)
+	try:
+		_send_smtp_mail([target], subject, html, text)
+	except Exception as error:
+		frappe.log_error(title=f"Desk admin: the sign-in details for {email} could not be sent")
+		frappe.throw(_("The sign-in details could not be sent: {0}").format(error))
+	return target
+
+
+# --------------------------------------------------------------------------- #
 # Rows
 # --------------------------------------------------------------------------- #
 
@@ -586,6 +729,8 @@ def create_account(
 	with_mailbox: bool = True,
 	drive_quota_mb: int = 0,
 	mail_quota_mb: int = 0,
+	send_welcome: bool = False,
+	welcome_email: str | None = None,
 ) -> dict:
 	require_admin()
 
@@ -595,6 +740,14 @@ def create_account(
 		frappe.throw(_("An account with {0} already exists.").format(frappe.bold(email)))
 	if not (full_name or "").strip():
 		frappe.throw(_("A full name is required."))
+	if welcome_email:
+		validate_email_address(welcome_email.strip().lower(), throw=True)
+	if send_welcome and not (welcome_email or "").strip():
+		# A new mailbox is unreadable until the person signs in — credentials
+		# sent there never arrive. Insist on the designated address.
+		frappe.throw(
+			_("Enter the email address the sign-in details should go to (the person's existing address, e.g. their Gmail), or turn off 'Email the sign-in details'.")
+		)
 
 	if with_mailbox and mail_configured():
 		# Stalwart only owns the domains the desk is the mail authority for.
@@ -607,6 +760,11 @@ def create_account(
 					frappe.bold(", ".join(sorted(allowed))), sorted(allowed)[0]
 				)
 			)
+
+	if send_welcome and not password:
+		# A blank password means nobody knows it. Generate a throwaway one so
+		# the welcome email can carry the way in; they change it on day one.
+		password = frappe.generate_hash(length=16)
 
 	first_name, _separator, last_name = (full_name or email).strip().partition(" ")
 
@@ -659,9 +817,23 @@ def create_account(
 			mail_error = str(getattr(error, "message", None) or error)
 			frappe.log_error(title=f"Desk admin: no mailbox for {email}")
 
+	welcome_recipient = None
+	welcome_sent = False
+	welcome_error = None
+	if send_welcome:
+		try:
+			welcome_recipient = _send_welcome_details(email, full_name, password, welcome_email)
+			welcome_sent = True
+		except Exception as error:
+			welcome_error = str(getattr(error, "message", None) or error)
+			frappe.log_error(title=f"Desk admin: no welcome email for {email}")
+
 	mail = _mail_accounts()
 	row = _row(email, mail)
 	row["mail_error"] = mail_error
+	row["welcome_sent"] = welcome_sent
+	row["welcome_recipient"] = welcome_recipient or ""
+	row["welcome_error"] = welcome_error
 	return row
 
 
@@ -734,6 +906,41 @@ def update_account(
 		_save_access(email, **values)
 
 	return _row(email, _mail_accounts())
+
+
+def send_sign_in_details(email: str, welcome_email: str | None = None) -> dict:
+	"""Set a fresh temporary password and email it with the app link.
+
+	A resend is a new password, not the old one: nobody can look up a stored
+	plaintext password, so the new one is the only copy the email can carry.
+	"""
+	require_admin()
+
+	if email == "Administrator":
+		frappe.throw(_("The Administrator account cannot be mailed from here."))
+	if not frappe.db.exists("User", email):
+		frappe.throw(_("No such account: {0}").format(frappe.bold(email)))
+
+	welcome_email = (welcome_email or "").strip().lower()
+	if not welcome_email:
+		frappe.throw(
+			_("Enter the email address the sign-in details should go to (the person's existing address, e.g. their Gmail).")
+		)
+	validate_email_address(welcome_email, throw=True)
+
+	password = frappe.generate_hash(length=16)
+	user = frappe.get_doc("User", email)
+	user.new_password = password
+	user.save(ignore_permissions=True)
+
+	full_name = frappe.db.get_value("User", email, "full_name") or email
+	try:
+		recipient = _send_welcome_details(email, full_name, password, welcome_email or None, is_reset=True)
+	except Exception:
+		# Keep the site's data consistent: the password stays as it was.
+		frappe.db.rollback()
+		raise
+	return {"email": email, "recipient": recipient}
 
 
 def delete_account(email: str, delete_files: bool = False) -> dict:
