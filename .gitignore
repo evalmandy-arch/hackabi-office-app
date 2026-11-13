@@ -16,6 +16,7 @@ Thumbs.db
 ## Local working copies / build output
 _brand/
 server/suite/public/frontend/
+server/suite/public/noise-suppression/
 server/suite/www/suite.html
 server/suite/www/service-worker.js
 server/node_modules/

@@ -1,0 +1,132 @@
+{
+  "pages": [
+    {
+      "key": "home",
+      "title": "Home",
+      "slug": "home"
+    },
+    {
+      "key": "about",
+      "title": "About",
+      "slug": "about"
+    },
+    {
+      "key": "services",
+      "title": "Services",
+      "slug": "services"
+    },
+    {
+      "key": "it-consulting",
+      "title": "IT Consulting",
+      "slug": "it-consulting"
+    },
+    {
+      "key": "operations-consulting",
+      "title": "Operations Consulting",
+      "slug": "operations-consulting"
+    },
+    {
+      "key": "management-consulting",
+      "title": "Management Consulting",
+      "slug": "management-consulting"
+    },
+    {
+      "key": "startups",
+      "title": "For Startups",
+      "slug": "startups"
+    },
+    {
+      "key": "business",
+      "title": "For Business",
+      "slug": "business"
+    },
+    {
+      "key": "training",
+      "title": "Training",
+      "slug": "training"
+    },
+    {
+      "key": "contact",
+      "title": "Contact",
+      "slug": "contact"
+    }
+  ],
+  "menus": {
+    "primary": [
+      {
+        "key": "about",
+        "title": "About"
+      },
+      {
+        "title": "Services",
+        "key": "services",
+        "children": [
+          {
+            "key": "it-consulting",
+            "title": "IT Consulting"
+          },
+          {
+            "key": "operations-consulting",
+            "title": "Operations Consulting"
+          },
+          {
+            "key": "management-consulting",
+            "title": "Management Consulting"
+          }
+        ]
+      },
+      {
+        "key": "startups",
+        "title": "For Startups"
+      },
+      {
+        "key": "business",
+        "title": "For Business"
+      },
+      {
+        "key": "training",
+        "title": "Training"
+      },
+      {
+        "key": "contact",
+        "title": "Contact"
+      }
+    ],
+    "footer_services": [
+      {
+        "key": "it-consulting",
+        "title": "IT Consulting"
+      },
+      {
+        "key": "operations-consulting",
+        "title": "Operations Consulting"
+      },
+      {
+        "key": "management-consulting",
+        "title": "Management Consulting"
+      },
+      {
+        "key": "training",
+        "title": "Training"
+      }
+    ],
+    "footer_company": [
+      {
+        "key": "about",
+        "title": "About"
+      },
+      {
+        "key": "startups",
+        "title": "For Startups"
+      },
+      {
+        "key": "business",
+        "title": "For Business"
+      },
+      {
+        "key": "contact",
+        "title": "Contact"
+      }
+    ]
+  }
+}

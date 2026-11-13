@@ -1,0 +1,86 @@
+name: wordpress
+
+services:
+  db:
+    image: mariadb:11.8
+    restart: unless-stopped
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+    environment:
+      MARIADB_DATABASE: ${WP_DB_NAME}
+      MARIADB_USER: ${WP_DB_USER}
+      MARIADB_PASSWORD: ${WP_DB_PASSWORD}
+      MARIADB_ROOT_PASSWORD: ${WP_DB_ROOT_PASSWORD}
+    volumes:
+      - wp-db:/var/lib/mysql
+    networks:
+      default:
+        aliases:
+          - wpdb
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+  wordpress:
+    image: wordpress:php8.3-apache
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      WORDPRESS_DB_HOST: wpdb:3306
+      WORDPRESS_DB_NAME: ${WP_DB_NAME}
+      WORDPRESS_DB_USER: ${WP_DB_USER}
+      WORDPRESS_DB_PASSWORD: ${WP_DB_PASSWORD}
+      WORDPRESS_CONFIG_EXTRA: |
+        define('WP_MEMORY_LIMIT', '256M');
+        define('WP_MAX_MEMORY_LIMIT', '512M');
+        define('DISALLOW_FILE_EDIT', true);
+        define('FS_METHOD', 'direct');
+        define('HACKABI_SMTP_HOST', getenv('HACKABI_SMTP_HOST') ?: 'mail.hackabi.com');
+        define('HACKABI_SMTP_PORT', (int) (getenv('HACKABI_SMTP_PORT') ?: 587));
+        define('HACKABI_SMTP_SECURE', getenv('HACKABI_SMTP_SECURE') ?: 'tls');
+        define('HACKABI_SMTP_USER', getenv('HACKABI_SMTP_USER') ?: 'website@hackabi.com');
+        define('HACKABI_SMTP_PASS', getenv('HACKABI_SMTP_PASS') ?: '');
+        define('HACKABI_MAIL_FROM', getenv('HACKABI_MAIL_FROM') ?: 'website@hackabi.com');
+      HACKABI_SMTP_HOST: ${WP_MAIL_HOST:-mail.hackabi.com}
+      HACKABI_SMTP_PORT: ${WP_MAIL_PORT:-587}
+      HACKABI_SMTP_SECURE: ${WP_MAIL_SECURE:-tls}
+      HACKABI_SMTP_USER: ${WP_MAIL_USER:-website@hackabi.com}
+      HACKABI_SMTP_PASS: ${WP_MAIL_PASSWORD}
+      HACKABI_MAIL_FROM: ${WP_MAIL_USER:-website@hackabi.com}
+    volumes:
+      - wp-html:/var/www/html
+      - ./uploads.ini:/usr/local/etc/php/conf.d/zz-uploads.ini:ro
+    labels:
+      traefik.enable: "true"
+      traefik.docker.network: frappe_default
+      traefik.http.routers.hackabi.rule: Host(`hackabi.com`)
+      traefik.http.routers.hackabi.entrypoints: websecure
+      traefik.http.routers.hackabi.tls.certresolver: main-resolver
+      traefik.http.routers.hackabi.service: hackabi
+      traefik.http.services.hackabi.loadbalancer.server.port: "80"
+      traefik.http.routers.hackabi-www.rule: Host(`www.hackabi.com`)
+      traefik.http.routers.hackabi-www.entrypoints: websecure
+      traefik.http.routers.hackabi-www.tls.certresolver: main-resolver
+      traefik.http.routers.hackabi-www.priority: "300"
+      traefik.http.routers.hackabi-www.middlewares: www-to-apex
+      traefik.http.routers.hackabi-www.service: noop@internal
+      traefik.http.middlewares.www-to-apex.redirectregex.regex: ^https?://www\.hackabi\.com/?(.*)
+      traefik.http.middlewares.www-to-apex.redirectregex.replacement: https://hackabi.com/$${1}
+      traefik.http.middlewares.www-to-apex.redirectregex.permanent: "true"
+    networks:
+      - default
+      - frappe_default
+
+networks:
+  frappe_default:
+    external: true
+
+volumes:
+  wp-db:
+  wp-html:
