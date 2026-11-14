@@ -8,6 +8,9 @@ upstreams/*
 !upstreams/sources.json
 !upstreams/README.md
 !upstreams/upstreams.lock.json
+!upstreams/repository-inventory.json
+!upstreams/source-inventory.json
+!upstreams/source-inventory.csv
 *.pyc
 __pycache__/
 .DS_Store

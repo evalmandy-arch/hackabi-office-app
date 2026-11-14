@@ -1,17 +1,20 @@
-module,feature,primary_source,secondary_source,action,status_or_limit
-Shell,Navigation and layout,Frappe Suite,Frappe UI,REUSE+ADAPT,Existing platform components must be audited
-Writer,Rich text editing,Umo Editor,Casual Docs,INTEGRATE,Vue editor candidate
-Writer,DOCX fidelity,Casual Docs/OpenDoc,GenOffice,VERIFY,Choose one canonical serializer after corpus tests
-Sheets,Spreadsheet UI,Univer,Frappe Sheets,INTEGRATE,OSS SDK snapshots are not XLSX files
-Sheets,XLSX import export,OpenCalc/GenOffice,Existing Frappe engine,VERIFY,Require round-trip tests
-Slides,PPTX editing,Casual Slides,Frappe Slides,VERIFY,Retain strongest working implementation
-Canvas,Canvas and knowledge blocks,BlockSuite,AFFiNE reference,INTEGRATE,Selective editor only
-Drive,File management,Frappe Drive,GenOffice,REUSE,Drive remains source of truth
-Mail,Email client,Frappe Mail,JMAP,REUSE,Add integrations only
-Calendar,Calendar,Frappe Calendar,AI scheduling,REUSE,No duplicate database
-Meet,Video meetings,Frappe Meet,Transcription AI,REUSE,Add AI workflow only
-PDF,Rendering and conversion,GenOffice PDFium/PDF.js,Open-source PDF libs,INTEGRATE,Separate viewer/editor operations
-Sign,PDF signatures,OpenSeal,pyHanko,INTEGRATE+VERIFY,Keep signing disabled until security gate
-Desktop,Desktop shell,Tauri 2,Casual Desktop/GenOffice,INTEGRATE,Shared Vue frontend
-Mobile,Mobile shell,Capacitor 8,Ionic Vue,INTEGRATE,Shared Vue frontend; native features later
-AI,Provider routing,GenOffice patterns,Local/cloud providers,ADAPT,One Frappe-controlled gateway
+module,requirement,primary_source,secondary_source,action,decision_or_limit
+Shell,Single shell/launcher,Frappe Suite frontend/src/shell + registry,Frappe UI submodule,EXTEND,No parallel shell; add lazy app routes
+Drive,Files/folders/permissions/versioning,Frappe Suite suite/drive/**,GenOffice file processing,REUSE,Keep Drive as source of truth
+Writer,DOCX UI + layout,Casual Docs docx-editor/packages/react + core,OpenDoc; GenOffice DOCX,EXTRACT+ADAPT,Vue wrapper stub; React mount required
+Writer,Native Suite documents,Frappe Suite suite/writer + frontend/src/apps/writer,Umo,KEEP,Writer Document/version models remain authoritative
+Pages,Rich content notes,Umo Editor Vue 3/Tiptap,BlockSuite,INTEGRATE,"Use for Pages/Notes, not DOCX fidelity"
+Sheets,Full editor shell and features,Casual Sheets apps/web/src/UniverSheet.tsx + shell,Frappe Sheets,EXTRACT+ADAPT,SDK alone incomplete; integrate full source
+Sheets,Spreadsheet model/history,Frappe Suite suite/sheets Sheet/SheetSnapshot/oplog,Casual Sheets file-source/collab,KEEP+ADAPT,Map model with tests; do not duplicate DocType
+Sheets,XLSX import/export,OpenCalc; GenOffice xlsx-gateway; Casual Sheets xlsx,Univer,VERIFY,One canonical serializer; preserve unknown parts
+Slides,PPTX editing UI,Casual Slides apps/web/src/UniverSlide.tsx + shell,Frappe Slides,EXTRACT+ADAPT,Univer 0.24 and collab gated
+Slides,PPTX preservation engine,OpenPresent Rust/WASM,GenOffice PPTX,VERIFY,Pre-alpha; compatibility lab first
+PDF,PDF operations,GenOffice apps/pdf + PDF engine,OpenSeal PDF crates,EXTRACT+VERIFY,Use separate PDF processing and signing boundaries
+Sign,E-sign workflow/PAdES,OpenSeal crates + server,Casual Docs signing UI,INTEGRATE+VERIFY,Pre-alpha; production disabled until gates
+Mail,JMAP client,Frappe Suite suite/mail + frontend/src/apps/mail,GenOffice AI operations,KEEP,"Integrate attachments, contextual AI only"
+Calendar,Calendar events,Frappe Suite suite/calendar + frontend app,AI scheduling patterns,KEEP,No second calendar store
+Meet,Video meeting,Frappe Suite suite/meet + frontend app,AI transcription stack,KEEP,Add summaries/actions only
+Canvas,Block/canvas editor,BlockSuite,AFFiNE reference,OPTIONAL,MPL-2.0 and React runtime; don't fork AFFiNE
+Desktop,Tauri native shell,CasualOffice/desktop apps/shell/src-tauri,GenOffice Electron,EXTRACT+ADAPT,Replace local-only storage/auth with Suite APIs
+Mobile,Capacitor native app,Capacitor 8; AFFiNE android/ios/mobile-shared patterns,Suite PWA,ADAPT,Do not import AFFiNE core/backend
+AI,Agent/docs/office operations,GenOffice packages + apps,Frappe permissions/jobs,EXTRACT+ADAPT,Exclude ee; use human approval for consequential actions

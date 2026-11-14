@@ -1,26 +1,28 @@
-# Third-party license and maturity checks
+# Licensing and provenance notes — 2026-11-14
 
-This is a preliminary review register, not legal advice. Recheck exact checked-out commits and all transitive dependencies before redistribution.
+This is an engineering inventory, not legal advice. Verify all nested licenses, NOTICE files, fonts, icons, dependencies and generated assets at the exact pinned commit before distribution.
 
-| Project | Preliminary license/condition | Handling |
+| Source | Observed license | Reuse rule |
 |---|---|---|
-| Frappe / Frappe Suite | AGPL family | Keep license and evaluate combined distribution/SaaS obligations |
-| Frappe UI | MIT | Preserve copyright/license |
-| Umo Editor | MIT | Preserve copyright and required interface attribution/link notices |
-| Univer OSS packages | Apache-2.0 | Keep NOTICE/license; do not assume commercial plugins/server SDK are OSS |
-| BlockSuite | MPL-2.0 | Preserve notices; review modified-file source obligations |
-| AFFiNE | Mixed/path-specific: root MIT with backend/native path exceptions | Prefer BlockSuite only; inspect per-path license before copying |
-| Casual Office repos | Commonly Apache-2.0, but check every repo and vendored dependency | Preserve notices and confirm repository-specific maturity |
-| GenOffice | Public app code Apache-2.0; `ee/` has separate enterprise licensing | Exclude `ee/` unless separately licensed |
-| OpenSeal | Apache-2.0 candidate; pre-alpha maturity | Security review before production signing |
-| pyHanko | AGPL/commercial dual licensing conditions | Choose a compliant deployment/commercial license before embedding/distributing |
-| Tauri | MIT/Apache-2.0 ecosystem | Preserve notices |
-| Capacitor | MIT | Preserve notices |
+| Frappe Suite | AGPL-3.0 | Base application; review AGPL obligations for distributed and hosted offerings |
+| Frappe UI | MIT | Use exact Suite submodule commit |
+| Umo Editor | MIT | Preserve copyright/license; editor does not guarantee DOCX fidelity |
+| Univer OSS | Apache-2.0 | Use OSS-only packages; Casual Office uses separate pinned forks/versions |
+| Casual Docs outer repo | Apache-2.0 | Outer project code follows its LICENSE |
+| Casual Docs `docx-editor/` | MIT (EigenPal) | Preserve nested MIT license and EigenPal attribution when extracting those files |
+| Casual Sheets | Apache-2.0 | Preserve notices and fork/submodule attribution |
+| Casual Slides | Apache-2.0 | Preserve notices and custom Univer fork provenance |
+| OpenDoc/OpenCalc/OpenPresent/OpenSeal | Apache-2.0 | Preserve notices; maturity is pre-release/alpha/pre-alpha as recorded |
+| GenOffice | Apache-2.0 public root | Do not copy `ee/` or its assets unless separately licensed; preserve third-party notices and Unicode/font licenses |
+| Casual Desktop | Apache-2.0 | Preserve notices; reuse Tauri shell code, not branding assets without permission |
+| BlockSuite standalone | MPL-2.0 | Keep MPL file notices; disclose modifications to covered files as required |
+| AFFiNE | Mixed/path-specific | Root LICENSE describes MIT outside `packages/backend` and `packages/common/native`; `packages/backend/server/LICENSE` is EE license. Do not copy excluded paths |
+| CasualOffice collaboration/design submodules | Verify exact repo license and NOTICE | Keep pinned commit and parent gitlink provenance; no assumption based on parent LICENSE |
 
-## Release gates
-- Generate an SBOM (CycloneDX or SPDX).
-- Keep a copy of every upstream LICENSE/NOTICE file.
-- Run license scanning on source and transitive npm/Cargo/Python dependencies.
-- Track source repo, commit SHA, copied paths and local patches.
-- Have counsel review AGPL + proprietary services, SaaS, and distribution model.
-- Never assume a separate service automatically removes license obligations.
+## Product-level considerations
+
+- Frappe Suite's AGPL-3.0 is the base platform licensing constraint. Consult counsel about modifications, linked components, hosted service and commercial distribution.
+- Apache-2.0 and MIT components generally allow embedding subject to notices/conditions, but they do not remove obligations from the AGPL platform.
+- MPL-2.0 applies at file level in relevant cases; changes to covered files have source-disclosure obligations when distributed.
+- Preserve copyright headers. Do not strip logos, attribution, NOTICE files, license texts or font notices.
+- Do not reuse proprietary WPS assets, code, branding or templates; WPS is a feature benchmark, not a source repository.

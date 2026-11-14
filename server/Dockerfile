@@ -30,15 +30,20 @@ RUN /home/frappe/frappe-bench/env/bin/python -m pip install --no-cache-dir "repo
 COPY --chown=frappe:0 suite/ /home/frappe/frappe-bench/apps/suite/suite/
 
 # Unified Office (`server/unified_office`) is the integration app that renders
-# the office workspace on its own site (office.hackabi.com). It is installed as
-# an editable package so `import unified_office` resolves for every bench
-# process, exactly like the apps baked into the base image.
+# the office workspace on its own site (office.hackabi.com).
+#
+# It cannot be `pip install -e`'d: the bench env runs Python 3.14 without
+# setuptools, so the editable backend (`setuptools.build_meta`) is unavailable
+# and the install fails. A .pth file on the env's site-packages path makes
+# `import unified_office` resolve to the app directory with no build backend,
+# no network and no egg-info.
 COPY --chown=frappe:0 unified_office/ /home/frappe/frappe-bench/apps/unified_office/
-RUN /home/frappe/frappe-bench/env/bin/python -m pip install --no-cache-dir --no-deps --no-build-isolation \
-      -e /home/frappe/frappe-bench/apps/unified_office \
- && chown -R frappe:0 /home/frappe/frappe-bench/env/lib \
- && mkdir -p /home/frappe/frappe-bench/apps/unified_office/unified_office/public \
- && ln -sfn /home/frappe/frappe-bench/apps/unified_office/unified_office/public /home/frappe/frappe-bench/assets/unified_office
+RUN mkdir -p /home/frappe/frappe-bench/apps/unified_office/unified_office/public \
+ && SP=$(/home/frappe/frappe-bench/env/bin/python -c "import site; print(site.getsitepackages()[0])") \
+ && echo /home/frappe/frappe-bench/apps/unified_office > "$SP/unified_office.pth" \
+ && chown -R frappe:0 "$SP/unified_office.pth" \
+ && ln -sfn /home/frappe/frappe-bench/apps/unified_office/unified_office/public /home/frappe/frappe-bench/assets/unified_office \
+ && /home/frappe/frappe-bench/env/bin/python -c "import unified_office; print('unified_office', unified_office.__version__)"
 
 # Image-level branding and serving fixes: immutable caching for the hashed
 # bundles (the frontend container serves /assets itself) and the suite

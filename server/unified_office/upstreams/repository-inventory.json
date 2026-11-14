@@ -1,0 +1,26 @@
+{
+  "inspected_at": "2026-11-14",
+  "source_clone_status": "not cloned locally: container has no DNS resolution for github.com; repository metadata, commit SHAs, selected package manifests, directory trees and key source paths were inspected through connected GitHub access",
+  "environment": {
+    "python": "3.13.5",
+    "node": "v22.16.0",
+    "git": "2.47.3",
+    "network": "git ls-remote failed: Could not resolve host: github.com"
+  },
+  "observed_facts": [
+    "Frappe Suite frontend package pins Frappe UI to git commit 4fede41aec287fe629d8d3d2041d06b9dbce1046.",
+    "Frappe Suite frontend uses Vue 3.5.38, Node >=20.19, and @hocuspocus/provider ^4.1.0.",
+    "Frappe Suite pyproject declares Python >=3.14,<3.15 and Frappe >=16,<18.",
+    "Frappe Suite registry is the single launcher/router source for seven apps.",
+    "Frappe Suite already has Writer Document, Sheet, Sheet Snapshot and Drive APIs/models.",
+    "Casual Docs Vue renderAsync is a placeholder that throws; the working editor is React.",
+    "Casual Sheets SDK architecture doc says the full editor is in apps/web/src/UniverSheet.tsx and shell, not in the SDK wrapper alone.",
+    "Casual Sheets uses Univer 0.25.0 and the custom univer-revamp submodule pin 3b7897290acbd402bde848b4b1bd90eb7a8a8953.",
+    "Casual Slides uses Univer 0.24.0 and its own univer-revamp pin 379769f723510452ee27efd624e40a3f68923a54.",
+    "Frappe Suite currently uses Hocuspocus provider 4.x; Casual Office collaboration code is 2.x.",
+    "AFFiNE Android/iOS wrappers use Capacitor 8 and import AFFiNE-specific workspace packages.",
+    "Casual Desktop is a Tauri 2 local-only desktop shell; it is the strongest native desktop code reuse candidate.",
+    "OpenSeal repository README labels it pre-alpha; production signing must remain gated.",
+    "pyHanko verifier source was added at exact master commit 0ff50825da1aff67ca36866b00f80c3988b36272 (MIT); use it as an independent validator for OpenSeal-produced signatures."
+  ]
+}

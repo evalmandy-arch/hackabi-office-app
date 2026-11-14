@@ -119,15 +119,25 @@ Both modules create their DocTypes on first use (`ensure_schema()` from
 
 ## Unified Office (separate site)
 
-`server/unified_office` is the integration app from the Unified Office starter
-zip. It runs on its **own site** (`office.hackabi.com`) rather than on
-`desk.hackabi.com`, so its scaffold DocTypes and editors cannot collide with
-Suite's Drive, Writer or Sheets.
+`server/unified_office` is the integration package from the Unified Office
+starter zip. Two things live there, and they are not the same product:
 
-- It is installed editable by `server/Dockerfile`, and its assets are served
-  from `/assets/unified_office/frontend/`. `apps/` is inside the image and
-  `sites/` is the only volume, so the app must ship in the image; dropping
-  files into a running container is lost on the next deploy.
+- `docs/`, `upstreams/` and `scripts/` are the **authoritative plan**: the
+  source audit, the exact upstream commit pins and the extraction rules. The
+  production target is our `server/suite` fork — new apps go into
+  `frontend/src/apps/registry.ts` and `frontend/src/router/index.ts`, and the
+  editors mount inside the existing Writer/Sheets/Drive routes.
+- The small Frappe app + `/unified-office` shell is deployed on its **own
+  site** (`office.hackabi.com`) as an isolated **prototype lab**, so the
+  document API, permissions and editor adapters can be exercised on a real
+  bench without touching `desk.hackabi.com`. It is not the product; product
+  features do not go there.
+
+- It is installed by a `.pth` file in `server/Dockerfile` (the bench runs Python
+  3.14 without `setuptools`, so `pip install -e` cannot work), and its assets
+  are served from `/assets/unified_office/frontend/`. `apps/` is inside the
+  image and `sites/` is the only volume, so the app must ship in the image;
+  dropping files into a running container is lost on the next deploy.
 - CI builds its SPA in the same job as the Suite SPA (see
   `.github/workflows/container.yml`).
 - The site itself is created once, on the server:
@@ -147,7 +157,7 @@ Suite's Drive, Writer or Sheets.
 What the starter does **not** do (by design, documented in its `docs/`): DOCX
 and XLSX import/export, offline copies, collaboration, and any real PDF
 signing. `Office Document` stores editor JSON for the Umo/Univer demos; it is
-not a Drive replacement.
+not a Drive replacement and not the production content store.
 
 ## Local build (optional)
 

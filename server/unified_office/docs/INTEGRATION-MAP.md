@@ -1,32 +1,31 @@
-# Integration map and source selection
+# Reuse-first integration map (updated 2026-11-14)
 
-| Area | Keep from Frappe Suite | Candidate upstream code | Integration decision | Important limitation |
+| Suite app | Keep from Frappe Suite | Extract/adapt from other source | Integration shape | New code only for verified gaps |
 |---|---|---|---|---|
-| App shell | Frappe routing/session/permissions | Frappe UI | Native Vue app shell | Theme tokens must be unified |
-| Rich Writer | Existing Writer data/API where useful | Umo; Casual Docs; OpenDoc; GenOffice | Umo for rich-content pages; benchmark Casual Docs/OpenDoc/GenOffice for DOCX | Umo is not a DOCX fidelity engine |
-| Sheets | Existing Sheets models/collab if suitable | Univer; Casual Sheets/OpenCalc; GenOffice | Univer UI/SDK candidate; specialist file engine behind adapter | OSS Univer snapshot is not XLSX import/export |
-| Slides | Existing Slides if usable | Casual Slides; GenOffice | Reuse editor/features, verify maturity and PPTX fidelity | Collaboration/maturity need tests |
-| Canvas/knowledge | Frappe workspace/permissions | BlockSuite (AFFiNE ecosystem) | Optional editor module | Do not copy whole AFFiNE app; inspect MPL/file licenses |
-| PDF | Drive file access and metadata | GenOffice PDFium pipeline; PDF.js viewer; OpenSeal; pyHanko | Separate PDF processing/signing adapters | Casual PDF repository is not a ready full editor |
-| Mail | Frappe Mail/JMAP | GenOffice AI patterns | Retain Frappe Mail; integrate attachments and AI | Do not make second mail client/server |
-| Drive | Frappe Drive | GenOffice file processing; native sync patterns | Retain Drive as source of truth | Every editor must save revisions through Drive |
-| Calendar | Frappe Calendar | AI scheduling patterns | Retain Calendar | Do not create second calendar DB |
-| Meet | Frappe Meet | Transcription/summarization adapters | Retain Meet | Do not duplicate conferencing stack |
-| Desktop | Shared frontend and Frappe APIs | Tauri 2; Casual Desktop; GenOffice local engines | Tauri wrapper around shared Vue app | Secure login, sync and file associations remain work |
-| Mobile | Shared frontend and APIs | Capacitor 8 | Capacitor wrapper around shared responsive app | Native plugins/push/offline remain work |
-| Signing | Frappe users/workflows/Drive | OpenSeal + pyHanko | Dedicated signing service + native Frappe UI | Do not enable signing until security review |
+| Shared shell | SuiteLayout, router, registry, session, Frappe UI, launcher | Casual Office design tokens selectively | Native Suite routes + same-origin editor elements | New registry entries and shared editor-host contract |
+| Drive | `suite/drive/**`, Drive File permissions/storage/activity/version APIs | GenOffice safe file parsing/preview; format inspection | Extend existing Drive actions/previews | Missing format reports / editor adapters |
+| Writer | `suite/writer/**`, Writer Document/versions/collab | Casual Docs DOCX editor+core; GenOffice DOCX ops; OpenDoc validator | React editor element inside existing Vue Writer route | Frappe FileSource and version adapter, only missing Word capabilities |
+| Sheets | `suite/sheets/**`, Sheet/Sheet Snapshot/op-log | Casual Sheets full `apps/web` and Univer 0.25 fork; GenOffice XLSX ops; OpenCalc validator | Isolated editor bundle in existing Sheets route | Host adapter, conversion and compatibility tests |
+| Slides | `suite/slides/**` and route | Casual Slides full UI/PPTX pipeline; OpenPresent validator | Isolated editor bundle in existing Slides route | Host adapter and missing PowerPoint features |
+| PDF | Drive/preview/download/versioning | GenOffice PDF app; PDF rendering/OCR engine; OpenSeal field APIs | New PDF Studio route | Verified page edit/redact/OCR gaps only |
+| Sign | Frappe user/role/Drive/notifications | OpenSeal Rust signing/workflow/verification; Casual Docs visual field UX | New Sign route + isolated signing service | Frappe envelope UI, policies and audit presentation |
+| Mail | Frappe Mail + JMAP | GenOffice email AI operations selectively | Add contextual actions | AI email actions only |
+| Calendar | Frappe Calendar | AI scheduling patterns | Existing app integrations | Missing scheduling automation only |
+| Meet | Frappe Meet/WebRTC | GenOffice agent patterns + transcription stack if selected | Existing app integrations | Transcription/action item workflow only |
+| Pages/Notes | Suite shell, Frappe permissions and Drive | Umo Vue editor | Native Vue route | Frappe document adapter only |
+| Canvas/Knowledge | Suite shell and Frappe permission layer | BlockSuite from AFFiNE ecosystem | Isolated block editor element | Frappe persistence/permissions adapter |
+| Desktop | Suite web app/API | Casual Desktop Tauri shell/native commands | Same Suite UI inside Tauri | Auth, server selection, sync, OS integration gaps |
+| Mobile | Suite responsive web/PWA | Capacitor 8 + selected AFFiNE native wrapper patterns | Same Suite UI bundled in Android/iOS | Native plugins, offline sync and missing touch UX |
+| AI Studio | Frappe auth, permissions, audit and jobs | GenOffice AI provider/agent/CLI/MCP/document operations | One Frappe-controlled AI gateway | Only provider connectors/policies missing |
 
-## Suggested priority
-1. Frappe shell and shared file/document contract.
-2. Umo rich-content module and the existing Writer comparison benchmark.
-3. Univer integration spike and spreadsheet file-format engine spike.
-4. Slides and PDF/Sign.
-5. Desktop/mobile wrappers.
-6. Optional BlockSuite knowledge/canvas workspace.
-7. Cross-app AI operations.
+## Do not do these things
 
-## Extraction means
-- Prefer direct dependency or package use for maintained libraries.
-- Vendor code only when the upstream structure/license requires it and the team can preserve notices and upstream diffs.
-- Keep specialist processes as services when they need Rust, Node, Electron or separate security boundaries.
-- Do not fork all of AFFiNE or GenOffice merely to obtain one editor/engine.
+- Do not create a second top-level Suite shell.
+- Do not copy all of AFFiNE or GenOffice.
+- Do not use Umo as a replacement for full DOCX editing.
+- Do not treat Univer workbook JSON as XLSX.
+- Do not install Univer 1.4.0 alongside Casual Sheets' pinned 0.25 fork.
+- Do not assume Casual Slides' Univer 0.24 runtime is interchangeable with Sheets 0.25.
+- Do not connect Hocuspocus v2 and v4 clients without protocol tests.
+- Do not store Office binaries/primary content in a new generic JSON DocType.
+- Do not implement PDF signing cryptography yourself.
