@@ -1,0 +1,51 @@
+{
+  "name": "unified-office-frontend",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "engines": {
+    "node": ">=20.19"
+  },
+  "scripts": {
+    "dev": "vite --host 0.0.0.0",
+    "build": "npm run build:frappe",
+    "build:frappe": "cross-env BUILD_TARGET=frappe vite build",
+    "build:native": "cross-env BUILD_TARGET=native vite build",
+    "preview": "vite preview --host 0.0.0.0",
+    "tauri": "tauri",
+    "cap:sync": "cap sync",
+    "typecheck": "vue-tsc --noEmit"
+  },
+  "dependencies": {
+    "@capacitor/core": "^8.6.2",
+    "@capacitor/app": "^8.0.0",
+    "@capacitor/camera": "^8.0.0",
+    "@capacitor/filesystem": "^8.0.0",
+    "@capacitor/network": "^8.0.0",
+    "@capacitor/preferences": "^8.0.0",
+    "@capacitor/splash-screen": "^8.0.0",
+    "@capacitor/push-notifications": "^8.0.0",
+    "@capacitor/share": "^8.0.0",
+    "@tauri-apps/api": "^2.12.3",
+    "@umoteam/editor": "^11.1.1",
+    "@univerjs/presets": "1.4.0",
+    "@univerjs/preset-sheets-core": "1.4.0",
+    "frappe-ui": "1.2.0",
+    "vue": "^3.5.29",
+    "vue-router": "^4.6.3"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^8.6.2",
+    "@capacitor/android": "^8.0.0",
+    "@capacitor/ios": "^8.0.0",
+    "@vitejs/plugin-vue": "^6.0.4",
+    "@tauri-apps/cli": "^2.12.3",
+    "autoprefixer": "^10.4.21",
+    "cross-env": "^10.1.0",
+    "postcss": "^8.5.6",
+    "tailwindcss": "^3.4.17",
+    "typescript": "^5.9.3",
+    "vite": "^7.3.1",
+    "vue-tsc": "^3.1.5"
+  }
+}

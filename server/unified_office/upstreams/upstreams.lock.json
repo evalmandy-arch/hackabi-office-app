@@ -1,0 +1,5 @@
+{
+  "schema_version": 1,
+  "sources": {},
+  "note": "No upstream source repositories were cloned into this artifact. Run scripts/fetch-upstreams.sh in a network-enabled environment to populate this lock."
+}

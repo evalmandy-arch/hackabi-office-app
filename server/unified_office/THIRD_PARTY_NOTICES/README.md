@@ -1,0 +1,1 @@
+No upstream source code is vendored in this starter archive. `upstreams/sources.json` lists repositories to fetch and inspect. Once source is extracted/vendor-copied, preserve each project's LICENSE/NOTICE files and record exact source commits and modified paths here.

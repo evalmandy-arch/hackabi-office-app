@@ -63,8 +63,24 @@ jobs:
           NODE_OPTIONS: --max-old-space-size=6144
         run: yarn build
 
-      # The image job drops this next to the Python package so the Dockerfile
-      # COPY picks it up; the served paths are /assets/suite/frontend/*.
+      # Unified Office is a second, independent Vite app (server/unified_office).
+      # It builds to server/unified_office/public/frontend, which the image job
+      # copies in and the app serves from /assets/unified_office/frontend/*.
+      - name: Install Unified Office dependencies
+        working-directory: server/unified_office/frontend
+        env:
+          YARN_NETWORK_TIMEOUT: 600000
+        run: npm ci --no-audit --no-fund
+
+      - name: Build Unified Office SPA
+        working-directory: server/unified_office/frontend
+        env:
+          NODE_OPTIONS: --max-old-space-size=6144
+        run: npm run build:frappe
+
+      # The image job drops these next to the Python packages so the Dockerfile
+      # COPY picks them up; the served paths are /assets/suite/frontend/* and
+      # /assets/unified_office/frontend/*.
       - name: Upload built assets
         uses: actions/upload-artifact@v4
         with:
@@ -74,6 +90,7 @@ jobs:
             server/suite/public/frontend
             server/suite/www/suite.html
             server/suite/www/service-worker.js
+            server/unified_office/unified_office/public/frontend
 
   build:
     needs: frontend

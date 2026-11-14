@@ -1,0 +1,1 @@
+Run `../scripts/fetch-upstreams.sh <profile>` from repository root. Repositories are cloned under this folder and must be pinned through `upstreams.lock.json`. Upstream directories are excluded from the integration starter ZIP and should not be committed without a deliberate vendor/submodule decision.

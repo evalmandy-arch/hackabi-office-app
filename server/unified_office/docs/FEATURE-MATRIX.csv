@@ -1,0 +1,17 @@
+module,feature,primary_source,secondary_source,action,status_or_limit
+Shell,Navigation and layout,Frappe Suite,Frappe UI,REUSE+ADAPT,Existing platform components must be audited
+Writer,Rich text editing,Umo Editor,Casual Docs,INTEGRATE,Vue editor candidate
+Writer,DOCX fidelity,Casual Docs/OpenDoc,GenOffice,VERIFY,Choose one canonical serializer after corpus tests
+Sheets,Spreadsheet UI,Univer,Frappe Sheets,INTEGRATE,OSS SDK snapshots are not XLSX files
+Sheets,XLSX import export,OpenCalc/GenOffice,Existing Frappe engine,VERIFY,Require round-trip tests
+Slides,PPTX editing,Casual Slides,Frappe Slides,VERIFY,Retain strongest working implementation
+Canvas,Canvas and knowledge blocks,BlockSuite,AFFiNE reference,INTEGRATE,Selective editor only
+Drive,File management,Frappe Drive,GenOffice,REUSE,Drive remains source of truth
+Mail,Email client,Frappe Mail,JMAP,REUSE,Add integrations only
+Calendar,Calendar,Frappe Calendar,AI scheduling,REUSE,No duplicate database
+Meet,Video meetings,Frappe Meet,Transcription AI,REUSE,Add AI workflow only
+PDF,Rendering and conversion,GenOffice PDFium/PDF.js,Open-source PDF libs,INTEGRATE,Separate viewer/editor operations
+Sign,PDF signatures,OpenSeal,pyHanko,INTEGRATE+VERIFY,Keep signing disabled until security gate
+Desktop,Desktop shell,Tauri 2,Casual Desktop/GenOffice,INTEGRATE,Shared Vue frontend
+Mobile,Mobile shell,Capacitor 8,Ionic Vue,INTEGRATE,Shared Vue frontend; native features later
+AI,Provider routing,GenOffice patterns,Local/cloud providers,ADAPT,One Frappe-controlled gateway

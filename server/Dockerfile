@@ -29,6 +29,17 @@ RUN /home/frappe/frappe-bench/env/bin/python -m pip install --no-cache-dir "repo
 
 COPY --chown=frappe:0 suite/ /home/frappe/frappe-bench/apps/suite/suite/
 
+# Unified Office (`server/unified_office`) is the integration app that renders
+# the office workspace on its own site (office.hackabi.com). It is installed as
+# an editable package so `import unified_office` resolves for every bench
+# process, exactly like the apps baked into the base image.
+COPY --chown=frappe:0 unified_office/ /home/frappe/frappe-bench/apps/unified_office/
+RUN /home/frappe/frappe-bench/env/bin/python -m pip install --no-cache-dir --no-deps --no-build-isolation \
+      -e /home/frappe/frappe-bench/apps/unified_office \
+ && chown -R frappe:0 /home/frappe/frappe-bench/env/lib \
+ && mkdir -p /home/frappe/frappe-bench/apps/unified_office/unified_office/public \
+ && ln -sfn /home/frappe/frappe-bench/apps/unified_office/unified_office/public /home/frappe/frappe-bench/assets/unified_office
+
 # Image-level branding and serving fixes: immutable caching for the hashed
 # bundles (the frontend container serves /assets itself) and the suite
 # stylesheet on the Teams SPA page. See image_setup.py.

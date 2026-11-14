@@ -1,0 +1,5 @@
+<script setup lang="ts">
+import { ref } from 'vue'
+const status = ref('Signing is disabled in this starter until a reviewed signing service is deployed.')
+</script>
+<template><section class="page-wrap"><p class="eyebrow">PDF STUDIO</p><h1>Sign & verify</h1><p class="muted">Electronic signatures, certificate-based PDF signatures and evidence workflows.</p><div class="sign-grid"><article class="panel"><h2>Electronic signing</h2><p>Signature appearance, initials, date fields, multi-signer envelopes and approvals.</p><span class="status-pill">Adapter contract included</span></article><article class="panel"><h2>Digital signatures</h2><p>PAdES, X.509 certificates, trusted timestamps, revocation checks and independent verification.</p><span class="status-pill warning">Security review required</span></article></div><div class="notice">{{ status }} Do not enable production signing or accept private keys until the OpenSeal/pyHanko implementation, HSM/KMS policy and independent verification gates pass.</div></section></template>

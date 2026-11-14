@@ -1,0 +1,2 @@
+# Intentionally no extra Python runtime dependencies in the starter.
+# Add pinned, reviewed dependencies only when a feature adapter requires them.

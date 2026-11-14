@@ -1,0 +1,79 @@
+openapi: 3.1.0
+info:
+  title: Unified Office Signing Adapter
+  version: 0.1.0
+  description: Contract only. Signing is disabled until an audited OpenSeal/pyHanko service is deployed.
+servers:
+  - url: https://signing.example.invalid
+paths:
+  /v1/envelopes:
+    post:
+      summary: Create a signing envelope
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateEnvelope'
+      responses:
+        '201':
+          description: Envelope created
+        '501':
+          description: Not implemented until signing service is reviewed and enabled
+  /v1/envelopes/{envelopeId}/status:
+    get:
+      summary: Retrieve envelope status and evidence references
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - in: path
+          name: envelopeId
+          required: true
+          schema: { type: string }
+      responses:
+        '200': { description: Envelope status }
+  /v1/documents/{documentId}/verify:
+    post:
+      summary: Verify PDF signatures independently
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - in: path
+          name: documentId
+          required: true
+          schema: { type: string }
+      responses:
+        '200': { description: Signature validation report }
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+  schemas:
+    CreateEnvelope:
+      type: object
+      required: [drive_file, signers]
+      properties:
+        drive_file: { type: string, description: Frappe File document name; access must be rechecked server-side }
+        signing_order: { type: string, enum: [parallel, sequential], default: sequential }
+        signers:
+          type: array
+          items:
+            type: object
+            required: [email, role]
+            properties:
+              email: { type: string, format: email }
+              role: { type: string, enum: [signer, approver, witness] }
+              order: { type: integer, minimum: 1 }
+        fields:
+          type: array
+          items:
+            type: object
+            required: [type, page, x, y, width, height, signer_email]
+            properties:
+              type: { type: string, enum: [signature, initials, date, text, checkbox, name, title] }
+              page: { type: integer, minimum: 1 }
+              x: { type: number }
+              y: { type: number }
+              width: { type: number }
+              height: { type: number }
+              signer_email: { type: string, format: email }

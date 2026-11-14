@@ -20,6 +20,9 @@ server/suite/public/noise-suppression/
 server/suite/www/suite.html
 server/suite/www/service-worker.js
 server/node_modules/
+server/unified_office/public/frontend/
+server/unified_office/unified_office/public/frontend/
+server/unified_office/frontend/node_modules/
 server/**/__pycache__/
 
 ## Signing material

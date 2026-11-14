@@ -117,6 +117,38 @@ text says where to get an app password.
 Both modules create their DocTypes on first use (`ensure_schema()` from
 `after_migrate`), so a fresh site needs no manual DocType setup.
 
+## Unified Office (separate site)
+
+`server/unified_office` is the integration app from the Unified Office starter
+zip. It runs on its **own site** (`office.hackabi.com`) rather than on
+`desk.hackabi.com`, so its scaffold DocTypes and editors cannot collide with
+Suite's Drive, Writer or Sheets.
+
+- It is installed editable by `server/Dockerfile`, and its assets are served
+  from `/assets/unified_office/frontend/`. `apps/` is inside the image and
+  `sites/` is the only volume, so the app must ship in the image; dropping
+  files into a running container is lost on the next deploy.
+- CI builds its SPA in the same job as the Suite SPA (see
+  `.github/workflows/container.yml`).
+- The site itself is created once, on the server:
+
+  ```bash
+  docker exec frappe-backend-1 bash -lc \
+    "cd /home/frappe/frappe-bench && bench new-site office.hackabi.com \
+       --db-root-password <root> --admin-password '<password>' --no-mariadb-socket"
+  docker exec frappe-backend-1 bash -lc \
+    "cd /home/frappe/frappe-bench && bench --site office.hackabi.com install-app unified_office"
+  ```
+
+- Routing is the shared `frontend` service: the host is added to the
+  `frontend-http` Traefik rule, and DNS needs an `A office -> 152.67.138.246`
+  record before the certificate can be issued.
+
+What the starter does **not** do (by design, documented in its `docs/`): DOCX
+and XLSX import/export, offline copies, collaboration, and any real PDF
+signing. `Office Document` stores editor JSON for the Umo/Univer demos; it is
+not a Drive replacement.
+
 ## Local build (optional)
 
 ```bash

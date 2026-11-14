@@ -1,0 +1,2 @@
+recursive-include unified_office *.json *.html *.js *.css *.svg *.png
+recursive-include unified_office/public *

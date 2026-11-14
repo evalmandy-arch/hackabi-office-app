@@ -1,0 +1,117 @@
+{
+  "schema_version": 1,
+  "sources": [
+    {
+      "name": "frappe-suite",
+      "url": "https://github.com/frappe/suite.git",
+      "path": "upstreams/frappe-suite",
+      "profile": "core",
+      "license": "AGPL-3.0 (verify exact repo files)",
+      "role": "Existing platform modules and integration contracts"
+    },
+    {
+      "name": "frappe-ui",
+      "url": "https://github.com/frappe/frappe-ui.git",
+      "path": "upstreams/frappe-ui",
+      "profile": "core",
+      "license": "MIT",
+      "role": "Vue component system and Frappe composables"
+    },
+    {
+      "name": "umo-editor",
+      "url": "https://github.com/umodoc/editor.git",
+      "path": "upstreams/umo-editor",
+      "profile": "office",
+      "license": "MIT",
+      "role": "Vue rich-content editor candidate; not DOCX round-trip guarantee"
+    },
+    {
+      "name": "univer",
+      "url": "https://github.com/dream-num/univer.git",
+      "path": "upstreams/univer",
+      "profile": "office",
+      "license": "Apache-2.0 OSS core; commercial add-ons separately licensed",
+      "role": "Spreadsheet SDK candidate"
+    },
+    {
+      "name": "casual-docs",
+      "url": "https://github.com/CasualOffice/docs.git",
+      "path": "upstreams/casual-docs",
+      "profile": "office",
+      "license": "Verify exact commit/repo",
+      "role": "DOCX editor candidate"
+    },
+    {
+      "name": "casual-sheets",
+      "url": "https://github.com/CasualOffice/sheets.git",
+      "path": "upstreams/casual-sheets",
+      "profile": "office",
+      "license": "Verify exact commit/repo",
+      "role": "Spreadsheet feature candidate"
+    },
+    {
+      "name": "casual-slides",
+      "url": "https://github.com/CasualOffice/slides.git",
+      "path": "upstreams/casual-slides",
+      "profile": "office",
+      "license": "Verify exact commit/repo",
+      "role": "PPTX editor candidate; maturity check"
+    },
+    {
+      "name": "opendoc",
+      "url": "https://github.com/CasualOffice/opendoc.git",
+      "path": "upstreams/opendoc",
+      "profile": "office",
+      "license": "Apache-2.0 per repo; verify commit",
+      "role": "Rust DOCX/ODT engine candidate"
+    },
+    {
+      "name": "opencalc",
+      "url": "https://github.com/CasualOffice/opencalc.git",
+      "path": "upstreams/opencalc",
+      "profile": "office",
+      "license": "Apache-2.0 per repo; verify commit",
+      "role": "Rust XLSX/XLSM/ODS engine candidate"
+    },
+    {
+      "name": "blocksuite",
+      "url": "https://github.com/toeverything/blocksuite.git",
+      "path": "upstreams/blocksuite",
+      "profile": "canvas",
+      "license": "MPL-2.0",
+      "role": "Canvas and knowledge editor toolkit"
+    },
+    {
+      "name": "affine-reference",
+      "url": "https://github.com/toeverything/AFFiNE.git",
+      "path": "upstreams/affine-reference",
+      "profile": "reference",
+      "license": "Mixed/path-specific; inspect before copying",
+      "role": "Product UX/architecture reference only"
+    },
+    {
+      "name": "genoffice",
+      "url": "https://github.com/genspark-ai/genoffice.git",
+      "path": "upstreams/genoffice",
+      "profile": "ai",
+      "license": "Apache-2.0 public app; exclude separately licensed ee/",
+      "role": "Local processing, AI, CLI/MCP and PDF capabilities"
+    },
+    {
+      "name": "openseal",
+      "url": "https://github.com/CasualOffice/openseal.git",
+      "path": "upstreams/openseal",
+      "profile": "signing",
+      "license": "Apache-2.0 candidate; verify exact repo",
+      "role": "PDF form/signature/PAdES candidate; pre-alpha security review"
+    },
+    {
+      "name": "casual-desktop",
+      "url": "https://github.com/CasualOffice/desktop.git",
+      "path": "upstreams/casual-desktop",
+      "profile": "desktop",
+      "license": "Verify exact repo",
+      "role": "Tauri/local-first desktop reference and reusable code candidates"
+    }
+  ]
+}

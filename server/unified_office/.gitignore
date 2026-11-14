@@ -1,0 +1,13 @@
+node_modules/
+frontend/dist/
+frontend/.env.local
+frontend/android/
+frontend/ios/
+frontend/src-tauri/target/
+upstreams/*
+!upstreams/sources.json
+!upstreams/README.md
+!upstreams/upstreams.lock.json
+*.pyc
+__pycache__/
+.DS_Store

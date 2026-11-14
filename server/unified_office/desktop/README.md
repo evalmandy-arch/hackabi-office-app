@@ -1,0 +1,1 @@
+Tauri configuration and Rust wrapper live in `frontend/src-tauri`, following the standard Tauri project layout. Run `cd frontend && npm run tauri dev` for development and `npm run tauri build` for packaging. Complete secure auth/token storage, deep links, file associations, updater/signing, offline synchronization and platform permission review before distribution.

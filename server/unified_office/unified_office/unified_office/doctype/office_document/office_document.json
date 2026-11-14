@@ -1,0 +1,70 @@
+{
+  "doctype": "DocType",
+  "name": "Office Document",
+  "module": "Unified Office",
+  "custom": 0,
+  "is_submittable": 0,
+  "track_changes": 1,
+  "fields": [
+    {
+      "fieldname": "title",
+      "label": "Title",
+      "fieldtype": "Data",
+      "reqd": 1,
+      "in_list_view": 1
+    },
+    {
+      "fieldname": "document_type",
+      "label": "Document Type",
+      "fieldtype": "Select",
+      "options": "rich\nsheet\ncanvas",
+      "reqd": 1,
+      "in_list_view": 1
+    },
+    {
+      "fieldname": "content_json",
+      "label": "Editor Content JSON",
+      "fieldtype": "Long Text",
+      "hidden": 1
+    },
+    {
+      "fieldname": "content_html",
+      "label": "Editor Content HTML",
+      "fieldtype": "Long Text",
+      "hidden": 1
+    },
+    {
+      "fieldname": "last_saved_at",
+      "label": "Last Saved At",
+      "fieldtype": "Datetime",
+      "read_only": 1
+    },
+    {
+      "fieldname": "drive_file",
+      "label": "Drive File",
+      "fieldtype": "Link",
+      "options": "File",
+      "description": "Optional link to the canonical Frappe Drive file; integrate with Drive APIs before production use."
+    }
+  ],
+  "permissions": [
+    {
+      "role": "System Manager",
+      "read": 1,
+      "write": 1,
+      "create": 1,
+      "delete": 1
+    },
+    {
+      "role": "All",
+      "read": 1,
+      "write": 1,
+      "create": 1,
+      "if_owner": 1
+    }
+  ],
+  "sort_field": "modified",
+  "sort_order": "DESC",
+  "autoname": "hash",
+  "engine": "InnoDB"
+}
