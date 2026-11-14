@@ -125,3 +125,34 @@ Casual Docs' `react/src/signing/` is UI-level signature appearance/field UX. It 
 5. OpenDoc/OpenCalc/OpenPresent/OpenSeal are pre-release/alpha; do not promote without security, compatibility and load testing.
 6. Current source lock is verified remotely, not locally cloned. The container cannot resolve GitHub DNS.
 7. Frappe Suite requires Python 3.14; the current container has Python 3.13.5. Node 22.16.0 satisfies the Suite's declared Node >=20.19 requirement.
+
+## 9. Local pin verification (this repository, 2026-11-14)
+
+The blocked items 6 and 7 above were environment limits of the authoring
+container. They do not apply here: the deploy host reaches GitHub and runs the
+pinned Frappe release.
+
+Verified on the bench host:
+
+| Check | Result |
+|---|---|
+| `git ls-remote` for frappe/suite, CasualOffice/docs, dream-num/univer | reachable |
+| `casual-docs` checked out at `77e9530d` | match |
+| `casual-core` checked out at `8a72f1b2` | match |
+| Casual Docs tree | 158 MB, `docx-editor/` monorepo (`packages/core`, `packages/react`, `packages/vue`) |
+| Casual Core tree | 27 MB, Rust crates + `js/` bindings |
+| Bench Python for Frappe 16.53.0 | 3.14 (satisfies Suite's `>=3.14,<3.15`) |
+
+Consequences for the build plan:
+
+- Casual Docs is a real ProseMirror editor with its own DOCX parser,
+  serializer and paginated layout engine, and it is a **React 19** package.
+  The first milestone is therefore a lazy, isolated React island mounted inside
+  Suite's existing Writer route, sharing Frappe session and Drive file APIs.
+- Its monorepo builds with **Bun >= 1.3.14** (`bun run build` -> tsup for
+  `packages/core` and `packages/react`). Our CI image has Node/npm but not
+  Bun, so the integration build needs Bun added to the frontend job (or a
+  committed prebuilt package).
+- `casual-core` is a Rust crate set, so any feature that needs it requires a
+  Rust/wasm toolchain in the image. Nothing in the first milestone should
+  depend on that until the JS core is proven.
