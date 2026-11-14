@@ -101,11 +101,15 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      # upload-artifact stores paths relative to the least common ancestor of
+      # the uploaded list. With the Unified Office bundle in the list that
+      # ancestor is `server/`, so the download root must be `server/` too -
+      # otherwise the SPA lands one directory too deep and check.py fails.
       - name: Download built SPA
         uses: actions/download-artifact@v4
         with:
           name: frontend-dist
-          path: server/suite
+          path: server
 
       # The base image is ~6.5 GB, so reclaim the toolchains we do not need.
       - name: Free disk space
