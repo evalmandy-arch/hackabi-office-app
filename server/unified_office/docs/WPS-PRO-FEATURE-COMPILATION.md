@@ -24,12 +24,12 @@ unless it is marked **LIVE** in §0.
 | Piece | State |
 |---|---|
 | Suite shell (12 apps, router, registry) | **LIVE** on office.hackabi.com |
-| DOCX editor bundle (Casual Docs, pinned) | **BUILT** (17 MB), deployed, mounted at `/writer/docx/:id` |
-| DOCX save path (`document_info`, `save_docx`) | **WRITTEN**, not committed, not yet exercised on a real file |
+| DOCX editor bundle (Casual Docs, pinned) | **BUILT + DEPLOYED** — 17 MB, 38 files, rebuilt from the pin on the Linux host |
+| DOCX save path (`document_info`, `save_docx`) | **PROVEN** — 21/21 checks on three real DOCX files (`scripts/verify-unified-api.py`); UI round trip pending a login session |
 | XLSX / PPTX / PDF / Pages / Sign / AI bundles | **ABSENT** |
 | Mobile | Android WebView shell + APK CI; not pointed at office; per-app mobile flows untested |
 | Desktop | **ABSENT** (no Tauri wrapper in repo) |
-| Editor bundle CI | **ABSENT** (Bun not on the Windows box; bundles must build on Linux) |
+| Editor bundle CI | **ADDED** — `.github/workflows/editors.yml` builds from the pin and publishes `editor-bundles` |
 
 The first hard rule of this document: **no bundle is built by hand again.** Every
 editor bundle gets a CI job, so a shipped hash maps to a commit.

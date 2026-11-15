@@ -1,0 +1,109 @@
+name: Build editor bundles
+
+# The owned Office engines (Casual Docs first, then Sheets and Slides) as a
+# downloadable artifact, built from the pinned upstream commits.
+#
+# Why separate from container.yml: the image build is ~15 minutes of arm64
+# QEMU, and an editor bundle does not need a new image to ship. This job runs
+# on a native x86 runner in a couple of minutes and produces exactly the tree
+# the server wants at /assets/suite/unified/<id>/.
+#
+# Local use:
+#   gh workflow run editors.yml
+#   gh run download <run-id> -n editor-bundles
+#   tar czf editors.tgz -C editor-bundles .
+#   scp editors.tgz <server>:/tmp/
+#   ssh <server> 'sudo -n bash /tmp/deploy-editors.sh /tmp/editors.tgz'
+#
+# A bundle hash therefore always maps to a commit: the pin is read from
+# upstreams/upstreams.lock.json and the script fails if the checkout does not
+# match it.
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'server/unified_office/editors/**'
+      - 'server/unified_office/scripts/build-editor-bundles.sh'
+      - 'server/unified_office/upstreams/upstreams.lock.json'
+      - '.github/workflows/editors.yml'
+  pull_request:
+    paths:
+      - 'server/unified_office/editors/**'
+      - 'server/unified_office/scripts/build-editor-bundles.sh'
+      - 'server/unified_office/upstreams/upstreams.lock.json'
+      - '.github/workflows/editors.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: editors-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  bundles:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # The bundle script shells out to python3 to read the pin, and git to
+      # fetch the exact commit. Both are present on the runner; Bun is not.
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+
+      - name: Verify the pins resolve
+        working-directory: server/unified_office
+        run: python3 scripts/verify-source-lock.py
+
+      # `docx` today; `sheets` and `slides` join the list as their host bundles
+      # land. The script exits non-zero if a bundle produces no editor.js, so a
+      # green run means every listed engine really built.
+      - name: Build bundles
+        working-directory: server/unified_office
+        env:
+          NODE_OPTIONS: --max-old-space-size=6144
+        run: bash scripts/build-editor-bundles.sh docx
+
+      # Guards the two things that have actually broken before: a bundle that
+      # emits no entry file, and font faces left inline as base64 (a 3.4 MB
+      # stylesheet on every document open).
+      - name: Check bundle output
+        working-directory: server
+        run: |
+          set -e
+          test -f suite/public/unified/docx/editor.js || { echo "no editor.js"; exit 1; }
+          test -f suite/public/unified/docx/editor.css || { echo "no editor.css"; exit 1; }
+          if grep -q 'data:font/' suite/public/unified/docx/editor.css; then
+            echo "inline base64 fonts came back; expected separate font files"
+            exit 1
+          fi
+          echo "docx bundle: $(find suite/public/unified/docx -type f | wc -l) files"
+          du -sh suite/public/unified/docx
+          ls -l suite/public/unified/docx | head -5
+
+      - name: Stage the deployable layout
+        working-directory: server
+        run: |
+          mkdir -p dist-editors
+          cp -r suite/public/unified/docx dist-editors/docx
+          {
+            echo "commit: $GITHUB_SHA"
+            echo "ref: $GITHUB_REF"
+            echo "built: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+            echo "bun: $(bun --version)"
+          } > dist-editors/build-info.txt
+          cat dist-editors/build-info.txt
+
+      - name: Upload bundles
+        uses: actions/upload-artifact@v4
+        with:
+          name: editor-bundles
+          path: server/dist-editors
+          retention-days: 14

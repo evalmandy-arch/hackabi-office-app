@@ -27,10 +27,15 @@ server/unified_office/frontend/node_modules/
 server/**/__pycache__/
 
 ## Editor bundles: upstream source is fetched at build time, never vendored.
-## Only the lock/inventory files under upstreams/ are committed.
-server/unified_office/upstreams/casual-*/
+## Only the lock/inventory files directly under upstreams/ are committed; the
+## checkouts (whatever they are called) never are.
+server/unified_office/upstreams/*/
 server/unified_office/editors/*/node_modules/
 server/unified_office/editors/*/dist/
+
+## CI staging directories (the artifact roots, never sources).
+server/dist-suite/
+server/dist-editors/
 
 ## Signing material
 ## app/keystore/hackabi.jks IS committed on purpose: CI must sign every build

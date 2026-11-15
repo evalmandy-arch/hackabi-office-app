@@ -95,13 +95,31 @@ Checklist — status at the time of writing:
       failure still clears, mount failure clears and rethrows)
 - [x] upstream engine builds from the pin with no patch (`dist/index.mjs`,
       `dist/styles.css`, 221 files, 12 MB)
-- [ ] host bundle compiles against the built package
-- [ ] `/writer/docx/:id` renders the editor for a real Drive DOCX
-- [ ] text edit + Save changes the stored bytes and the hash
-- [ ] a second browser that saves first causes the first to get a conflict
-- [ ] a user without Drive write permission gets a permission error
+- [x] the deployed bundle really is the engine: 38 files / 17 MB under
+      `/assets/suite/unified/docx/`, entry `editor.js` re-exporting the main
+      chunk (a code-split lib build, not a stub — an 88-byte entry is expected)
+- [x] **backend proven on real documents** — `scripts/verify-unified-api.py`,
+      21/21 checks on three real DOCX files (`Statement (1).docx` 1 MB,
+      `Hackabi_FMC_IT_Support_SLA (2).docx`, `Cover Letter.docx`):
+      `document_info` matches the row, `save_docx` stores new bytes atomically,
+      the stored file is byte-identical to what was sent, a stale
+      `expected_content_hash` is refused, non-DOCX content and empty bodies are
+      refused, and a user without Drive permission gets `PermissionError`
+- [ ] `/writer/docx/:id` renders the editor for a real Drive DOCX (needs a
+      login session)
+- [ ] text edit + Save from the UI changes the stored bytes and the hash
+- [ ] two browsers: the first save wins, the second gets the conflict message
 - [ ] `.docx` only; other file types are refused by the endpoint
-- [ ] the existing `/writer/w/:id` and `/office` paths are untouched
+- [x] the existing `/writer/w/:id` and `/office` paths are untouched — the new
+      route is additive and the entry point is opt-in per file
+
+### One contract detail worth knowing
+
+`File.content_hash` is an **opaque revision token**. Frappe writes an md5 for a
+file that has never been edited; the atomic `_save` replaces it with a SHA-256.
+Both are only ever compared for equality, so this is harmless — but no caller
+may parse it or assume an algorithm. `unified.document_info` says so explicitly
+because the first version of the verification script wrongly assumed SHA-256.
 
 ## Known gaps in this slice
 

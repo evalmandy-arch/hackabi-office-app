@@ -2,8 +2,10 @@
 
 Each directory here is an independent editor host bundle: it compiles an
 upstream editor (Casual Docs, Casual Sheets, Casual Slides) into one ESM module
-that exports `mount(container, session, emit)` and is loaded by Suite through
-`frontend/src/bridges/loadIsolatedBundle.ts`.
+that exports `mount({ container, session, transport, emit })` and is loaded by
+Suite through `frontend/src/bridges/loadIsolatedBundle.ts`. See
+`frontend/src/bridges/editorHost.ts` for the contract itself: the bundle never
+sees a cookie, only bytes in and bytes out through `transport`.
 
 Why separate bundles:
 

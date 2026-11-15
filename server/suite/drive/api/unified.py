@@ -48,7 +48,14 @@ def _request_bytes() -> bytes:
 
 @frappe.whitelist()
 def document_info(file: str):
-	"""Metadata the editor needs before it fetches the bytes."""
+	"""Metadata the editor needs before it fetches the bytes.
+
+	``content_hash`` is an **opaque revision token**, not an algorithm anyone
+	should parse. Frappe writes an md5 here for a file that has never been
+	edited; our atomic writer replaces it with a SHA-256 on every save. It is
+	only ever compared for equality, so the change of algorithm is harmless —
+	but a caller must never assume which one it is holding.
+	"""
 	doc = _get_file(file, "read")
 	_check_docx(doc)
 	return {
@@ -65,8 +72,9 @@ def save_docx(file: str, expected_content_hash: str | None = None):
 	"""Replace a DOCX in place from the request body.
 
 	``expected_content_hash`` implements optimistic concurrency: if the stored
-	hash moved since the editor opened the file, the save is refused so the
-	client reloads instead of overwriting someone else's revision.
+	revision token moved since the editor opened the file, the save is refused
+	so the client reloads instead of overwriting someone else's revision. The
+	token is compared for equality only (see ``document_info``).
 	"""
 	doc = _get_file(file, "write")
 	_check_docx(doc)

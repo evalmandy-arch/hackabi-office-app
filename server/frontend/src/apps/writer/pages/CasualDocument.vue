@@ -11,12 +11,21 @@
       </div>
       <div class="flex items-center gap-2">
         <span v-if="dirty" class="text-xs text-ink-gray-5">Unsaved changes</span>
-        <Button v-if="ready" variant="solid" :loading="saving" @click="save">Save</Button>
+        <Button v-if="ready" variant="solid" :loading="saving" :disabled="conflict" @click="save">
+          Save
+        </Button>
       </div>
     </div>
 
     <div class="relative flex-1 overflow-hidden">
       <div ref="hostEl" class="h-full w-full" />
+      <div
+        v-if="conflict"
+        class="absolute inset-x-0 top-0 z-10 flex items-center justify-between gap-3 border-b border-outline-amber-1 bg-surface-amber-1 px-4 py-2 text-sm text-ink-amber-3"
+      >
+        <span>Someone else saved this document. Your edits are still here, but they cannot be written over theirs.</span>
+        <Button variant="solid" @click="reload">Reload latest</Button>
+      </div>
       <div
         v-if="loading"
         class="absolute inset-0 grid place-items-center bg-surface-white/80 text-sm text-ink-gray-6"
@@ -76,6 +85,8 @@ const saving = ref(false)
 const dirty = ref(false)
 const ready = ref(false)
 const error = ref('')
+/** The file moved on the server; nothing may be written until it is reloaded. */
+const conflict = ref(false)
 const bundle = ref<EditorBundle | null>(null)
 
 let handle: EditorHandle | null = null
@@ -166,15 +177,20 @@ function saveErrorMessage(payload: Record<string, unknown>, status: number): str
 }
 
 async function save() {
-  if (!handle?.save) return
+  if (!handle?.save || conflict.value) return
   saving.value = true
   try {
     await handle.save()
     dirty.value = false
   } catch (cause) {
-    // Never replace the document with an error panel: the user's edits are
-    // still in the editor, and hiding them would look like data loss.
-    toast.error(cause instanceof Error ? cause.message : 'The document could not be saved.')
+    const message = cause instanceof Error ? cause.message : 'The document could not be saved.'
+    // A conflict is not an error to dismiss: the edits are still in the editor
+    // and the only safe next step is to reload the newer version.
+    if (/changed on the server/i.test(message)) {
+      conflict.value = true
+      return
+    }
+    toast.error(message)
   } finally {
     saving.value = false
   }
@@ -185,6 +201,7 @@ async function open() {
   error.value = ''
   dirty.value = false
   ready.value = false
+  conflict.value = false
 
   try {
     info.value = await call('suite.drive.api.unified.document_info', { file: props.id })
@@ -242,9 +259,24 @@ async function reload() {
   await open()
 }
 
-onMounted(open)
+/**
+ * Closing the tab with unsaved edits should ask first: the editor holds the
+ * only copy until Save succeeds, and a silent loss here looks like the product
+ * ate the document.
+ */
+function warnBeforeUnload(event: BeforeUnloadEvent) {
+  if (!dirty.value) return
+  event.preventDefault()
+  event.returnValue = ''
+}
+
+onMounted(() => {
+  window.addEventListener('beforeunload', warnBeforeUnload)
+  void open()
+})
 
 onBeforeUnmount(() => {
+  window.removeEventListener('beforeunload', warnBeforeUnload)
   void handle?.dispose()
   handle = null
 })
