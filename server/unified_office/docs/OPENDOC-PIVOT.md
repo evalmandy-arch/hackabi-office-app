@@ -123,6 +123,48 @@ engine's own tab before blaming the host.** `host.io.open` answered `ok` and
 `editor.html?mode=owner&hostIo=1`, which is what separated "the engine cannot
 open a DOCX" from "our page asks it wrong" in one step.
 
+### A defect in the server, found by the first save that actually had bytes
+
+The page booted, the document rendered, `host.io.open` and `host.io.export`
+both answered, and Save returned nginx's own **500** page — no Frappe error, no
+Python traceback, nothing in the Error Log. The nginx error log had the answer:
+
+```
+[crit] open() "/var/lib/nginx/body/0000000003" failed (13: Permission denied)
+       request: "POST /api/method/suite.drive.api.unified.save_docx?..."
+```
+
+`/var/lib/nginx/body` was `nobody:root 700`, so the worker could not buffer a
+request body. Everything under `client_body_buffer_size` (16 K) stays in memory
+and worked, which is exactly why a 9 KB fixture saved and a 41 KB one did not,
+and why it read as a save bug. This is a **platform** defect, not an OpenDoc
+one — any upload over 16 K on either site hits it. Fixed by making the nginx
+temp paths sticky and world-writable (mode `1777`, the way nginx expects a temp
+path to look), which `scripts/nginx-editor-mime.sh` now applies idempotently
+alongside the MIME and gzip settings, because all three live in the container.
+
+### Round trip, verified end to end on 2026-11-15
+
+| Step | Result |
+|---|---|
+| Open the Drive fixture in `/writer/docx/20e8f1b01a/…` | 9,203 B in, 14–20 s cold boot, 2 pages, 367 words |
+| Edit through the engine (`insert.nonBreakingSpace`), header | flips to **Unsaved changes** |
+| Save through the page's Save button | `save_docx` 200, hash `9d4c4f7f5702…` → `960d8570c05e…`, 41,647 B stored |
+| Package fidelity (`docx-part-diff.py`) | 10 parts, 0 lost, 0 added; 9 changed by a different serializer |
+| Text fidelity | 2,711 → 2,712 characters: the one inserted character, zero characters lost |
+| Second save from a stale page | refused with **"Someone else saved this document"** — the hash check holds |
+| Reopen the saved file | 41,647 B, 367 words, no error |
+
+The 9,203 → 41,647 B jump is OpenDoc's own package (fuller styles/fontTable/
+settings), not content: the text comparison proves nothing was dropped. The
+corpus gate still has to decide whether those rewritten parts are acceptable —
+that stays open, it is not claimed here.
+
+`docx-part-diff.py` reported `docProps/` and `word/` as LOST on that lossless
+round trip: they are zip **directory entries**, which OpenDoc's writer does not
+emit and which are not parts. The tool now skips them (`info.is_dir()`), because
+a harness that cries data loss on a clean save trains you to ignore it.
+
 ### A defect in our own patch, caught in the browser
 
 `window.opendoc` never appeared and the splash never left, although every

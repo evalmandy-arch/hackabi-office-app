@@ -1,8 +1,7 @@
 #!/bin/bash
-# nginx settings the OpenDoc engine needs, applied inside the running containers.
+# nginx settings the owned editors need, applied inside the running containers.
 #
-# Two things the Frappe nginx image does not do, both of which break or slow the
-# owned editors:
+# Three things the Frappe nginx image gets wrong, and what each one costs:
 #
 #   1. `.mjs` has no entry in nginx's stock mime.types, so it falls back to
 #      application/octet-stream and the browser refuses to load the editor's ES
@@ -11,9 +10,18 @@
 #   2. `application/wasm` is not in `gzip_types`, so the 28 MB engine downloads
 #      uncompressed. Gzipped it is ~13 MB, and wasm streams through
 #      `instantiateStreaming`, so the boot starts on the first chunks.
+#   3. The client-body temp directory is `nobody:root 700`, which the worker
+#      cannot write. Every POST body over `client_body_buffer_size` (16K) is
+#      buffered to disk, so a DOCX save failed with nginx's own 500 and
+#      `[crit] open() "/var/lib/nginx/body/0000000003" failed (13: Permission
+#      denied)` — no Python traceback, because the request never reached
+#      Frappe. Small bodies stayed under the buffer, which is why it looked like
+#      a save bug rather than a server one. Fixed the way nginx expects a temp
+#      path to look: sticky, world-writable, like /tmp.
 #
-# Idempotent: safe on every deploy. The gzip_types edit lives in the container's
-# generated frappe.conf, so re-run this after any container recreate.
+# Idempotent: safe on every deploy. The MIME snippet and the temp-path modes are
+# inside the containers, and the gzip edit lands in the generated frappe.conf, so
+# re-run this after any container recreate.
 set -u
 
 MIME_SNIPPET="${MIME_SNIPPET:-/tmp/zz-mime-mjs.conf}"
@@ -48,10 +56,20 @@ text = "".join(line for line in text.splitlines(keepends=True) if line.strip() n
 path.write_text(text)
 print("   gzip_types added:", ", ".join(added) if added else "already present")
 PY
+  # (3) Request bodies over 16K are buffered here; a 700 root-owned nobody dir
+  # makes every large POST an nginx-level 500.
+  docker exec -u 0 "$c" sh -lc '
+    for d in /var/lib/nginx/*; do
+      [ -d "$d" ] || continue
+      mode=$(stat -c %a "$d" 2>/dev/null || echo "")
+      [ "$mode" = "1777" ] || { chmod 1777 "$d"; echo "   temp path: $d -> 1777"; }
+    done'
   docker exec -u 0 "$c" sh -lc 'nginx -t 2>&1 | tail -1; nginx -s reload 2>&1 | tail -1'
 done
 
 echo "== verify =="
-curl -sSI --compressed --max-time 90 \
-  https://office.hackabi.com/assets/suite/unified/opendoc/pkg/casual_doc_wasm_bg.wasm \
+BASE=https://office.hackabi.com/assets/suite/unified/opendoc
+BUILD=$(curl -sS --max-time 30 "$BASE/current.json" | sed -n 's/.*"build"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p')
+echo "   build: ${BUILD:-unknown}"
+curl -sSI --compressed --max-time 90 "$BASE/${BUILD:+$BUILD/}pkg/casual_doc_wasm_bg.wasm" \
   | tr -d '\r' | grep -iE '^(HTTP|content-length|content-encoding|content-type)'

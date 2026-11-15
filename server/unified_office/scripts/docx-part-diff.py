@@ -48,7 +48,14 @@ TIMESTAMP = re.compile(rb"<dcterms:(?:created|modified)[^>]*>[^<]*</dcterms:(?:c
 
 def read_parts(path: Path) -> dict[str, bytes]:
     with zipfile.ZipFile(path) as package:
-        return {info.filename: package.read(info) for info in package.infolist()}
+        # Directory entries are not parts. Writers differ on whether they emit
+        # them at all — OpenDoc's does not — so counting them reports "docProps/"
+        # and "word/" as LOST on a round trip that lost nothing.
+        return {
+            info.filename: package.read(info)
+            for info in package.infolist()
+            if not info.is_dir()
+        }
 
 
 def digest(data: bytes) -> str:

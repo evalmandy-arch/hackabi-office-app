@@ -419,15 +419,21 @@ async function open() {
   }
 }
 
+/** Set while a reload is intentional, so the unload guard does not fight it. */
+let reloading = false
+
 function reload() {
   // A full reload is the honest "reload latest" path: the freshest bytes are
   // fetched with no-store, the iframe reboots cleanly, and the stale editor
-  // state is never reused.
+  // state is never reused. It is also an explicit discard: the visitor has just
+  // been told their edits cannot be written over someone else's, so the guard
+  // below must not ask them to confirm the thing they asked for.
+  reloading = true
   window.location.reload()
 }
 
 function warnBeforeUnload(event: BeforeUnloadEvent) {
-  if (!dirty.value) return
+  if (!dirty.value || reloading) return
   event.preventDefault()
   event.returnValue = ''
 }
