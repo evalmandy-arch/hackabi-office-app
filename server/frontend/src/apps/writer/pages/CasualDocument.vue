@@ -21,7 +21,7 @@
       <div ref="hostEl" class="h-full w-full" />
       <div
         v-if="conflict"
-        class="absolute inset-x-0 top-0 z-10 flex items-center justify-between gap-3 border-b border-outline-amber-1 bg-surface-amber-1 px-4 py-2 text-sm text-ink-amber-3"
+        class="absolute inset-x-0 top-0 z-10 flex items-center justify-between gap-3 border-b border-outline-amber-1 bg-surface-amber-1 px-4 py-2 text-sm text-ink-amber-7"
       >
         <span>Someone else saved this document. Your edits are still here, but they cannot be written over theirs.</span>
         <Button variant="solid" @click="reload">Reload latest</Button>
