@@ -548,7 +548,11 @@ const handleOpenEvent = async (e) => {
 	const opened = e.calendarEvent
 	const editing = opened && serverEventId(opened)
 	if (editing && route.query.edit !== editing)
-		router.replace({
+		// push, not replace: this is what puts the editor on the back stack, so the
+		// phone's back key closes it the way the watch below expects ("close it when
+		// back/forward removes the param"). Replacing overwrote the calendar's own
+		// entry instead, and back then left the calendar with the editor still open.
+		router.push({
 			query: {
 				...route.query,
 				// The master's id, for the same reason as the event link above.
@@ -570,7 +574,11 @@ const selectedCalendarEvent = ref(null)
 // keeps the sidebar in sync after edits/RSVPs (fresh copy swapped in, closed
 // while the event is deleted or outside the fetched range).
 const handleEventClick = ({ calendarEvent }) =>
-	router.replace({
+	// push, not replace: this entry is what back/forward toggles the card with, the
+	// way the comment above describes. Replacing overwrote the calendar's own entry,
+	// so opening an event and pressing back left the calendar instead of closing the
+	// card — and on a phone, back is the only way out of the sheet.
+	router.push({
 		query: {
 			...route.query,
 			// The master's id, not the row's. A row's id is synthetic — the server derives it
@@ -684,11 +692,18 @@ const newEventDate = () => {
 }
 
 // The mobile tab bar and Suite launcher ask for a new event through the URL
-// (?new=1). Consume the flag so reload or Back does not reopen the modal.
+// (?new=1). The flag stays in the URL for as long as the form is open, because it
+// IS the form's history entry: back removes it and closes the form, instead of
+// leaving the calendar with the form still up. Closing the form any other way
+// (Save, Discard, its own X) drops the flag with a replace, which adds no entry.
 const openNewEventFromRoute = (flag) => {
-	if (!flag) return
-	const { new: _new, ...query } = route.query
-	router.replace({ query })
+	if (!flag) {
+		// Back removed the flag: that is the form being dismissed. A new-event draft
+		// owns no calendarEvent, which is how it is told apart from an edit.
+		if (showEditEvent.value && !event.calendarEvent) showEditEvent.value = false
+		return
+	}
+	if (showEditEvent.value) return
 	handleOpenEvent({
 		date: isMobile.value ? dayjs(mobileDate.value).toDate() : newEventDate(),
 	})
@@ -972,12 +987,26 @@ watch(
 	(val) => {
 		if (val) return
 		// The form state stays until the next open clears it, so the modal has something
-		// to draw while it fades. Closing the modal drops only its own keys — the detail
+		// to draw while it fades. Closing the modal drops its own keys — the detail
 		// sidebar (?event=) stays.
-		if (route.query.edit) {
-			const { edit: _edit, editRecurrence: _rec, account: _account, ...query } = route.query
-			router.replace({ query })
+		const query = { ...route.query }
+		let changed = false
+		if (query.edit) {
+			delete query.edit
+			delete query.editRecurrence
+			delete query.account
+			changed = true
 		}
+		// A closed form never leaves `?new` behind: it is the form's entry, and a form
+		// that is gone cannot answer it. That includes the one case where both were in
+		// the URL — `?new` arriving while an event was already being edited — which
+		// otherwise stranded a flag that made the next "+" a no-op. replace, so the
+		// dismissal adds no history of its own.
+		if (query.new) {
+			delete query.new
+			changed = true
+		}
+		if (changed) router.replace({ query })
 	},
 )
 

@@ -10,7 +10,7 @@
         <ListHeaderCell>
           <Checkbox
             class="shrink-0"
-            :class="selectAllState.some ? '' : 'invisible group-hover:visible'"
+            :class="selectAllState.some ? '' : 'invisible group-hover:visible [@media(hover:none)]:visible'"
             :model-value="selectAllState.all"
             :indeterminate="selectAllState.some && !selectAllState.all"
             :aria-label="__('Select all visible items')"

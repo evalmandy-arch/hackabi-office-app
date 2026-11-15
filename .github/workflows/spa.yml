@@ -1,0 +1,106 @@
+name: Build SPA
+
+# The Suite SPA alone, as a downloadable artifact.
+#
+# `container.yml` also builds the SPA, but only as the first step of a ~15
+# minute arm64 image build. When the frontend is what changed, that is 10
+# minutes of QEMU spent on an image whose contents are already known. This
+# workflow stops after the build and keeps the result for a week, so a laptop
+# never has to run `vite build` against a Windows filesystem again.
+#
+# The artifact is already in the layout the deploy expects: `frontend/` (which
+# is `/assets/suite/frontend/` on the server) and `suite.html` at the root.
+#
+# Local use:
+#   gh workflow run spa.yml --ref <branch>
+#   gh run download <run-id> -n suite-spa
+#   tar czf spa.tgz -C suite-spa .
+#   scp spa.tgz <server>:/tmp/ && ssh <server> 'sudo -n bash /tmp/deploy-assets.sh /tmp/spa.tgz'
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'server/frontend/**'
+      - 'server/suite/**'
+      - '.github/workflows/spa.yml'
+  pull_request:
+    paths:
+      - 'server/frontend/**'
+      - '.github/workflows/spa.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: spa-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  spa:
+    runs-on: ubuntu-latest
+    # The build takes 4-6 minutes on a runner. The ceiling is here so a wedged
+    # build fails visibly instead of burning an hour.
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      # Installed from the workspace root: `server/frontend` is a workspace of
+      # `server`, and the build resolves Vite from the hoisted node_modules.
+      - name: Install dependencies
+        working-directory: server
+        env:
+          YARN_NETWORK_TIMEOUT: 600000
+        run: yarn install --frozen-lockfile
+
+      # `yarn build` here is `vite build && vite build --config vite.sw.config.ts`:
+      # the app shell, then the mail/FCM service worker. Both are served from
+      # /assets/suite/frontend/, so both belong in the artifact.
+      - name: Build SPA
+        working-directory: server
+        env:
+          NODE_OPTIONS: --max-old-space-size=6144
+        run: yarn build
+
+      # Fail here, loudly, rather than shipping an artifact that is missing the
+      # two files the deploy actually places.
+      - name: Check the build output
+        working-directory: server
+        run: |
+          test -d suite/public/frontend || { echo "no suite/public/frontend"; exit 1; }
+          test -f suite/www/suite.html || { echo "no suite/www/suite.html"; exit 1; }
+          test -f suite/public/frontend/sw.js || { echo "no sw.js"; exit 1; }
+          echo "spa files: $(find suite/public/frontend -type f | wc -l)"
+          du -sh suite/public/frontend
+          echo "css: $(find suite/public/frontend -name '*.css' -printf '%s %p\n' | sort -rn | head -3)"
+
+      # One staging directory, so the artifact root is the deploy root — the
+      # same shape `deploy-assets.sh` expects from the tarball.
+      - name: Stage the deployable layout
+        working-directory: server
+        run: |
+          mkdir -p dist-suite
+          cp -r suite/public/frontend dist-suite/frontend
+          cp suite/www/suite.html dist-suite/suite.html
+          {
+            echo "commit: $GITHUB_SHA"
+            echo "ref: $GITHUB_REF"
+            echo "built: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+            echo "node: $(node -v)"
+          } > dist-suite/build-info.txt
+          cat dist-suite/build-info.txt
+
+      - name: Upload SPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: suite-spa
+          path: server/dist-suite
+          retention-days: 7

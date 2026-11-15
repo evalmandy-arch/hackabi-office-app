@@ -1,5 +1,5 @@
 <template>
-  <div v-if="isMobile" class="flex flex-col gap-3 w-96 h-full justify-between grow">
+  <div v-if="isMobile" class="flex flex-col gap-3 w-full h-full justify-between grow">
     <div class="flex gap-2 justify-center items-center">
       <Button @click="scale -= 0.25" :disabled="scale <= 0.25" label="-" />
       <span class="text-sm">{{ Math.round(scale * 100) }}%</span>
