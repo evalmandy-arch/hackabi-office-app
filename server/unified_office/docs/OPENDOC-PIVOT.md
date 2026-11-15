@@ -165,6 +165,52 @@ round trip: they are zip **directory entries**, which OpenDoc's writer does not
 emit and which are not parts. The tool now skips them (`info.is_dir()`), because
 a harness that cries data loss on a clean save trains you to ignore it.
 
+### The picture clipboard (the user's first complaint, closed 2026-11-15)
+
+The engine had no object clipboard: a selected picture refused `edit.copy` and
+`edit.cut` with *"Select content to copy"*, and drag-move was page-local only
+(`updateObjectMove` rebases on the page where the gesture started). The steps
+taken, with the statement document as the test case:
+
+- **`edit.copy`/`edit.cut` now accept an object selection.** The capability
+  predicates read `objectSelection.mode === "selected"` alongside the text-range
+  check, which is what makes a picture a first-class clipboard subject rather
+  than an object that can only be resized or deleted.
+- **`copySelection` is object-aware** (`editor_pointer.mjs`): for a picture, it
+  writes both the raster and a small HTML comment
+  (`<!--opendoc-clipboard-object:…-->`) plus a `text/plain` marker carrying the
+  object's size in pixels. External apps paste the picture itself; this editor
+  recognises its own paste and restores the original size.
+- **`paste` is marker-aware** (`editor_clipboard.mjs`): on `clipboardData`, a
+  marker wins over the generic HTML path and inserts at the recorded size; on
+  the async `navigator.clipboard.read()` path, the marker path and the native
+  image-item path both happen, in that order. Inline paste of the image is the
+  engine's own `insertImageFromBlob` — same undo domain, same sizing cap, and
+  the same "inserted picture stays selected" rule every insert uses.
+- **Cut = copy + delete**, with the same Viewing-mode gate as text cuts. Cut
+  refuses (never silently deletes) when the clipboard write fails — a
+  deliberately conservative failure, because losing a signature image is worse
+  than an unchanged document.
+- Native `copy`/`cut` events mirror the same predicate, so Ctrl+C/Ctrl+X works
+  for an object selection without any keyboard handling of its own.
+
+Verified on the `Picture clipboard verify` fixture (own Drive copy, not user
+data): an object selection enables Copy; a synthetic `copy` event carries the
+image and the marker to the clipboard; a `paste` event inserts the picture
+("Picture inserted", 259 → 259 words — a picture is not words), and the object
+count grows by one. The one gate automation cannot cross is Chrome's transient
+user activation: synthetic `navigator.clipboard.write/read` returns "blocked by
+the browser", so the real-user key event is the path that counts, and it is not
+documented to have changed.
+
+**Not done** (out of scope by engine cost, stated honestly):
+
+- Cross-page **drag** for floating objects stays page-local; the migration path
+  for "move to another page" is cut/paste (the clipboard now works) or the
+  engine's `moveInlineObject` for *anchored inline* pictures.
+- Cut of shapes/textboxes is refused as "Only pictures can be copied for now"
+  because no XML carrier for them is exposed on the host path yet.
+
 ### A defect in our own patch, caught in the browser
 
 `window.opendoc` never appeared and the splash never left, although every

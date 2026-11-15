@@ -1,135 +1,3 @@
-diff --git a/packages/opendoc-embed/src/capabilities.mjs b/packages/opendoc-embed/src/capabilities.mjs
-index b6740c0..333e960 100644
---- a/packages/opendoc-embed/src/capabilities.mjs
-+++ b/packages/opendoc-embed/src/capabilities.mjs
-@@ -966,6 +966,11 @@ export function hostConfig(view = globalThis) {
-     // `direct` | `deny` | a proxy URL with `{url}`). Verbatim here; read by
-     // `picture_url.mjs`'s `resolveRemoteImagePolicy`, which fails closed.
-     remoteImages: get("remoteImages"),
-+    // The host's opt-in to the host-document-IO seam (`?hostIo=1`): the
-+    // editor hands saves' bytes to the host over the transport instead of
-+    // downloading them, and the host may push bytes in. ForSuite only ever opens
-+    // the editor with this on, and without it the page behaves as upstream.
-+    hostIo: get("hostio") === "1" || get("hostio") === "0" ? get("hostio") === "1" : null,
-     // Which model AI features use (`?aiProvider=host` or `off`, `docs/183` §3.8):
-     // `host` sends requests to the host over `postMessage`, `off` withdraws AI,
-     // bring-your-own key included. Absent: the in-process host's, or BYOK when
-diff --git a/packages/opendoc-embed/src/host_contract.mjs b/packages/opendoc-embed/src/host_contract.mjs
-index 81e6366..8e8a786 100644
---- a/packages/opendoc-embed/src/host_contract.mjs
-+++ b/packages/opendoc-embed/src/host_contract.mjs
-@@ -141,6 +141,14 @@ export const HOST_EVENTS = Object.freeze([
-   Object.freeze({ name: "selection", detail: Object.freeze(["anchor", "focus", "hasRange"]) }),
-   Object.freeze({ name: "save", detail: Object.freeze(["format", "name", "bytes"]) }),
-   Object.freeze({ name: "export", detail: Object.freeze(["format", "name", "bytes"]) }),
-+  // The byte-carrying event for host-owned storage, emitted by the editor's
-+  // save/export path instead of the visitor's download when the host opened
-+  // the document with `?hostIo=1`. `bytes` is a `Uint8Array`; `report` is the
-+  // engine's compatibility report JSON as a string. Same-origin hosts may hold
-+  // `window.opendoc` and receive this directly; other hosts receive it over
-+  // `postMessage` like every other event, which is why it does not live in
-+  // `PROTOCOL.requests` (it is emitter-side only).
-+  Object.freeze({ name: "export-bytes", detail: Object.freeze(["intent", "format", "name", "mime", "bytes", "report"]) }),
-   Object.freeze({ name: "error", detail: Object.freeze(["code", "message", "command"]) }),
-   Object.freeze({
-     name: "refusal",
-@@ -270,6 +278,15 @@ export const COMMAND_CONTRACT = Object.freeze([
-   exact("file.new", "new"),
-   exact("file.open", "open"),
-   exact("file.save", "save"),
-+  // Host document I/O (`docs/126` phase 2, added as an extension of contract v1:
-+  // all additive, so no contract bump). A host that carries its own storage
-+  // does both directions itself — `host.io.open` loads the bytes the host
-+  // holds (the same path File ▸ Open uses), `host.io.export` exports the bytes
-+  // out instead of downloading. The bytes travel on the `value` of the
-+  // `execute` result, or as the `export-bytes` event's detail, never as one of
-+  // a command's own args — args are one verb each and bytes are content.
-+  exact("host.io.open", "open"),
-+  exact("host.io.export", "save"),
-   // Every export writes a file the visitor keeps, so all nine are the one
-   // `download` grant. Whether the ENGINE can write a given format is a different
-   // question and belongs to the registry's `enabled`/`disabledReason` — "not
-diff --git a/packages/opendoc-embed/types/index.d.ts b/packages/opendoc-embed/types/index.d.ts
-index b95e11c..ab08ac6 100644
---- a/packages/opendoc-embed/types/index.d.ts
-+++ b/packages/opendoc-embed/types/index.d.ts
-@@ -264,7 +264,7 @@ export declare function defineOpenDocEditor(tag?: string): boolean;
- // while being wrong.
- 
- /** Every event a host can hear. */
--export type HostEventName = "ready" | "change" | "selection" | "save" | "export" | "error" | "refusal" | "directory-query" | "mention" | "ai-decision" | "ai-provider";
-+export type HostEventName = "ready" | "change" | "selection" | "save" | "export" | "export-bytes" | "error" | "refusal" | "directory-query" | "mention" | "ai-decision" | "ai-provider";
- 
- /** Everything a refusal can say, as a code to branch on — never the message,
-  *  which is localised and belongs to the chrome. */
-diff --git a/webapp/embedding.page.html b/webapp/embedding.page.html
-index 641993e..be6d7ad 100644
---- a/webapp/embedding.page.html
-+++ b/webapp/embedding.page.html
-@@ -197,7 +197,7 @@
-           <code data-claim="package-name">@casualoffice/opendoc-editor</code>
-           version <span data-claim="package-version">0.1.0</span>:
-           <span data-claim="package-file-count">12</span> files,
--          <span data-claim="package-unpacked-kb">265 kB</span> unpacked,
-+          <span data-claim="package-unpacked-kb">267 kB</span> unpacked,
-           <span data-claim="package-dependencies">0</span> runtime dependencies.
-           <b data-i18n="site.embedding.prereleasesOnlyNextTag">Only pre-releases are published, under npm's next tag</b>, by a
-           workflow the owner dispatches by hand (<code>docs/176</code> §8.3), so from a checkout a host installs
-@@ -723,7 +723,7 @@ docker compose run --rm relay inspect /var/lib/opendoc-relay/room.journal</code>
-           </div>
-           <div class="disp-row">
-             <div class="disp-name"><code>open</code></div>
--            <div class="disp-cell"><code>file.open</code></div>
-+            <div class="disp-cell">—</div>
-             <div class="disp-cell" data-i18n="site.chrome.open">File ▸ Open is present and disabled, with the reason as its title.</div>
-           </div>
-           <div class="disp-row">
-@@ -733,7 +733,7 @@ docker compose run --rm relay inspect /var/lib/opendoc-relay/room.journal</code>
-           </div>
-           <div class="disp-row">
-             <div class="disp-name"><code>save</code></div>
--            <div class="disp-cell"><code>file.save</code></div>
-+            <div class="disp-cell">—</div>
-             <div class="disp-cell" data-i18n="site.chrome.save">File ▸ Save is present and disabled, with the reason as its title.</div>
-           </div>
-         </div>
-@@ -768,9 +768,9 @@ docker compose run --rm relay inspect /var/lib/opendoc-relay/room.journal</code>
-           and it is the same contract whether they hold a reference to the editor
-           or are talking to it across an iframe boundary. Contract version
-           <span data-claim="contract-version">1</span>:
--          <span data-claim="command-count">273</span> commands by name and
-+          <span data-claim="command-count">275</span> commands by name and
-           <span data-claim="family-count">15</span> families of value commands,
--          <span data-claim="event-count">11</span> events,
-+          <span data-claim="event-count">12</span> events,
-           <span data-claim="refusal-code-count">9</span> refusal codes and
-           <span data-claim="verb-count">9</span> verbs
-           (<code data-claim="verbs">describe execute query ping identify directory.answer mention.answer ai ai-provider.answer</code>).
-@@ -858,6 +858,11 @@ async function runCommand(panel, transport, id) {
-             <div class="disp-cell"><code>format</code> <code>name</code> <code>bytes</code></div>
-             <div class="disp-cell" data-i18n="site.event.export">After an export writes another format out.</div>
-           </div>
-+          <div class="disp-row">
-+            <div class="disp-name"><code>export-bytes</code></div>
-+            <div class="disp-cell"><code>intent</code> <code>format</code> <code>name</code> <code>mime</code> <code>bytes</code> <code>report</code></div>
-+            <div class="disp-cell" data-i18n="site.event.export-bytes">When a save or export produces bytes and the editor was opened with `hostIo=1`: instead of a browser download, the host receives the serialized bytes on this event to store itself.</div>
-+          </div>
-           <div class="disp-row">
-             <div class="disp-name"><code>error</code></div>
-             <div class="disp-cell"><code>code</code> <code>message</code> <code>command</code></div>
-diff --git a/webapp/playground.page.html b/webapp/playground.page.html
-index 57ca39a..2b8c55c 100644
---- a/webapp/playground.page.html
-+++ b/webapp/playground.page.html
-@@ -1280,7 +1280,7 @@
-           role something it was not given, which is the property the whole model
-           rests on. The element writes them into the frame's URL before its first
-           navigation, so the same decisions are also expressible as the parameters
--          <code data-claim="url-parameters">autosave mode can chrome prefs granted participant room ai aiTools remoteImages aiProvider plugins</code> for a
-+          <code data-claim="url-parameters">autosave mode can chrome prefs granted participant room ai aiTools remoteImages hostio aiProvider plugins</code> for a
-           host with no package at all.
-         </p>
-         <div class="code-panel">
 diff --git a/webapp/src/capabilities.mjs b/webapp/src/capabilities.mjs
 index 90c1716..f0b2b2d 100644
 --- a/webapp/src/capabilities.mjs
@@ -146,8 +14,171 @@ index 90c1716..f0b2b2d 100644
      // Which model AI features use (`?aiProvider=host` or `off`, `docs/183` §3.8):
      // `host` sends requests to the host over `postMessage`, `off` withdraws AI,
      // bring-your-own key included. Absent: the in-process host's, or BYOK when
+diff --git a/webapp/src/editor_clipboard.mjs b/webapp/src/editor_clipboard.mjs
+index cb8eee8..7e685c2 100644
+--- a/webapp/src/editor_clipboard.mjs
++++ b/webapp/src/editor_clipboard.mjs
+@@ -19,12 +19,66 @@ export function createClipboard(ed) {
+     return ed.doc && ed.selection && !ed.isInteractiveChromeTarget(event.target) && ed.eventTargetsEditor(event);
+   }
+ 
+-  /** Cut (⌘X): copy the selection to the clipboard, then delete it. */
++/** Reads the size marker this editor writes when copying an object (the HTML
++ *  comment `<!--opendoc-clipboard-object:…-->` or the plain-token
++ *  `opendoc-clipboard-object:…`), or null when there is none. Never throws. */
++function readObjectMarker(html, plain) {
++  const h = typeof html === "string" ? html : "";
++  const match = h.match(/<!--(opendoc-clipboard-object:[A-Za-z0-9+/=]+)-->/);
++  if (match) {
++    try { return { size: JSON.parse(atob(match[1].slice("opendoc-clipboard-object:".length))) }; } catch { return null; }
++  }
++  const p = typeof plain === "string" ? plain : "";
++  if (p.startsWith("opendoc-clipboard-object:")) {
++    try { return { size: JSON.parse(atob(p.slice("opendoc-clipboard-object:".length))) }; } catch { return null; }
++  }
++  return null;
++}
++
++/** Rebuilds a `Blob` from a data-URI payload (`src="data:image/png;base64,…"`). */
++function dataUriToBlob(mime, payload) {
++  const binary = atob(payload);
++  const bytes = Uint8Array.from(binary, (char) => char.charCodeAt(0));
++  return new Blob([bytes], { type: mime });
++}
++
++/** Decodes the first data-URI image in a pasted HTML fragment, or null. */
++function objectCopyBlobFromHtml(html) {
++  if (typeof html !== "string") return null;
++  const match = html.match(/src="data:(image\/[A-Za-z0-9.+-]+);base64,([A-Za-z0-9+/=]{32,})"/);
++  if (!match) return null;
++  try {
++    return dataUriToBlob(match[1], match[2]);
++  } catch (err) {
++    console.warn("object clipboard: could not read pasted data URI", err);
++    return null;
++  }
++}
++
++/** Coerces the marker's `{ widthPx, heightPx }` into an insertion size override
++ *  (`insertImageFromBlob`'s second argument), or null when the shape is wrong. */
++function objectMarkerSize(marker) {
++  if (!marker) return null;
++  const widthPx = Number(marker.size?.widthPx ?? marker.widthPx);
++  const heightPx = Number(marker.size?.heightPx ?? marker.heightPx);
++  if (!Number.isFinite(widthPx) || !Number.isFinite(heightPx)) return null;
++  if (widthPx <= 0 || heightPx <= 0) return null;
++  return { widthPx: Math.round(widthPx), heightPx: Math.round(heightPx) };
++}
++
++/** Cut (⌘X): copy the selection to the clipboard, then delete it. */
+   async function cut(event = null) {
+-    if (!ed.hasRange()) return;
+-    // Cut is a mutation (copy + delete); in read-only Viewing mode it is blocked
+-    // before touching the clipboard so it never partially executes as a copy.
++    // Read-only Viewing blocks cut before the clipboard is touched, so the
++    // copy never partially succeeds. Corresponds to Word's Cut with a graphic
++    // selected.
+     if (ed.blockMutationInViewing()) return;
++    if (ed.objectSelection?.mode === "selected") {
++      const copied = await ed.copySelection(event);
++      if (!copied) return;
++      const object = ed.objectSelection;
++      if (object?.canDelete && typeof ed.deleteSelectedObject === "function") await ed.deleteSelectedObject();
++      return;
++    }
+     const copied = await ed.copySelection(event);
+     if (!copied) return;
+     const { anchor, focus } = ed.selection;
+@@ -285,11 +339,26 @@ export function createClipboard(ed) {
+     }
+     if (event?.clipboardData) {
+       event.preventDefault();
++      const plainText = event.clipboardData.getData("text/plain") || "";
++      const htmlText = event.clipboardData.getData("text/html") || "";
++      const size = objectMarkerSize(readObjectMarker(htmlText, plainText));
+       // A pasted image (a clipboard file item of an image type) is inserted as a
+-      // picture, matching Word/Docs — before the text/HTML fallback.
++      // picture, matching Word/Docs — before the text/HTML fallback. When the
++      // clipboard carries THIS EDITOR's object marker (it does when the source
++      // was it), the picture is pasted at the size the object had, not at the
++      // raster's natural size.
+       const imageItem = [...(event.clipboardData.items ?? [])].find(
+         (it) => it.kind === "file" && it.type.startsWith("image/"),
+       );
++      if (size) {
++        const file = imageItem?.getAsFile() ?? objectCopyBlobFromHtml(htmlText);
++        if (file) {
++          await ed.insertImageFromBlob(file, size);
++          return;
++        }
++        ed.setStatus("That copied picture has no raster data — copy it again", "error");
++        return;
++      }
+       if (imageItem) {
+         const file = imageItem.getAsFile();
+         if (file) await ed.insertImageFromBlob(file);
+@@ -309,6 +378,32 @@ export function createClipboard(ed) {
+       try { plain = await navigator.clipboard.readText(); } catch { /* html-only or image-only clipboard */ }
+       if (navigator.clipboard.read) {
+         const items = await navigator.clipboard.read();
++        // THIS EDITOR's object copy (marker comment in the HTML fragment): it
++        // wins over the generic rich-HTML fallback so the picture pastes at the
++        // size the object had.
++        let markerHtml = null;
++        let markerSize = null;
++        try {
++          for (const item of items) {
++            if (!item.types.includes("text/html")) continue;
++            const html = await (await item.getType("text/html")).text();
++            const marker = readObjectMarker(html, null);
++            if (marker) {
++              markerHtml = html;
++              markerSize = objectMarkerSize(marker);
++              break;
++            }
++          }
++        } catch {
++          // No marker: fall through to the generic path, which can say why.
++        }
++        if (markerHtml) {
++          const blob = objectCopyBlobFromHtml(markerHtml);
++          if (blob) {
++            await ed.insertImageFromBlob(blob, markerSize);
++            return;
++          }
++        }
+         for (const item of items) {
+           if (!item.types.includes("text/html")) continue;
+           const html = await (await item.getType("text/html")).text();
+@@ -328,7 +423,7 @@ export function createClipboard(ed) {
+         for (const item of items) {
+           const imageType = item.types.find((type) => type.startsWith("image/"));
+           if (!imageType) continue;
+-          await ed.insertImageFromBlob(await item.getType(imageType));
++          await ed.insertImageFromBlob(await item.getType(imageType), markerSize);
+           return;
+         }
+       }
+@@ -601,11 +696,15 @@ export function createClipboard(ed) {
+     if (editingKey && !e.metaKey && !e.ctrlKey && !e.altKey) hidePasteOptions();
+   }, true);
+ 
++  /** A text range or a selected object is copyable — the object case lets a
++   *  picture be cut/copied to the clipboard, not only deleted (docs/…). */
++  const selectionCovered = () => ed.hasRange() || ed.objectSelection?.mode === "selected";
++
+   document.addEventListener("copy", (e) => {
+-    if (editorClipboardEvent(e) && ed.hasRange()) ed.copySelection(e);
++    if (editorClipboardEvent(e) && selectionCovered()) ed.copySelection(e);
+   });
+   document.addEventListener("cut", (e) => {
+-    if (editorClipboardEvent(e) && ed.hasRange()) cut(e);
++    if (editorClipboardEvent(e) && selectionCovered()) cut(e);
+   });
+   document.addEventListener("paste", (e) => {
+     if (editorClipboardEvent(e)) paste(e);
 diff --git a/webapp/src/editor_palette.mjs b/webapp/src/editor_palette.mjs
-index 104a53a..64ee0c4 100644
+index 104a53a..fa6219c 100644
 --- a/webapp/src/editor_palette.mjs
 +++ b/webapp/src/editor_palette.mjs
 @@ -54,6 +54,12 @@ export function createPalette(ed) {
@@ -163,6 +194,28 @@ index 104a53a..64ee0c4 100644
        ...exportCommands(ed.exportDocumentAs, ed.HOST_CAPS.has("download"), t("capability.notGranted"), ed.doc ? ed.doc.availableExportFormats() : null),
        // Reachable with no document open, because the case it exists for is
        // arriving at a fresh tab after a crash (HF-011). Disabled WITH A REASON
+@@ -136,8 +142,8 @@ export function createPalette(ed) {
+         group: "Clipboard",
+         kw: "",
+         contextMenu: true,
+-        enabled: context.hasRange ?? ed.hasRange(),
+-        disabledReason: "Select content to cut",
++        enabled: (context.hasRange ?? ed.hasRange()) || context.objectSelected || (ed.objectSelection?.mode === "selected"),
++        disabledReason: "Select a range or a picture to cut",
+         run: () => ed.cut(),
+       },
+       {
+@@ -146,8 +152,8 @@ export function createPalette(ed) {
+         group: "Clipboard",
+         kw: "",
+         contextMenu: true,
+-        enabled: context.hasRange ?? ed.hasRange(),
+-        disabledReason: "Select content to copy",
++        enabled: (context.hasRange ?? ed.hasRange()) || context.objectSelected || (ed.objectSelection?.mode === "selected"),
++        disabledReason: "Select a range or a picture to copy",
+         run: () => ed.copySelection(),
+       },
+       {
 @@ -731,7 +737,12 @@ export function createPalette(ed) {
      // id it already has instead of shipping ungated (`SKILL` §10: fix the pattern).
      // Then to the CONTAINER's grant for deciding a tracked change, which the host
@@ -177,6 +230,99 @@ index 104a53a..64ee0c4 100644
    }
  
    return { cmdInput, cmdList, cmdPalette, editorCommands, searchTrigger };
+diff --git a/webapp/src/editor_pointer.mjs b/webapp/src/editor_pointer.mjs
+index 1c6a76e..d022bcc 100644
+--- a/webapp/src/editor_pointer.mjs
++++ b/webapp/src/editor_pointer.mjs
+@@ -669,7 +669,88 @@ export function createPointer(ed) {
+     return embedMarker(runsJson) + runsToHtml(runs, outline);
+   }
+ 
++/** The marker string that a copied object leaves in the clipboard's
++ *  `text/plain` fragment (`copySelectedObject`). */
++const OBJECT_MARKER_PREFIX = "opendoc-clipboard-object:";
++
++/** Encodes bytes as a base64 string without loading the whole chunk into a
++ *  single argument. The object can be several hundred KB; `String.fromCharCode`
++ *  applied wholesale throws on larger images. */
++function objectBytesToBase64(bytes) {
++  let binary = "";
++  const CHUNK = 0x8000;
++  const array = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
++  for (let i = 0; i < array.length; i += CHUNK) {
++    binary += String.fromCharCode.apply(null, Array.from(array.subarray(i, i + CHUNK)));
++  }
++  return btoa(binary);
++}
++
++/** The `text/html` fragment this editor writes for a copied picture. It
++ *  carries the image as a data URI (so Word and browsers paste the picture
++ *  itself) plus the marker in a comment (so this editor can recognise its own
++ *  paste and restore the object's size). */
++function objectCopyHtml(mediaType, bytes, sizePx) {
++  const src = `data:${mediaType};base64,${objectBytesToBase64(bytes)}`;
++  const width = Math.max(1, Math.round(sizePx?.widthPx ?? 0));
++  const height = Math.max(1, Math.round(sizePx?.heightPx ?? 0));
++  return `<!--${OBJECT_MARKER_PREFIX}${btoa(JSON.stringify(sizePx ?? null))}-->`
++    + `<img src="${src}" width="${width}" height="${height}" alt="">`;
++}
++
++/** Copies the selected object to the clipboard, or says why it cannot. Sized
++ *  the object's own w×h, so a paste restores exactly what was selected. */
++async function copySelectedObject(event = null) {
++  const selection = ed.objectSelection;
++  const node = selection?.node;
++  if (!node || !ed.doc) return false;
++  const pick = () => ed.doc.pictureMediaType?.(node) ?? null;
++  const mediaType = pick();
++  const bytes = mediaType ? ed.doc.pictureBytes?.(node) : null;
++  if (!mediaType || !bytes) {
++    // Shapes and text boxes have no media; the engine exposes no XML carrier
++    // for them yet. Say so rather than lose the object silently.
++    ed.setStatus("Only pictures can be copied for now", "error");
++    return false;
++  }
++  const rect = ed.doc.objectRect?.(node) ?? [];
++  const widthPx = Math.max(1, Math.round((rect[3] ?? 0) * 635 / 9525));
++  const heightPx = Math.max(1, Math.round((rect[4] ?? 0) * 635 / 9525));
++  const size = { widthPx, heightPx };
++  const html = objectCopyHtml(mediaType, bytes, size);
++  const marker = `${OBJECT_MARKER_PREFIX}${btoa(JSON.stringify(size))}`;
++  if (event?.clipboardData) {
++    event.preventDefault();
++    event.clipboardData.setData("text/html", html);
++    event.clipboardData.setData("text/plain", marker);
++    ed.setStatus("Copied picture");
++    return true;
++  }
++  try {
++    if (window.ClipboardItem && navigator.clipboard?.write) {
++      // The image itself for other apps (Word, browsers, image editors)…
++      await navigator.clipboard.write([
++        new ClipboardItem({
++          "text/html": new Blob([html], { type: "text/html" }),
++          "text/plain": new Blob([marker], { type: "text/plain" }),
++          [mediaType]: new Blob([bytes], { type: mediaType }),
++        }),
++      ]);
++      ed.setStatus("Copied picture");
++      return true;
++    }
++    await navigator.clipboard.writeText(marker);
++    ed.setStatus("Copied picture");
++    return true;
++  } catch (err) {
++    console.warn("object clipboard write failed:", err);
++    ed.setStatus("Clipboard write was blocked by the browser", "err");
++    return false;
++  }
++}
++
+   async function copySelection(event = null) {
++    if (ed.objectSelection?.mode === "selected") return copySelectedObject(event);
+     const text = selectionText();
+     if (!text) return;
+     const html = selectionRichHtml();
 diff --git a/webapp/src/editor_save.mjs b/webapp/src/editor_save.mjs
 index aad221b..6908503 100644
 --- a/webapp/src/editor_save.mjs
