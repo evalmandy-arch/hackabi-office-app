@@ -68,7 +68,7 @@
         <ListCell>
           <Checkbox
             class="shrink-0"
-            :class="selections.size > 0 || selections.has(row.name) ? '' : 'invisible group-hover:visible'"
+            :class="selections.size > 0 || selections.has(row.name) ? '' : 'invisible group-hover:visible [@media(hover:none)]:visible'"
             :model-value="selections.has(row.name)"
             :aria-label="__('Select {0}', [row.file_name])"
             @click.stop="props.toggleSelection(row, $event)"

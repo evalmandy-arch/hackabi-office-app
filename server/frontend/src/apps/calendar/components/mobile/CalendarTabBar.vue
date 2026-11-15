@@ -143,5 +143,5 @@ const openProfile = () => {
 
 // Creating is a query the calendar view answers, the way mail's compose is a route:
 // the bar stands outside the view that owns the event modal.
-const openCreate = () => router.replace({ query: { ...route.query, new: '1' } })
+const openCreate = () => router.push({ query: { ...route.query, new: '1' } })
 </script>

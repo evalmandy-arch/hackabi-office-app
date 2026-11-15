@@ -41,8 +41,8 @@
 				variant="ghost"
 				class="ml-2"
 				:label="__('Send')"
-				:disabled="isRecipientsEmpty || isUploading"
-				@click="sendMail()"
+				:disabled="isUploading"
+				@click="sendFromHeader"
 			>
 				<template #icon>
 					<SendHorizontal class="text-ink-gray-5 size-5" />
@@ -154,6 +154,7 @@
 										__('Bcc')
 									}}</span>
 									<RecipientInput
+										ref="bccInput"
 										v-model="mail.bcc"
 										field="bcc"
 										:suggestions-to="bccSuggestions"
@@ -293,8 +294,9 @@ import type { Attachment, Identity } from '@/apps/mail/types'
 const router = useRouter()
 
 const textEditor = useTemplateRef<{ $el?: HTMLElement; editor?: any }>('textEditor')
-const toInput = useTemplateRef<{ setFocus: () => void }>('toInput')
-const ccInput = useTemplateRef<{ setFocus: () => void }>('ccInput')
+const toInput = useTemplateRef<{ setFocus: () => void; commitTyped: () => boolean }>('toInput')
+const ccInput = useTemplateRef<{ setFocus: () => void; commitTyped: () => boolean }>('ccInput')
+const bccInput = useTemplateRef<{ setFocus: () => void; commitTyped: () => boolean }>('bccInput')
 const subjectInput = useTemplateRef<HTMLInputElement>('subjectInput')
 const fileInput = useTemplateRef<HTMLInputElement>('fileInput')
 const scroller = useTemplateRef<HTMLElement>('scroller')
@@ -325,7 +327,12 @@ let leaving = false
 const closeCompose = () => {
 	if (leaving) return
 	leaving = true
-	router.back()
+	// Back is the close: the page is opened with a push, so the same gesture is the
+	// system back. With nothing behind it — a reload, or a link straight into the
+	// composer — back() goes nowhere and Close reads as dead, so fall back to the
+	// mail front door, which already redirects to the first mailbox.
+	if (window.history.state?.back) router.back()
+	else router.replace('/mail')
 }
 
 const {
@@ -356,6 +363,21 @@ const {
 })
 
 const { height: viewportHeight, top: keyboardTop } = useKeyboardInsets()
+
+/**
+ * Send, from the phone's header.
+ *
+ * An address that was typed is only a recipient once something commits it — Return,
+ * a tap on its suggestion row, or leaving the field. Until then `mail.to` is empty,
+ * which used to disable this button; and a disabled button cannot be tapped, so the
+ * tap that was meant to send the mail did nothing at all and the address stayed loose
+ * text in the field. Commit first, then send. `sendMail` still refuses on an empty
+ * recipient list, and says so in a toast.
+ */
+const sendFromHeader = () => {
+	for (const field of [toInput.value, ccInput.value, bccInput.value]) field?.commitTyped?.()
+	sendMail()
+}
 
 // Hold the document still for as long as this page is open.
 //

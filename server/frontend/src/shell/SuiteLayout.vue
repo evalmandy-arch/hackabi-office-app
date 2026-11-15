@@ -1,5 +1,10 @@
 <template>
-  <div class="flex h-screen flex-col bg-surface-base">
+  <!-- dvh, not vh: every phone layout inside the shell sizes itself with h-dvh
+       (mail's DefaultLayout, calendar's CalendarLayout) and mail's tab bar states
+       the assumption out loud. A 100vh shell is taller than what a phone browser
+       actually shows, so those layouts were a whole browser-chrome taller than
+       their container and the bottom bars rode underneath it. -->
+  <div class="flex h-dvh flex-col bg-surface-base">
     <main class="min-h-0 flex-1 overflow-auto">
       <slot />
     </main>

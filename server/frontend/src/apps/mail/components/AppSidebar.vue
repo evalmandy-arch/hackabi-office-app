@@ -69,14 +69,14 @@
 											<Button variant="ghost" class="!bg-transparent" @click.stop>
 												<template #icon>
 													<Ellipsis
-														class="text-ink-gray-6 invisible h-4 w-4 group-hover:visible"
+														class="text-ink-gray-6 invisible h-4 w-4 group-hover:visible [@media(hover:none)]:visible"
 													/>
 												</template>
 											</Button>
 										</Dropdown>
 										<span
 											class="text-ink-gray-4 mr-2 text-sm"
-											:class="{ 'group-hover:hidden': item.menuOptions }"
+											:class="{ 'group-hover:hidden [@media(hover:none)]:hidden': item.menuOptions }"
 										>
 											{{ item.suffix }}
 										</span>

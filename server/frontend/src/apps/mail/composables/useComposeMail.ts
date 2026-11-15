@@ -310,11 +310,14 @@ export const useComposeMail = (options: ComposeMailOptions) => {
 
 		sendMode.value = sendAt ? 'scheduled' : 'undo'
 		isSavingDraft.value = false
-		close()
+		// The draft saves settle BEFORE the composer closes. On the phone the composer is a page,
+		// so close() is a route change: nothing closes the page until those requests are done, and
+		// the send has to be dispatched while the screen that owns it is still alive.
 		if (createMail.loading) await createMail.promise
 		if (updateDraft.loading) await updateDraft.promise
 
 		sentAs = scopeAccountId.value
+		close()
 		if (mail.id) updateDraft.submit({ submit: true, send_at: sendAt, undo_send: !sendAt })
 		else createMail.submit({ save_as_draft: false, send_at: sendAt, undo_send: !sendAt })
 	}
