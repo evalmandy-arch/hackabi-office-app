@@ -127,7 +127,7 @@ async function refreshInfo(): Promise<void> {
 async function readDocument(): Promise<ArrayBuffer> {
   const response = await fetch(
     `/api/method/suite.drive.api.files.get_file_content?entity_name=${encodeURIComponent(props.id)}&trigger_download=0`,
-    { credentials: 'include', headers: { Accept: 'application/octet-stream' } },
+    { credentials: 'include', headers: { Accept: 'application/octet-stream' }, cache: 'no-store' },
   )
   if (!response.ok) {
     throw new Error(`Could not fetch the document (${response.status})`)
