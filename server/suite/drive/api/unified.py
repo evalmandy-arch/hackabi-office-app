@@ -1,0 +1,99 @@
+"""File endpoints for the isolated Office editors (Casual Docs, Sheets, Slides).
+
+The editors run as separate bundles in the browser and talk to these endpoints
+instead of holding Drive tokens. Every call goes through Drive's own permission
+helpers, and saves are written atomically through the ONLYOFFICE save path so
+there is one storage writer per file.
+"""
+
+import hashlib
+
+import frappe
+from frappe import _
+from frappe.utils import now_datetime
+
+from suite.drive.api.office import _save
+from suite.drive.api.permissions import user_has_permission
+
+# Editors stream the whole document in one request. Keep a hard ceiling so a
+# runaway client cannot exhaust disk or memory.
+MAX_EDITOR_FILE_SIZE = 100 * 1024 * 1024
+
+ZIP_MAGIC = b"PK\x03\x04"
+
+
+def _get_file(file: str, permission: str):
+	doc = frappe.get_doc("File", file)
+	if not user_has_permission(doc, permission):
+		frappe.throw(_("You do not have access to this file."), frappe.PermissionError)
+	return doc
+
+
+def _check_docx(doc):
+	if not (doc.file_name or "").lower().endswith(".docx"):
+		frappe.throw(_("This editor only opens DOCX documents."), frappe.ValidationError)
+
+
+def _request_bytes() -> bytes:
+	"""Read the saved document from either multipart or a raw body.
+
+	Multipart is what the browser host sends (and what Frappe parses natively);
+	the raw-body branch keeps scripted callers working without a form.
+	"""
+	upload = frappe.request.files.get("document")
+	if upload is not None:
+		return upload.stream.read() or b""
+	return frappe.request.get_data(cache=False) or b""
+
+
+@frappe.whitelist()
+def document_info(file: str):
+	"""Metadata the editor needs before it fetches the bytes."""
+	doc = _get_file(file, "read")
+	_check_docx(doc)
+	return {
+		"name": doc.name,
+		"file_name": doc.file_name,
+		"file_size": doc.file_size,
+		"content_hash": doc.content_hash,
+		"modified": str(doc.modified),
+	}
+
+
+@frappe.whitelist()
+def save_docx(file: str, expected_content_hash: str | None = None):
+	"""Replace a DOCX in place from the request body.
+
+	``expected_content_hash`` implements optimistic concurrency: if the stored
+	hash moved since the editor opened the file, the save is refused so the
+	client reloads instead of overwriting someone else's revision.
+	"""
+	doc = _get_file(file, "write")
+	_check_docx(doc)
+
+	if expected_content_hash and doc.content_hash and expected_content_hash != doc.content_hash:
+		frappe.throw(
+			_("This document changed on the server. Reload it before saving."),
+			frappe.ValidationError,
+		)
+
+	data = _request_bytes()
+	if not data:
+		frappe.throw(_("The save request was empty."), frappe.ValidationError)
+	if len(data) > MAX_EDITOR_FILE_SIZE:
+		frappe.throw(_("This document is too large to save."), frappe.ValidationError)
+	if not data.startswith(ZIP_MAGIC):
+		frappe.throw(_("The uploaded document is not a valid DOCX package."), frappe.ValidationError)
+
+	_save(file, data)
+
+	updated = frappe.db.get_value(
+		"File", file, ["content_hash", "modified", "file_size"], as_dict=True
+	)
+	return {
+		"content_hash": updated.content_hash,
+		"modified": str(updated.modified),
+		"file_size": updated.file_size,
+		"sha256": hashlib.sha256(data).hexdigest(),
+		"saved_at": now_datetime().isoformat(),
+	}

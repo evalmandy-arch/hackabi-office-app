@@ -33,6 +33,16 @@ export const routes: RouteRecordRaw[] = [
         props: true,
         meta: { documentPage: true, allowGuest: true },
       },
+      {
+        // DOCX files opened with the Casual Docs engine. Kept as its own route
+        // so the existing Writer/ONLYOFFICE path stays untouched until the
+        // engine passes the compatibility corpus.
+        path: 'docx/:id/:slug?',
+        name: 'writer-docx',
+        component: () => import('@/apps/writer/pages/CasualDocument.vue'),
+        props: true,
+        meta: { documentPage: true },
+      },
     ],
   },
 ]
