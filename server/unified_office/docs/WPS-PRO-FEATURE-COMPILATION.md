@@ -1,5 +1,7 @@
 # WPS Pro feature compilation — app by app, source by source
 
+> **Engine pivot (2026-11-15):** the owned editors are OpenDoc/OpenCalc/OpenPresent (CasualOffice Rust/WASM), not Casual Docs/Sheets/Slides — decided in `docs/ENGINE-DECISION.md` after a feasibility comparison that included GenOffice. `docs/OPENDOC-PIVOT.md` tracks the migration of this plan. All Suite-side storage, auth and routing are unchanged; "Casual" references below name the earlier candidates and are historical.
+
 Status: **plan of record for the product build.** Every row answers one question:
 *where does this capability come from, and what do we do with it?*
 
@@ -24,8 +26,8 @@ unless it is marked **LIVE** in §0.
 | Piece | State |
 |---|---|
 | Suite shell (12 apps, router, registry) | **LIVE** on office.hackabi.com |
-| DOCX editor bundle (Casual Docs, pinned) | **BUILT + DEPLOYED** — 17 MB, 38 files, rebuilt from the pin on the Linux host |
-| DOCX save path (`document_info`, `save_docx`) | **PROVEN** — 21/21 checks on three real DOCX files (`scripts/verify-unified-api.py`); UI round trip pending a login session |
+| DOCX editor engine (OpenDoc, pinned + host-I/O patch) | **BUILD IN FLIGHT** — wasm build from `5ac261c`; see `docs/OPENDOC-PIVOT.md` |
+| DOCX save path (`document_info`, `save_docx`) | **PROVEN** — 21/21 checks on three real DOCX files (`scripts/verify-unified-api.py`); round trip proven in browser for Casual Docs; OpenDoc re-verification pending build |
 | XLSX / PPTX / PDF / Pages / Sign / AI bundles | **ABSENT** |
 | Mobile | Android WebView shell + APK CI; not pointed at office; per-app mobile flows untested |
 | Desktop | **ABSENT** (no Tauri wrapper in repo) |

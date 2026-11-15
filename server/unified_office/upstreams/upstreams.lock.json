@@ -111,7 +111,8 @@
       "commit_date": "2026-11-05T22:45:05Z",
       "license": "Apache-2.0",
       "maturity": "pre-release; Rust/WASM engine",
-      "role": "DOCX/ODT loss-aware import/export, layout/render, headless and WASM engine candidate; benchmark before replacing Casual Docs."
+      "role": "DOCX engine for Writer (selected 2026-11-15, docs/ENGINE-DECISION.md). Ships via patches/opendoc/0001-host-io-contract.patch, applied at build; see that file and its README.",
+      "patch": "patches/opendoc/0001-host-io-contract.patch"
     },
     "opencalc": {
       "repo": "CasualOffice/opencalc",
@@ -122,7 +123,7 @@
       "commit_date": "2026-11-06T18:56:00Z",
       "license": "Apache-2.0",
       "maturity": "alpha; Rust/WASM engine with embeddable custom element",
-      "role": "XLSX/XLSM/ODS compatibility engine and embeddable editor candidate; do not claim parity without corpus tests."
+      "role": "XLSX/XLSM/ODS engine for Sheets M3 (selected 2026-11-15, docs/ENGINE-DECISION.md). Corpus-verification required before Sheets ships. Host-I/O bridge patch expected for M3, mirroring patches/opendoc."
     },
     "openpresent": {
       "repo": "CasualOffice/openpresent",
@@ -133,7 +134,7 @@
       "commit_date": "2026-11-08T23:06:36Z",
       "license": "Apache-2.0",
       "maturity": "pre-alpha; Rust/WASM engine; fidelity-first",
-      "role": "PPTX package preservation, parser/serializer and compatibility-report candidate; do not replace Slides UI yet."
+      "role": "PPTX engine for Slides M4 (selected 2026-11-15, docs/ENGINE-DECISION.md). Corpus-verification required before Slides ships. Host-I/O bridge patch expected for M4, mirroring patches/opendoc."
     },
     "openseal": {
       "repo": "CasualOffice/openseal",

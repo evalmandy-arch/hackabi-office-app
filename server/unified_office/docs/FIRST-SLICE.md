@@ -1,4 +1,12 @@
-# Slice 1 — Casual Docs inside Suite Writer
+# Slice 1 — DOCX engines inside Suite Writer (superseded by OpenDoc)
+
+> **Engine pivot (2026-11-15).** The Writer DOCX engine was swapped from
+> Casual Docs to **OpenDoc** (`CasualOffice/opendoc`, Rust/WASM) — see
+> `docs/ENGINE-DECISION.md` and `docs/OPENDOC-PIVOT.md`. The Suite-side
+> architecture (Drive storage, `save_docx` with SHA-256 optimistic
+> concurrency, `get_file_content` freshness fix) did not change; what
+> changed is the engine behind the iframe and its I/O contract.
+> This document is the Casual Docs record for that integration.
 
 The first vertical slice of the unified workspace: a real DOCX engine inside the
 existing Suite shell, backed by the existing Drive file store. Nothing here

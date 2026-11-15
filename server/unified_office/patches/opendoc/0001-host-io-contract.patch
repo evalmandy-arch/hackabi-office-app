@@ -1,0 +1,267 @@
+diff --git a/webapp/src/capabilities.mjs b/webapp/src/capabilities.mjs
+index 90c1716..f0b2b2d 100644
+--- a/webapp/src/capabilities.mjs
++++ b/webapp/src/capabilities.mjs
+@@ -959,6 +959,11 @@ export function hostConfig(view = globalThis) {
+     // `direct` | `deny` | a proxy URL with `{url}`). Verbatim here; read by
+     // `picture_url.mjs`'s `resolveRemoteImagePolicy`, which fails closed.
+     remoteImages: get("remoteImages"),
++    // The host's opt-in to the host-document-IO seam (`?hostIo=1`): the
++    // editor hands saves' bytes to the host over the transport instead of
++    // downloading them, and the host may push bytes in. ForSuite only ever opens
++    // the editor with this on, and without it the page behaves as upstream.
++    hostIo: get("hostio") === "1" || get("hostio") === "0" ? get("hostio") === "1" : null,
+     // Which model AI features use (`?aiProvider=host` or `off`, `docs/183` §3.8):
+     // `host` sends requests to the host over `postMessage`, `off` withdraws AI,
+     // bring-your-own key included. Absent: the in-process host's, or BYOK when
+diff --git a/webapp/src/editor_palette.mjs b/webapp/src/editor_palette.mjs
+index 104a53a..5aa2c27 100644
+--- a/webapp/src/editor_palette.mjs
++++ b/webapp/src/editor_palette.mjs
+@@ -54,6 +54,12 @@ export function createPalette(ed) {
+       { id: "file.new", label: "New blank document", group: "File", kw: "new blank empty create start untitled document", noDoc: true, enabled: hostCapabilities().has("new"), disabledReason: t("capability.embedded"), run: () => void ed.newBlankDocument() },
+       { id: "file.open", label: "Open…", group: "File", kw: "load docx odt json txt", noDoc: true, enabled: hostCapabilities().has("open"), disabledReason: t("capability.embedded"), run: () => ed.fileEl.click() },
+       { id: "file.save", label: "Save", group: "File", kw: "export download", enabled: ed.HOST_CAPS.has("save"), disabledReason: t("capability.notGranted"), run: () => ed.saveDocument() },
++      // Host document I/O — the two mirror of File ▸ Open and File ▸ Save. They
++      // carry bytes between the editor and the HOST's store; they never appear
++      // in the palette (hostOnly), so their labels are ASCII-only internal
++      // names and English is not a user string anywhere.
++      { id: "host.io.open", label: "host open", group: "File", kw: "", noDoc: true, hostOnly: true, enabled: ed.HOST_CAPS.has("open"), disabledReason: t("capability.notGranted"), run: (bytes, name) => void ed.openBytes(bytes, typeof name === "string" && name.trim() ? name.trim() : "document.docx") },
++      { id: "host.io.export", label: "host export", group: "File", kw: "", hostOnly: true, enabled: !!ed.doc && ed.HOST_CAPS.has("save"), disabledReason: !ed.doc ? "No document is open" : t("capability.notGranted"), run: () => ed.exportDocumentBytesForHost("save") },
+       ...exportCommands(ed.exportDocumentAs, ed.HOST_CAPS.has("download"), t("capability.notGranted"), ed.doc ? ed.doc.availableExportFormats() : null),
+       // Reachable with no document open, because the case it exists for is
+       // arriving at a fresh tab after a crash (HF-011). Disabled WITH A REASON
+@@ -731,7 +737,12 @@ export function createPalette(ed) {
+     // id it already has instead of shipping ungated (`SKILL` §10: fix the pattern).
+     // Then to the CONTAINER's grant for deciding a tracked change, which the host
+     // contract has always required `edit` for (HF-199, `review_authority.mjs`).
+-    return narrowDecisionsToContainer(ed.SESSION.narrow(cmds.filter((command) => ed.doc || command.noDoc)), ed.HOST_CAPS);
++    // A host surface keeps its own rows; the palette never shows them (they
++    // would render as two inert rows there and confuse users). Everything else
++    // about the contract still flows — host rows included — because the host
++    // still reaches them through execute/query.
++    const shown = context.surface === "host" ? cmds : cmds.filter((command) => command.hostOnly !== true);
++    return narrowDecisionsToContainer(ed.SESSION.narrow(shown.filter((command) => ed.doc || command.noDoc)), ed.HOST_CAPS);
+   }
+ 
+   return { cmdInput, cmdList, cmdPalette, editorCommands, searchTrigger };
+diff --git a/webapp/src/editor_save.mjs b/webapp/src/editor_save.mjs
+index aad221b..7c6d0b8 100644
+--- a/webapp/src/editor_save.mjs
++++ b/webapp/src/editor_save.mjs
+@@ -5,6 +5,7 @@ import { downloadBytes } from "./save_formats.mjs";
+ import { findingTotals } from "./compat_findings.mjs";
+ import { downloadNameForFormat } from "./format_io.mjs";
+ import { ensurePdfSavePlanner, needsPdfSavePlanner } from "./pdf_module.mjs";
++import { hostConfig } from "./capabilities.mjs";
+ 
+ /** Installs this domain on the editor context `ed` (docs/177) and returns what the rest
+  *  of the editor calls. Runs once, from `main.js`, at the point this code used to sit. */
+@@ -25,6 +26,44 @@ export function createSave(ed) {
+     return undefined;
+   }
+ 
++  /** The bytes the exact/preserve fallback produces for the CURRENT source
++   *  format — the host's Save path: it goes to the host's own store via the
++   *  `host.io.export` command, never to a download. Mirrors writeExport's
++   *  selection of modes; the bytes are copied into a host-owned Uint8Array
++   *  before the engine frees its buffer. Returns `{intent, format, name,
++   *  mime, bytes, report}` as a host-facing `value`. */
++  function exportDocumentBytesForHost(intent = "save") {
++    if (!ed.doc) return null;
++    const format = ed.currentSourceFormat || "org.openxmlformats.wordprocessingml.document";
++    try {
++      let artifact;
++      try {
++        artifact = ed.doc.exportAs(format, "exact_if_unchanged");
++      } catch {
++        artifact = ed.doc.exportAs(format, "preserve_when_safe");
++      }
++      const bytes = Uint8Array.from(new Uint8Array(artifact.bytes));
++      const report = artifact.reportJson;
++      const mimeType = artifact.mimeType;
++      const extension = artifact.suggestedExtension;
++      artifact.free();
++      ed.markDocumentSaved();
++      return {
++        value: {
++          intent,
++          format,
++          name: downloadNameForFormat(ed.currentName, extension),
++          mime: mimeType,
++          bytes,
++          report: typeof report === "string" ? report : "",
++        },
++      };
++    } catch (err) {
++      ed.setStatus(`Save failed: ${err?.message ?? err}`, "error");
++      throw err;
++    }
++  }
++
+   function writeExport(targetFormat, intent) {
+     try {
+       let artifact;
+@@ -41,8 +80,26 @@ export function createSave(ed) {
+       const mimeType = artifact.mimeType;
+       const extension = artifact.suggestedExtension;
+       const report = artifact.reportJson;
++      // A copy we own before the engine frees its buffer.
++      const copied = Uint8Array.from(new Uint8Array(bytes));
+       const findings = findingTotals(report).headline; // the chip's count: Word's bookkeeping excluded (FID-FW-01)
+       artifact.free();
++      // Host-owned storage (`?hostIo=1`): the host took over Save, and the
++      // bytes go over the host transport instead of a download. The findings
++      // panel is still the honest picture of what the save carried, so it is
++      // shown the same way.
++      if (hostConfig().hostIo === true) {
++        ed.hostSession?.noteWriteBytes(intent, {
++          format: targetFormat,
++          name: downloadNameForFormat(ed.currentName, extension),
++          mime: mimeType,
++          bytes: copied,
++          report: typeof report === "string" ? report : "",
++        });
++        ed.markDocumentSaved();
++        ed.compatFindings.show(report, "export");
++        return;
++      }
+       const saved = downloadBytes(bytes, mimeType, downloadNameForFormat(ed.currentName, extension), document);
+       ed.hostSession?.noteWrite(intent, { format: targetFormat, name: saved, bytes: bytes.length });
+       ed.markDocumentSaved();
+@@ -65,5 +122,5 @@ export function createSave(ed) {
+   ed.saveBtn?.addEventListener("click", saveDocument);
+ 
+   /** Moves the caret to an engine Caret result (document bounds). Shift extends. */
+-  return { exportDocumentAs, saveDocument };
++  return { exportDocumentAs, saveDocument, exportDocumentBytesForHost };
+ }
+diff --git a/webapp/src/host_contract.mjs b/webapp/src/host_contract.mjs
+index 99a163d..18d6f22 100644
+--- a/webapp/src/host_contract.mjs
++++ b/webapp/src/host_contract.mjs
+@@ -134,6 +134,14 @@ export const HOST_EVENTS = Object.freeze([
+   Object.freeze({ name: "selection", detail: Object.freeze(["anchor", "focus", "hasRange"]) }),
+   Object.freeze({ name: "save", detail: Object.freeze(["format", "name", "bytes"]) }),
+   Object.freeze({ name: "export", detail: Object.freeze(["format", "name", "bytes"]) }),
++  // The byte-carrying event for host-owned storage, emitted by the editor's
++  // save/export path instead of the visitor's download when the host opened
++  // the document with `?hostIo=1`. `bytes` is a `Uint8Array`; `report` is the
++  // engine's compatibility report JSON as a string. Same-origin hosts may hold
++  // `window.opendoc` and receive this directly; other hosts receive it over
++  // `postMessage` like every other event, which is why it does not live in
++  // `PROTOCOL.requests` (it is emitter-side only).
++  Object.freeze({ name: "export-bytes", detail: Object.freeze(["intent", "format", "name", "mime", "bytes", "report"]) }),
+   Object.freeze({ name: "error", detail: Object.freeze(["code", "message", "command"]) }),
+   Object.freeze({
+     name: "refusal",
+@@ -263,6 +271,15 @@ export const COMMAND_CONTRACT = Object.freeze([
+   exact("file.new", "new"),
+   exact("file.open", "open"),
+   exact("file.save", "save"),
++  // Host document I/O (`docs/126` phase 2, added as an extension of contract v1:
++  // all additive, so no contract bump). A host that carries its own storage
++  // does both directions itself — `host.io.open` loads the bytes the host
++  // holds (the same path File ▸ Open uses), `host.io.export` exports the bytes
++  // out instead of downloading. The bytes travel on the `value` of the
++  // `execute` result, or as the `export-bytes` event's detail, never as one of
++  // a command's own args — args are one verb each and bytes are content.
++  exact("host.io.open", "open"),
++  exact("host.io.export", "save"),
+   // Every export writes a file the visitor keeps, so all nine are the one
+   // `download` grant. Whether the ENGINE can write a given format is a different
+   // question and belongs to the registry's `enabled`/`disabledReason` — "not
+diff --git a/webapp/src/host_session.mjs b/webapp/src/host_session.mjs
+index ef863f8..0fd74f9 100644
+--- a/webapp/src/host_session.mjs
++++ b/webapp/src/host_session.mjs
+@@ -377,7 +377,13 @@ export function createHostSession({
+       const before = statusSeq;
+       executing += 1;
+       try {
+-        await descriptor.run(...(Array.isArray(args) ? args : [args]));
++        const ran = await descriptor.run(...(Array.isArray(args) ? args : [args]));
++        // A registry command may hand something to the host — the bytes a
++        // host.io.export asked for, for instance. The result carries it as
++        // `value`; a command that returns nothing is unchanged.
++        if (ran && typeof ran === "object" && ran.value !== undefined) {
++          return Object.freeze({ ...ok(commandId, revision()), value: ran.value });
++        }
+       } catch (err) {
+         return refuse(
+           no(commandId, "threw", String(err?.message ?? err), { revision: revision() }),
+@@ -493,6 +499,25 @@ export function createHostSession({
+       });
+     },
+ 
++    /** The bytes a save or export produced, for a host that opened the document
++     *  with `?hostIo=1` (host-owned storage). Unlike `noteWrite`, this carries
++     *  the content: the host is the authoritative store, so nothing downloads —
++     *  it receives `{intent, format, name, mime, bytes, report}` on the
++     *  `export-bytes` event instead. `bytes` is a `Uint8Array`; `report` is the
++     *  engine's compatibility report JSON as a string. Nothing about the O(1)
++     *  bound changes: the bytes already exist, we hand the reference over. */
++    noteWriteBytes(intent, detail) {
++      if (intent !== "save" && intent !== "export") return;
++      emit("export-bytes", {
++        intent: String(intent ?? ""),
++        format: String(detail?.format ?? ""),
++        name: String(detail?.name ?? ""),
++        mime: String(detail?.mime ?? ""),
++        bytes: detail?.bytes,
++        report: typeof detail?.report === "string" ? detail.report : "",
++      });
++    },
++
+     /** Something went wrong that was not a command's refusal. */
+     noteError(code, message, command = null) {
+       emit("error", { code: String(code), message: String(message ?? ""), command });
+diff --git a/webapp/src/main.js b/webapp/src/main.js
+index 502efe6..5a194fb 100644
+--- a/webapp/src/main.js
++++ b/webapp/src/main.js
+@@ -653,6 +653,7 @@ const ed = {
+   get runningEditBand() { return runningEditBand; }, set runningEditBand(v) { runningEditBand = v; },
+   get runningEditPage() { return runningEditPage; }, set runningEditPage(v) { runningEditPage = v; },
+   get runningEditPageOrView() { return runningEditPageOrView; },
++  get exportDocumentBytesForHost() { return exportDocumentBytesForHost; },
+   get saveBtn() { return saveBtn; },
+   get saveDocument() { return saveDocument; },
+   get saveFormatEl() { return saveFormatEl; },
+@@ -2908,7 +2909,7 @@ function applyFontFamily(family) {
+  *  downloads it. Saving back to the source format preserves unchanged bytes where
+  *  safe; a different target uses the semantic writer. Shared by the Save button,
+  *  the ⌘S shortcut, and the File ▸ Export-as menu entries. */
+-const { exportDocumentAs, saveDocument } = createSave(ed);
++const { exportDocumentAs, saveDocument, exportDocumentBytesForHost } = createSave(ed);
+ const { navByViewport, navToPosition, selectAll } = createSelectionCommands(ed);
+ const {
+   commitComposedText, cut, editorTextInputEvent, hidePasteOptions, paste, pasteAsText,
+@@ -2984,7 +2985,7 @@ startDockManager(ed);
+ // what a person can, and the gate runs before dispatch. `ai` is `editor.ai` (`docs/181` §4.4).
+ hostSession = createHostSession({
+   capabilities: HOST_CAPS,
+-  registry: () => editorCommands({ surface: "palette" }),
++  registry: () => editorCommands({ surface: "host" }),
+   withheldMessage: () => t("capability.notGranted"),
+   revision: () => (revisionUnreadable ? null : currentRevision),
+   dirty: () => documentIsDirty(),
+diff --git a/webapp/tests/host_contract.test.mjs b/webapp/tests/host_contract.test.mjs
+index 4b1a760..ada92d1 100644
+--- a/webapp/tests/host_contract.test.mjs
++++ b/webapp/tests/host_contract.test.mjs
+@@ -160,6 +160,14 @@ test("every declared event's detail is exactly what the session emits", async ()
+   session.noteSelection();
+   session.noteWrite("save", { format: "docx", name: "a.docx", bytes: 12 });
+   session.noteWrite("export", { format: "pdf", name: "a.pdf", bytes: 34 });
++  // The host-I/O byte event: the host storage path's save.
++  session.noteWriteBytes("save", {
++    format: "docx",
++    name: "a.docx",
++    mime: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
++    bytes: new Uint8Array([1, 2, 3]),
++    report: "{}",
++  });
+   session.noteError("threw", "why", "edit.undo");
+   session.noteAiDecision({ previewId: 3, decision: "accepted", revision: 7, reason: null });
+   // The provider channel's request (`docs/183` §3.8), driven the way the provider service drives it.
