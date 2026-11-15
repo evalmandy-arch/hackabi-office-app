@@ -251,7 +251,14 @@ async function open() {
           revision = event.revision
           dirty.value = false
         }
-        if (event.type === 'error') error.value = event.message
+        // The editor's own Cmd/Ctrl+S path swallows the write error and
+        // reports it as a generic 'error' event, so route that same message to
+        // the conflict banner rather than the full-screen error panel; only we
+        // know it is a save conflict, and the user's edits must stay on screen.
+        if (event.type === 'error') {
+          if (/changed on the server/i.test(event.message)) conflict.value = true
+          else error.value = event.message
+        }
         if (event.type === 'ready') ready.value = true
       },
     )

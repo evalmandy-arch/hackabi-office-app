@@ -75,7 +75,8 @@ a manifest of expected outcomes in `fixtures/docx/corpus.json`.
 | Harness written | yes |
 | Bundle built from pin | yes (17 MB, 38 files, deployed) |
 | Storage path proven on 3 real DOCX files | yes — 21/21, see `docs/FIRST-SLICE.md` |
-| Class 1 round trip through the **editor** | **not yet run** — needs a login session |
+| Class 1 round trip through the **editor** | **yes** — text added in the editor, one `w:t` grown by one run; `docx-part-diff`: 8 identical parts, 4 volatile/bookkeeping, 1 changed content part; no loss |
+| Class 1 in a second browser | pending in-browser conflict test |
 | Classes 2–25 | not run |
 | `.docm` refusal | not implemented |
 

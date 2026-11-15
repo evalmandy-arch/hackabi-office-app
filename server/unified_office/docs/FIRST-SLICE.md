@@ -105,11 +105,29 @@ Checklist — status at the time of writing:
       the stored file is byte-identical to what was sent, a stale
       `expected_content_hash` is refused, non-DOCX content and empty bodies are
       refused, and a user without Drive permission gets `PermissionError`
-- [ ] `/writer/docx/:id` renders the editor for a real Drive DOCX (needs a
-      login session)
-- [ ] text edit + Save from the UI changes the stored bytes and the hash
+- [x] **the editor renders and round-trips a real document in the browser**
+      (2026-11-15, `office.hackabi.com`): opened a seeded `.docx` through
+      `/writer/docx/:id`, typed a sentence, pressed Save, and the stored file
+      gained exactly that sentence (`word/document.xml` grew by one
+      `w:t` run; every other part byte-identical). Two editor-side defects
+      were fixed by that test: the host sent an **empty** CSRF header
+      (`window.frappe.csrf_token` doesn't exist in this shell;
+      `window.csrf_token` does), and one click issued **two** uploads
+      (`DocxEditorRef.save()` also fires `onSave`), now collapsed into one
+      in-flight write.
+- [x] **round-trip, part level** — `scripts/docx-part-diff.py` vs the original
+      on disk: 12 parts, 8 identical, 4 bookkeeping (`docProps/core.xml` gained
+      one `dcterms:modified`) and one content part changed (`word/document.xml`,
+      the edit). No part loss; see `docs/DOCX-CORPUS.md` class 1. The engine's
+      fidelity over the rest of the corpus is still unmeasured.
+- [x] **`get_file_content` no longer serves stale private bytes** — the
+      endpoint emitted `Cache-Control: public, max-age=3600`; an editor could
+      therefore mount a pre-save revision while `document_info` reported the
+      post-save hash. Sectored now: `max_age=0` for readers, `max-age=3600`
+      only for downloads; the page also fetches the document with `no-store`.
+- [x] `.docx` only — `save_docx` refuses non-DOCX content, empty bodies and
+      anything over 100 MB before touching storage (verify-unified-api.py)
 - [ ] two browsers: the first save wins, the second gets the conflict message
-- [ ] `.docx` only; other file types are refused by the endpoint
 - [x] the existing `/writer/w/:id` and `/office` paths are untouched — the new
       route is additive and the entry point is opt-in per file
 
@@ -130,8 +148,14 @@ because the first version of the verification script wrongly assumed SHA-256.
 - No thumbnail/preview regeneration for the edited DOCX.
 - Version history is Drive's; the editor does not show a revision list, and
   `_save` overwrites in place.
-- Unsupported OOXML parts are the engine's responsibility; a round-trip corpus
-  has not been run yet, so "no silent part loss" is not proven.
+- Unsupported OOXML parts are the engine's responsibility; a corpus run over
+  the full 25-class set has not been performed — only class 1 (plain text
+  edit + save + part-diff). So "no silent part loss" is measured once, not yet
+  proven everywhere.
+- In-editor collaboration: the Suite Hocuspocus v4 provider is not wired to a
+  Casual Docs v2 client (protocol compatibility is untested). The bundle
+  supports a clean single-writer revision model only: optimistic concurrency
+  refuses stale saves, and the UI offers reload.
 - Export to PDF still goes through the existing conversion endpoint, not the
   editor's own layout, so a PDF is not guaranteed to match what Writer showed.
 
