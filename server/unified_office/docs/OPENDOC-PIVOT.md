@@ -51,11 +51,12 @@ follow-up.
 
 ## What the Suite gets
 
-`/assets/suite/unified/opendoc/` static assets served same-origin; an iframe
-opened with `sandbox="allow-scripts allow-same-origin"` (no downloads, no
-modals, no popups) carrying `mode=edit`, `chrome=-brand,-band.file`,
-`hostIo=1`, `hostOrigin=<origin>`. The Vue page waits for the editor's
-`window.opendoc` session, calls `host.io.open` with the Drive bytes, and
+`/assets/suite/unified/opendoc/<build>/` static assets served same-origin; an
+iframe opened with `sandbox="allow-scripts allow-same-origin"` (no downloads, no
+modals, no popups) carrying `mode=owner`, `chrome=-brand,-band.file`,
+`hostIo=1`, `hostOrigin=<origin>`. The Vue page reads `current.json` to learn
+which build to mount, waits for the engine's `engine-ready` boot state, calls
+`host.io.open` with the Drive bytes, waits for the document to be painted, and
 subscribes `change` (dirty tracking) and `export-bytes` (the editor's save
 path) — both flows end at the same `writeBytes()` → `save_docx` with the
 expected hash. Conflicts behave exactly as before: `Reload latest` reloads
@@ -76,11 +77,63 @@ with no-store bytes.
 ## Build & verify
 
 ```bash
-# on the build host
+# on the build host (inside the /tmp/uo-build/unified_office layout)
 bash scripts/build-opendoc.sh            # clones pin, applies patch, wasm-pack
+bash scripts/nginx-editor-mime.sh        # .mjs MIME + gzip for the 28 MB wasm
+bash scripts/deploy-opendoc.sh <tgz>     # static tree into both containers
 # smoke
 open https://office.hackabi.com/writer/docx/20e8f1b01a/Owned-Writer-probecfc26c
 ```
+
+Build measured 2026-11-15 on the aarch64 host: 7m58s end to end, 442 files,
+54 MB on disk, `pkg/casual_doc_wasm_bg.wasm` 28,226,210 B raw / 12.9 MB
+gzipped. `build-info.txt` records the pin and the patch.
+
+### Two host-level defects found by running it (not by reading it)
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| "Failed to load module script … MIME type of `application/octet-stream`", editor never boots | nginx's stock `mime.types` has no `.mjs` entry, and the editor's entire runtime is `.mjs` | `zz-mime-mjs.conf` in `conf.d` (`types { application/javascript mjs; }`) |
+| 28 MB wasm downloaded at wire speed on every cold visit | `application/wasm` is absent from Frappe's `gzip_types` | add it (and `text/javascript`), `gzip on` already set: 28.2 MB → 12.9 MB |
+
+`scripts/nginx-editor-mime.sh` applies both idempotently and verifies the
+`Content-Encoding` header. It must be re-run after a container recreate because
+the edit lands in the container's generated `frappe.conf`.
+
+### Three more defects the first successful boot exposed
+
+The MIME fix above was necessary and not sufficient: nginx served `.mjs`
+correctly, and the editor still refused to boot in every browser that had
+visited the broken build. Three separate causes, all on the host side:
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| Still `application/octet-stream` after the MIME fix, in that browser only | A cached response cannot be repaired: the file never changed, so nginx answered `304 Not Modified` and the browser reused the **stored** headers, octet-stream included. `ignoreCache` reloads do not evict a stored module response either. | The engine is now served from a build-addressed directory (`opendoc/<build>/`) declared by `opendoc/current.json`, which the host reads with `cache: 'no-store'`. A new build is a new URL — the only thing that reliably evicts. `deploy-opendoc.sh` prunes the old fixed-path tree for exactly this reason. |
+| `host.io.open` refused: `capability-withheld`, requires `open` | The page was opened with `mode=edit`, and the `edit` role grants save/download/print/edit/comment/autosave — **not** `open` (`capabilities.mjs`). Only `owner`/`standalone` hold the full set. | `mode=owner`, still composing the branding and File bands away with `chrome=-brand,-band.file`. |
+| Engine healthy, chrome interactive, but `host.io.open` never sent and the splash never cleared | The host waited for `session.ping().ready` **before** opening the document, but the session reports ready only after a document has been opened and painted (`noteReady()` in `editor_file_open.mjs`). A deadlock, not a slow boot. | Two signals for two questions: wait for the engine's `engine-ready` boot state (`engine_boot.mjs`) to push bytes in, then wait for `ping().ready` to confirm the document actually parsed. |
+
+A fourth, smaller one while in there: the bytes are handed to the frame's own
+`Uint8Array` constructor, because the host page and the frame are separate
+realms and the engine's parse path treats its input as one of its own typed
+arrays (`isPdfBytes`, wasm-bindgen's array copy).
+
+The lesson recorded for the next engine swap: **prove the contract in the
+engine's own tab before blaming the host.** `host.io.open` answered `ok` and
+`ping().ready` flipped to `true` when driven directly at
+`editor.html?mode=owner&hostIo=1`, which is what separated "the engine cannot
+open a DOCX" from "our page asks it wrong" in one step.
+
+### A defect in our own patch, caught in the browser
+
+`window.opendoc` never appeared and the splash never left, although every
+module returned 200. The cause was temporal-dead-zone: `createPalette(ed,
+{ exportDocumentBytesForHost })` was called at line 2884 while the `const` came
+from `createSave(ed)` at line 2912, so module evaluation threw a
+`ReferenceError` before `window.opendoc = hostSession`. Fixed by exposing it as
+a getter on `ed` (`get exportDocumentBytesForHost()`), which is read only after
+`createSave` has run. Upstream's `module_seams` ratchet still holds
+(`main.js` 2,996 lines, ceiling 2,996).
+
 
 Verified on 2026-11-15: patch applies clean; `host_contract.test.mjs` and the
 contract/parity suite pass with the bridge (including one new fixture for the

@@ -19,12 +19,12 @@
 
     <div class="relative flex-1 overflow-hidden">
       <iframe
+        v-if="editorSrc"
         ref="frameEl"
         class="h-full w-full border-0"
         title="OpenDocument editor"
         :sandbox="sandbox"
         :src="editorSrc"
-        @load="onFrameLoad"
       />
       <div
         v-if="conflict"
@@ -37,7 +37,7 @@
         v-if="loading"
         class="absolute inset-0 grid place-items-center bg-surface-white/80 text-sm text-ink-gray-6"
       >
-        Opening document…
+        {{ loadingLabel }}
       </div>
       <div
         v-if="error"
@@ -109,7 +109,6 @@ const props = defineProps<{ id: string; slug?: string }>()
 const DOCX_MIME = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
 
 const frameEl = ref<HTMLIFrameElement | null>(null)
-const frameReady = ref(false)
 const info = ref<DocumentInfo | null>(null)
 const loading = ref(true)
 const saving = ref(false)
@@ -127,11 +126,50 @@ let revision = ''
 // and same-origin access, and NOT downloads or popups. Suite's Save is the only
 // save surface there is (`?chrome=-brand,-band.file`).
 const sandbox = 'allow-scripts allow-same-origin'
-const editorSrc = computed(
-  () =>
-    '/assets/suite/unified/opendoc/editor.html?mode=edit&chrome=-brand,-band.file&hostIo=1&hostOrigin='
-    + encodeURIComponent(window.location.origin),
+const ENGINE_ROOT = '/assets/suite/unified/opendoc'
+const editorSrc = ref('')
+/** The engine's own download percentage, shown while the frame boots. */
+const bootProgress = ref('')
+
+const loadingLabel = computed(() =>
+  bootProgress.value ? `Starting the editor · ${bootProgress.value}` : 'Opening document…',
 )
+
+/**
+ * Which engine build to mount, from `current.json`.
+ *
+ * Two things here are load-bearing:
+ *
+ * `mode=owner` — `host.io.open` requires the `open` capability, and the `edit`
+ * role does not grant it (`capabilities.mjs`: `edit` is save/download/print/
+ * edit/comment/autosave; only `owner` and `standalone` hold the full set). A
+ * page opened with `mode=edit` refuses `host.io.open` with `capability-withheld`
+ * and no document can ever reach the editor. `chrome=-brand,-band.file` still
+ * withholds the parts of `owner` this page composes away.
+ *
+ * The build id in the path — a fixed path cannot be repaired once a browser has
+ * cached it. The first deploy served `src/*.mjs` as `application/octet-stream`;
+ * after nginx was fixed, every cached entry kept answering from a stored response
+ * with its old Content-Type, so the module graph stayed rejected in every
+ * profile that had visited the bad build. A new build is a new URL, and
+ * `no-store` makes the build itself current.
+ */
+async function resolveEngineSrc(): Promise<string> {
+  const query = '?mode=owner&chrome=-brand,-band.file&hostIo=1&hostOrigin='
+    + encodeURIComponent(window.location.origin)
+  try {
+    const response = await fetch(`${ENGINE_ROOT}/current.json`, { cache: 'no-store' })
+    if (response.ok) {
+      const manifest = (await response.json()) as { build?: unknown }
+      const build = typeof manifest.build === 'string' ? manifest.build : ''
+      if (/^[0-9a-z]{6,64}$/i.test(build)) return `${ENGINE_ROOT}/${build}/editor.html${query}`
+    }
+  } catch {
+    // A missing manifest must not block the editor: fall through to the
+    // unversioned path, which is what older deploys served.
+  }
+  return `${ENGINE_ROOT}/editor.html${query}`
+}
 
 const title = computed(() => info.value?.file_name?.replace(/\.docx$/i, '') || '')
 const statusText = computed(() => {
@@ -254,21 +292,80 @@ async function readDocument(): Promise<ArrayBuffer> {
   return response.arrayBuffer()
 }
 
-async function waitForSession(timeoutMs = 30000): Promise<OpenDocSession> {
+/** The frame's boot state, from the engine's own contract (`engine_boot.mjs`). */
+function frameState(): 'booting' | 'ready' | 'failed' {
+  const doc = frameEl.value?.contentDocument
+  if (!doc) return 'booting'
+  const root = doc.documentElement
+  if (root.classList.contains('engine-ready')) return 'ready'
+  if (root.classList.contains('engine-failed')) return 'failed'
+  return 'booting'
+}
+
+/** The engine's own reason, when it failed to start. Already localised. */
+function frameFailure(): string {
+  const detail = frameEl.value?.contentDocument?.getElementById('bootFailureDetail')?.textContent?.trim()
+  return detail || 'The editor engine could not start.'
+}
+
+/**
+ * Waits until the engine can accept a document.
+ *
+ * The signal is `engine-ready` on the frame's `<html>`, deliberately NOT
+ * `session.ping().ready`: the session reports ready only after a document has
+ * been opened and painted (`noteReady()` in `editor_file_open.mjs`), so waiting
+ * for it before pushing the bytes in is a deadlock — a healthy engine times out
+ * on every open. Two different questions, two different signals.
+ */
+async function waitForEngine(timeoutMs = 180000): Promise<OpenDocSession> {
   const started = Date.now()
-  while (Date.now() - started < timeoutMs) {
-    const frame = frameEl.value?.contentWindow as OpenDocWindow | null
-    const candidate = frame?.opendoc
-    if (candidate) {
-      try {
-        if (candidate.ping()?.ready) return candidate
-      } catch {
-        // editor still booting its engine
-      }
+  for (;;) {
+    if (frameState() === 'failed') throw new Error(frameFailure())
+    const candidate = (frameEl.value?.contentWindow as OpenDocWindow | null)?.opendoc
+    if (frameState() === 'ready' && candidate) return candidate
+    if (Date.now() - started > timeoutMs) {
+      throw new Error(
+        'The editor engine did not finish starting. The first load downloads about 13 MB, '
+        + 'so check the connection and try again.',
+      )
     }
-    await new Promise((resolve) => setTimeout(resolve, 150))
+    bootProgress.value = frameEl.value?.contentDocument?.getElementById('bootPercent')?.textContent?.trim() || ''
+    await new Promise((resolve) => setTimeout(resolve, 200))
   }
-  throw new Error('The editor engine took too long to start. Check the console and try again.')
+}
+
+/** Waits for the document that was pushed in to be parsed and painted. */
+async function waitForDocument(live: OpenDocSession, timeoutMs = 60000): Promise<void> {
+  const started = Date.now()
+  for (;;) {
+    if (frameState() === 'failed') throw new Error(frameFailure())
+    const pinged = (() => {
+      try {
+        return live.ping()
+      } catch {
+        return null
+      }
+    })()
+    if (pinged?.ready) return
+    if (Date.now() - started > timeoutMs) {
+      throw new Error('The document reached the editor but it did not finish opening.')
+    }
+    await new Promise((resolve) => setTimeout(resolve, 200))
+  }
+}
+
+/**
+ * The bytes as the EDITOR's own `Uint8Array`.
+ *
+ * The host page and the frame are separate realms, and the engine's parse path
+ * treats its input as one of its own typed arrays (`isPdfBytes`, wasm-bindgen's
+ * array copy). Building the view in the frame's realm removes the question; the
+ * copy is one document, not the engine.
+ */
+function intoFrame(bytes: Uint8Array): Uint8Array {
+  const copy = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer
+  const ctor = (frameEl.value?.contentWindow as unknown as { Uint8Array?: Uint8ArrayConstructor } | null)?.Uint8Array
+  return ctor ? new ctor(copy) : new Uint8Array(copy)
 }
 
 async function open() {
@@ -277,27 +374,33 @@ async function open() {
   dirty.value = false
   ready.value = false
   conflict.value = false
+  bootProgress.value = ''
   revision = ''
 
   try {
-    info.value = await call('suite.drive.api.unified.document_info', { file: props.id })
+    // The engine build and the document bytes are independent requests.
+    const [documentInfo, src] = await Promise.all([
+      call('suite.drive.api.unified.document_info', { file: props.id }),
+      resolveEngineSrc(),
+    ])
+    info.value = documentInfo
     revision = info.value?.content_hash || ''
 
     const bytes = new Uint8Array(await readDocument())
-    // The iframe was already mounted (Vue owns its lifetime); the session
-    // becomes usable when its engine has booted.
-    if (!frameReady.value) {
-      await new Promise<void>((resolve) => {
-        const poll = () => (frameReady.value ? resolve() : setTimeout(poll, 50))
-        poll()
-      })
-    }
-    session = await waitForSession()
+    // Mount (or reuse) the frame; Vue owns its lifetime from here.
+    editorSrc.value = src
+    session = await waitForEngine()
 
-    const opened = await session.execute('host.io.open', [bytes, info.value?.file_name || 'document.docx'])
+    const opened = await session.execute('host.io.open', [
+      intoFrame(bytes),
+      info.value?.file_name || 'document.docx',
+    ])
     if (!opened.ok) {
       throw new Error(opened.refusal?.message || 'The document could not be opened in the editor.')
     }
+    // `host.io.open` hands the bytes over and returns; the parse is the frame's
+    // own async work, so "opened" is only true once the session says so.
+    await waitForDocument(session)
 
     unsubscribers.push(
       session.on('change', ({ detail }) => {
@@ -314,10 +417,6 @@ async function open() {
   } finally {
     loading.value = false
   }
-}
-
-function onFrameLoad() {
-  frameReady.value = true
 }
 
 function reload() {
