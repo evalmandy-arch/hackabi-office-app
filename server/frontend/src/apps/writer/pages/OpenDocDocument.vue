@@ -294,9 +294,12 @@ async function readDocument(): Promise<ArrayBuffer> {
 
 /** The frame's boot state, from the engine's own contract (`engine_boot.mjs`). */
 function frameState(): 'booting' | 'ready' | 'failed' {
-  const doc = frameEl.value?.contentDocument
-  if (!doc) return 'booting'
-  const root = doc.documentElement
+  // `contentDocument` is non-null as soon as the iframe element exists, but its
+  // `documentElement` is null until the very first parse — and this is polled
+  // from the moment the frame mounts, so "no root yet" is the normal first tick,
+  // not an error.
+  const root = frameEl.value?.contentDocument?.documentElement
+  if (!root) return 'booting'
   if (root.classList.contains('engine-ready')) return 'ready'
   if (root.classList.contains('engine-failed')) return 'failed'
   return 'booting'
