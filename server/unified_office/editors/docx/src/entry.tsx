@@ -67,24 +67,44 @@ export async function mount({
     })
   }
 
-  const persist = async (fromEditor?: ArrayBuffer): Promise<string | void> => {
-    if (disposed) return
-    let bytes: ArrayBuffer | null | undefined = fromEditor
-    if (!bytes) {
-      try {
-        bytes = await editorRef.current?.save()
-      } catch (error) {
-        reportError(error)
-        throw error
+  /**
+   * One write at a time, never two.
+   *
+   * `editorRef.current.save()` does not only return the bytes: it also invokes
+   * the `onSave` prop, so a single click produced two identical uploads with
+   * the same expected revision. The second could only ever be refused (stale
+   * hash) or, worse, race the first. Sharing one in-flight promise collapses
+   * both paths — toolbar, Cmd/Ctrl+S and the host's Save button — into one
+   * request.
+   */
+  let inflight: Promise<string | void> | null = null
+
+  const persist = (fromEditor?: ArrayBuffer): Promise<string | void> => {
+    if (disposed) return Promise.resolve()
+    if (inflight) return inflight
+
+    inflight = (async () => {
+      let bytes: ArrayBuffer | null | undefined = fromEditor
+      if (!bytes) {
+        try {
+          bytes = await editorRef.current?.save()
+        } catch (error) {
+          reportError(error)
+          throw error
+        }
       }
-    }
-    if (!bytes || bytes.byteLength === 0) {
-      throw new Error('The editor produced an empty document')
-    }
-    const result = await transport.write(new Uint8Array(bytes), { revision: revision || null })
-    revision = result.revision
-    emit({ type: 'saved', revision })
-    return revision
+      if (!bytes || bytes.byteLength === 0) {
+        throw new Error('The editor produced an empty document')
+      }
+      const result = await transport.write(new Uint8Array(bytes), { revision: revision || null })
+      revision = result.revision
+      emit({ type: 'saved', revision })
+      return revision
+    })().finally(() => {
+      inflight = null
+    })
+
+    return inflight
   }
 
   const element = createElement(DocxEditor, {

@@ -99,8 +99,20 @@ const statusText = computed(() => {
   return `DOCX · ${Math.round((info.value?.file_size || 0) / 1024)} KB`
 })
 
+/**
+ * The shell injects the token as `window.csrf_token` (see index.html and
+ * `utils/useChunkedUpload.ts`); `window.frappe` does not exist in this SPA.
+ * Reading the wrong global sent an empty header and Frappe answered every save
+ * with CSRFTokenError — the file never moved, so the failure looked like a
+ * broken editor rather than a broken request.
+ *
+ * The literal `{{ csrf_token }}` is what an unrendered template leaves behind;
+ * sending that would fail the same way, so an unsubstituted value counts as
+ * absent.
+ */
 function csrfToken(): string {
-  return (window as Window & { frappe?: { csrf_token?: string } }).frappe?.csrf_token || ''
+  const token = window.csrf_token || ''
+  return token === '{{ csrf_token }}' ? '' : token
 }
 
 /** Re-read size/hash after a save so the header is not stale. Never fatal. */

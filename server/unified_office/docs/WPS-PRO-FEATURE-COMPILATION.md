@@ -34,6 +34,15 @@ unless it is marked **LIVE** in §0.
 The first hard rule of this document: **no bundle is built by hand again.** Every
 editor bundle gets a CI job, so a shipped hash maps to a commit.
 
+### 0.1 Performance corrections already landed
+
+| Finding | Before | After |
+|---|---|---|
+| Casual Docs inlined its 20 font faces as base64 in CSS | 3,422,151 B on every document open | **38,743 B**, fonts fetched once and cached (20 files) |
+
+That is a 3.38 MB saving on the first thing a user does in Writer — open a file.
+It was found by measuring the deployed asset, not by reading the library's README.
+
 ---
 
 ## 1. Writer (DOCX) — Casual Docs

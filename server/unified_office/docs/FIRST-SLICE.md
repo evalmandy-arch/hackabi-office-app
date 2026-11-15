@@ -132,3 +132,26 @@ because the first version of the verification script wrongly assumed SHA-256.
   `_save` overwrites in place.
 - Unsupported OOXML parts are the engine's responsibility; a round-trip corpus
   has not been run yet, so "no silent part loss" is not proven.
+- Export to PDF still goes through the existing conversion endpoint, not the
+  editor's own layout, so a PDF is not guaranteed to match what Writer showed.
+
+## Where builds happen, and why
+
+Two dead ends were hit building this slice, both worth recording so they are
+not repeated:
+
+1. **A Windows `vite build` of the SPA stalls.** It sat at 100 % of one core for
+   over ten minutes without emitting a file, while the same build takes ~100 s
+   in CI. The bundle build (Casual Docs) is fine on Linux only; Bun is not
+   installed on Windows.
+2. **Building the SPA inside the running backend container is not valid.** The
+   image's `apps/suite` predates this slice and is a different revision of the
+   app: it has no `src/bridges`, and `OfficeHome.vue` there imports
+   `@/components/SuiteLogo.vue` and `@/utils/offline`, which this tree does not
+   have. Copying four files in and running `yarn build` fails on those imports.
+   The container has the right tooling (Node 24, yarn 1.22, 1.1 GB of
+   `node_modules`) but the wrong source.
+
+So: **the SPA is built by CI, and editor bundles by `editors.yml` or by the
+bench host.** A shipped asset hash always maps to a commit; nothing is
+hand-assembled.
