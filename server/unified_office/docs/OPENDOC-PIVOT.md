@@ -165,7 +165,123 @@ round trip: they are zip **directory entries**, which OpenDoc's writer does not
 emit and which are not parts. The tool now skips them (`info.is_dir()`), because
 a harness that cries data loss on a clean save trains you to ignore it.
 
+### The Share/Room collaboration path (2026-11-15/16)
+
+The engine can already edit a shared document over CRDT, but a path must exist
+between the client and a relay that orders frames. Two halves were required to
+make the Share button live:
+
+1. **`server/unified_office/services/opendoc-share/`** — a zero-dependency node
+   HTTP/WS bridge running in a container on `frappe_default`, routed at
+   `office.hackabi.com/collab/*`. `POST /api/shares` accepts the seed
+   (`collabSnapshot()` output) and returns `{room, documentUrl, revision}`.
+   `GET/POST /api/shares/<id>/snapshot` persists both the seed and the current
+   checkpoint, bumped monotonically on POST. `GET/POST /api/shares/<id>/versions`
+   and `/versions/<id>` keep a versioned history per room, capped at 200 entries.
+   `GET /api/shares/<id>/identity` answers "who is this cookie" for the page that
+   has to join. `POST /rooms/<id>/grant` mints an Ed25519 (`EdDSA`) JWT carrying
+   `sub`, `name`, `role` (`editor`|`viewer`) and `aud = wss://.../rooms/<id>`,
+   signed with the share service's persisted keypair, for join ceremonies. The
+   relay is the pinned `opendoc-relay` binary, built from the same checkout,
+   bundled in the `opendoc-share:v1` image. Authentication is confined to
+   cookie+site name against Frappe's own
+   `suite.drive.api.unified.collab_access` helper — the same permission model as
+   `save_docx`, decided by Frappe, never by this service.
+2. **`suite/drive/api/unified.py`** — `collab_access` allows the out-of-process
+   share service to ask "what can this cookie do with this file, and who are
+   they" by exposing the same Drive permissions helpers the rest of the API
+   already uses.
+
+The Vue page injects `OPENDOC_COLLABORATION` after the frame `@load`; the
+engine only reads it when a room is opened, shared or versioned. The page shares
+the current `collabSnapshot()` eagerly, which is also what the new-version path
+writes.
+
+### A shared room's save format was a property of nothing (2026-11-16)
+
+Observed in two tabs of one room: `describe().document.format` reported
+`text.plain` in one and `org.casualoffice.normalized-json` in another, and
+fresh tabs both reported `normalized-json`. The cause is structural, not a
+timing bug: **a room's stored document IS the engine's collab snapshot — JSON —
+whatever the file in Drive is**, and `host.io.export` exports
+`currentSourceFormat || DOCX`. A room that described itself from the snapshot
+offered to Save JSON into the `.docx`, and Save posted those bytes to Drive.
+
+The decision: **the format is a property of the room, not of the bytes.** It is
+minted by the only client that still knows it (the one holding the real file),
+kept beside the snapshot by the share service, and replayed on every read.
+
+1. **Engine patch** — `webapp/src/document_facts.mjs` (`declaredDocumentFacts`,
+   pure): reads `X-Document-Format` and `X-Document-Name` off the startup
+   response, percent-decoded. An unknown format is **dropped**, not honoured (a
+   build that cannot write it would offer a Save that cannot succeed); an
+   over-long name is truncated to 255. `loadStartupDocument` passes the format
+   through `openBytes(..., { sourceFormat })` and the declared name, so
+   `describe().document.format`, the File page, version history and Save all
+   agree. `share_flow.mjs` mints `getSourceFormat()` into `createShare`, and
+   `main.js` supplies `currentSourceFormat`.
+2. **Share service** persists `{ format, name }` as `document.json` in the room
+   on creation (`POST /api/shares?…&format=…&name=…`, validated — bounded id
+   pattern `^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$`, control characters removed, 255
+   ceiling) and replays both headers percent-encoded on `GET /snapshot`.
+   Response headers, **not a link parameter**: a link is copied, trimmed and
+   pasted into chat; a link that lost its `format` would silently save the
+   storage form. A room created before this change has no `document.json` and
+   the bytes decide — today's behaviour, unchanged.
+3. **The Writer page** forwards `format`/`name` from its `createShare`, and
+   refuses to store bytes the engine reports as a non-DOCX export — on both the
+   `execute('host.io.export')` path and the `export-bytes` path. A room that
+   gets as far as Save with the wrong format is refused with a sentence, not
+   silently written.
+4. **`share-provider.js`** (the stand-alone share page's host) forwards
+   `format`/`name` as well, so a room link minted through the share page is
+   minted the same way.
+
+Not done yet, stated honestly: the grant's `role` still is not reflected in the
+UI of a viewer (the relay refuses the writes, but a viewer sees editing
+chrome). Watching that this changes nothing about who can save: the snapshot
+POST is still `editor`-only, so a viewer cannot publish checkpoints regardless.
+
+### Joining a room is a question about identity, and the answer was missing
+
+The first live join failed `ODC-7003` — "This session is not authorised for this
+shared document". The relay ran in `granted` mode, and under that policy a join
+is accepted only when the joining identity equals the grant's subject
+(`server/src/access.rs`, `Access::Granted`). The engine's fallback identity is
+"You", which is nobody's subject, so every join was refused before a frame
+flowed. Two pages needed to say who they were:
+
+- **the Writer page** (`OpenDocDocument.vue`) now reads the identity from
+  `collab_access` in parallel with `document_info`, adds `awaitIdentity=1` to
+  the frame URL, and calls `window.opendoc.identify({id, name})` from the frame's
+  `load` event (polling for the engine's API, bounded). This also matters after
+  Share: the engine rewrites its own URL to the share link and joins the room,
+  so the owner's tab is a participant like everyone else.
+- **a standalone share link** has no host page, so the engine ships one:
+  `server/unified_office/share/share-provider.js` defines
+  `OPENDOC_COLLABORATION` (grants, snapshot, versions) for the bare tab, and
+  starts `GET /api/shares/<id>/identity` as soon as it parses, handing the answer
+  to the engine before the bounded `awaitIdentity` wait (`host_identity.mjs`,
+  `IDENTITY_WAIT_MS`) runs out. `shareLink()` now writes `awaitIdentity=1` into
+  the link for exactly this reason; the flag never carries an identity.
+
+The provider is part of the engine tree, copied and injected by
+`build-opendoc.sh` and required by `deploy-opendoc.sh`: the previous hand-injected
+copy lived only inside one container and carried an unsubstituted `__FILE_ID__`.
+The file id is now read from the room URL for every call.
+
+Known gaps: the `opendoc-share:v1` image is a local, hand-built container —
+not promoted through the CI ref. The collab service has not been load-tested,
+and the auth path relies on the Frappe cookie being passable through the
+Traefik hop (this works, but the /collab route is currently bound to the one
+host, `office.hackabi.com`). Role enforcement is the grant's `role`, but the
+relay is started in `granted` mode per room and a viewer's UI still shows the
+editing chrome; per-role chrome is not wired yet.
+
 ### The picture clipboard (the user's first complaint, closed 2026-11-15)
+
+Then, during 2026-11-15 this engine itself proved deficient for a very common
+edit case: **pictures could not be cut or copied.** Detailed below.
 
 The engine had no object clipboard: a selected picture refused `edit.copy` and
 `edit.cut` with *"Select content to copy"*, and drag-move was page-local only

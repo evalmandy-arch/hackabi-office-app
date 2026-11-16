@@ -19,11 +19,17 @@ bridge is built into the engine as a small, upstream-shaped patch.
 |---|---|
 | `webapp/src/capabilities.mjs` | `hostConfig()` reads `?hostIo=1` → `hostIo` |
 | `webapp/src/host_contract.mjs` | contract table: `host.io.open` (`requires: open`), `host.io.export` (`requires: save`). One new event `export-bytes` carrying `{intent, format, name, mime, bytes, report}`. |
+| `webapp/src/editor_palette.mjs` | two `hostOnly` rows (`host.io.open`, `host.io.export`), never in the palette; the registry is per-surface: `host` surface keeps them, everyone else does not |
 | `webapp/src/host_session.mjs` | new `noteWriteBytes(intent, detail)` → emits `export-bytes`; registry commands may return `{ value }` and the `execute` result carries it |
 | `webapp/src/editor_save.mjs` | new `exportDocumentBytesForHost(intent)` — exact/preserve fallback, bytes copied out of the wasm buffer before `artifact.free()`; Save's write path branches to host bytes when `?hostIo=1` (`markDocumentSaved` still runs) |
-| `webapp/src/editor_palette.mjs` | two `hostOnly` rows (`host.io.open`, `host.io.export`), never in the palette; the registry is per-surface: `host` surface keeps them, everyone else does not |
-| `webapp/src/main.js` | the session registry uses `surface: "host"` |
-| `webapp/tests/` | the event-shape test fixture gains an `export-bytes` probe; `regions.test.mjs` expects `hostIo: null` |
+| `webapp/src/document_facts.mjs` | **new module** (2026-11-16). `declaredDocumentFacts(get)` — pure reader of `X-Document-Format` / `X-Document-Name` from the startup response, percent-decoded (`decodeURIComponent`), unknown format **dropped** (`isKnownFormat`, bytes decide), name bounded to 255. `FORMAT_HEADER` / `NAME_HEADER` exported. See `docs/OPENDOC-PIVOT.md` ("A shared room's save format") for why the format is a property of the room, not of the bytes |
+| `webapp/src/editor_file_open.mjs` | `loadStartupDocument` applies the declared facts: passes `{ sourceFormat }` into `openBytes` and the declared name to the editor (so File page, version history, and Save agree with the room) |
+| `webapp/src/share_flow.mjs` | two independent share-time additions. **awaitIdentity (2026-11-15):** a share link declares `awaitIdentity=1`: the page holds its room join until its host says who the visitor is, because a granted room refuses a join that is not the grant's subject (`docs/175` §3.2). The flag carries no identity. **format (2026-11-16):** `createShare` mints `format` (`getSourceFormat()` — the host's `currentSourceFormat`) into the share, so a room states what it IS. The room's storage bytes are JSON whatever the file is; committing that to a `.docx` was the save-format bug. The format travels to every reader as response headers, never as a link parameter |
+| `webapp/src/collab_shell.mjs` | `getSourceFormat` threaded into `createShare` |
+| `webapp/src/main.js` | the session registry uses `surface: "host"`; `getSourceFormat: () => currentSourceFormat` passed to the collab shell |
+| `webapp/src/editor_pointer.mjs`, `webapp/src/editor_clipboard.mjs` | the six clipboard status strings (`clipboard.pasteNotLatest`, `clipboard.picturesOnly`, `clipboard.copiedPicture`, `clipboard.blocked`, `clipboard.copiedCharacters.{one,other}`) routed through `t()` and `EN_STRINGS` |
+| `webapp/src/en_strings.mjs`, `webapp/locales/*.json` | the six new keys, plus the full set of plural categories every shipped locale needs (19 catalogues, `id`/`ja`/`ko`/`vi`/`zh-*` carry `other` only; `ar` six; `ru`/`uk`/`pl` four) |
+| `webapp/tests/` | `document_facts.test.mjs` (new, 4 cases); the `export-bytes` probe lives in `host_contract.test.mjs`; `collab_features.test.mjs` asserts the minted `format` reaches `createShare`; `regions.test.mjs` expects `hostIo: null` |
 | `packages/opendoc-embed/`, `webapp/embedding.page.html`, `webapp/playground.page.html` | regenerated with the upstream generators so their freshness guards stay green |
 | `webapp/tools/build-embed-docs.mjs` | one `EVENT_WHEN` clause for `export-bytes` (their docs guard refuses an undocumented event) |
 
@@ -54,17 +60,36 @@ the editor's own save path (`?hostIo=1`) — returns bytes; the Suite POSTs them
 to `suite.drive.api.unified.save_docx` with the SHA-256 expected hash, which is
 the optimistic concurrency check from the Casual slice, unchanged.
 
+A room's **document format** (2026-11-16) is stored per room by the share service
+and replayed as `X-Document-Format` / `X-Document-Name` on `GET /snapshot`;
+the engine's `loadStartupDocument` honours both headers (that is the only place
+it "saves a `.docx` as DOCX"). The Suite's Writer page forwards `format`/`name`
+as query parameters on share creation, and refuses to store export bytes whose
+format is not DOCX — so a shared room cannot silently write its collab snapshot
+into the `.docx` even if a reader's build is too old to read the header.
+
 ## How to regenerate this patch
+
+The regenerating machine must run on Linux with a working `npm` on `PATH` for
+`build-embed-docs.mjs` (`execFileSync("npm", …)`); on Windows there is no
+executable by that name (it is an `.npm.cmd`), and `build-embed-package.mjs`
+writes the generated byte-path comment with platform path separators, which a
+Linux-side `--check` then flags stale. The markdown/page files in this tree are
+CRLF as checked out, which breaks their fence parser. The practical route used
+for this slice: on Linux, apply the full diff to a fresh pin checkout, install a
+shimmed `npm` on `PATH`, run the two generators, take their output verbatim,
+then verify with `node webapp/tools/build-embed-package.mjs --check` and
+`node webapp/tools/build-embed-docs.mjs --check`, both of which must exit 0.
 
 ```bash
 git clone --depth 1 https://github.com/CasualOffice/opendoc.git /tmp/opendoc
 cd /tmp/opendoc
-# make the source edits
-node tools/build-embed-package.mjs   # regenerate packages/opendoc-embed
-node tools/build-embed-docs.mjs      # regenerate embedding/playground pages
-# make the two regenerated files land in the same diff as the source edits
+# make the source edits, add `git add -A`, diff against the pin for the
+# command below; keep the regenerated package files in the same diff
+node webapp/tools/build-embed-package.mjs   # regenerate packages/opendoc-embed
+node webapp/tools/build-embed-docs.mjs      # regenerate embedding/playground pages
 git add -A
-git diff --cached > 0001-host-io-contract.patch
+git diff --cached --binary > 0001-host-io-contract.patch
 ```
 
 Keep the sequence above; the build script applies it on top of the pin and

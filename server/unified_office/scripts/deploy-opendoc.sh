@@ -41,6 +41,12 @@ ROOT=$(find /root/opendoc-upload -mindepth 1 -maxdepth 1 -type d | head -1)
 FILES=$(find "$ROOT" -type f | wc -l)
 WASM=$(stat -c %s "$ROOT/pkg/casual_doc_wasm_bg.wasm" 2>/dev/null || echo 0)
 [ "$WASM" -gt 0 ] || { echo "no pkg/casual_doc_wasm_bg.wasm in the tarball"; exit 1; }
+# A share link is opened by a bare tab with no host page behind it. The provider
+# and the identity handshake live in the engine tree (`build-opendoc.sh` adds
+# them); a tree without them opens share links that can never join a room, so a
+# tarball predating them is refused rather than deployed silently.
+[ -f "$ROOT/share-provider.js" ] || { echo "tarball has no share-provider.js — rebuild with scripts/build-opendoc.sh"; exit 1; }
+grep -q 'share-provider.js' "$ROOT/editor.html" || { echo "editor.html does not load share-provider.js"; exit 1; }
 echo "   build $BUILD: $FILES files, wasm $WASM B"
 
 echo "== containers =="

@@ -26,6 +26,8 @@ import { resolve } from "node:path";
 const ROOMS = process.env.ROOMS_DIR || "/var/lib/opendoc-rooms";
 const PORT = Number(process.env.PORT || 8100);
 const FRAPPE_BASE = process.env.FRAPPE_BASE || "http://backend:8000";
+const SITE_NAME = process.env.SITE_NAME || "office.hackabi.com";
+const FRAPPE_HEADERS = { "X-Frappe-Site-Name": SITE_NAME };
 const PUBLIC_BASE = process.env.PUBLIC_BASE || "https://office.hackabi.com";
 const COLLAB_PREFIX = process.env.COLLAB_PREFIX || "/collab";
 const RELAY_BIN = process.env.RELAY_BIN || "/usr/local/bin/opendoc-relay";
@@ -74,14 +76,23 @@ function grantFor(roomId, person, role) {
 }
 
 async function frappeJson(path, cookie, init = {}) {
+	if (process.env.DEBUG_AUTH) {
+		console.log('[auth] calling', path, 'cookieLen=', (cookie || '').length, 'cookieHead=', (cookie || '').slice(0, 40));
+	}
+	const fullCookie = cookie || ""
 	const response = await fetch(`${FRAPPE_BASE}/api/method/${path}`, {
 		...init,
-		headers: {
-			Cookie: cookie,
-			"X-Frappe-Site-Name": "office.hackabi.com",
-			...(init.headers || {}),
-		},
+		headers: { Cookie: fullCookie, ...FRAPPE_HEADERS, ...(init.headers || {}) },
 	});
+	if (process.env.DEBUG_AUTH) {
+		const text = await response.text();
+		console.log('[auth] status', response.status, 'body-head', text.slice(0, 200));
+		try {
+			return { status: response.status, body: text ? JSON.parse(text) : null };
+		} catch {
+			return { status: response.status, body: null };
+		}
+	}
 	const text = await response.text();
 	try {
 		return { status: response.status, body: text ? JSON.parse(text) : null };
@@ -134,6 +145,65 @@ function versionsPath(roomId) {
 }
 function versionsIndexPath(roomId) {
 	return resolve(roomPath(roomId), "versions.json");
+}
+function documentFactsPath(roomId) {
+	return resolve(roomPath(roomId), "document.json");
+}
+
+// A ROOM'S DOCUMENT FORMAT IS A PROPERTY OF THE ROOM, NOT OF THE BYTES IT STORES.
+//
+// What a room holds is the engine's collab snapshot: JSON, whatever the file in
+// Drive is. A reader who believed the bytes would describe a `.docx` as JSON and
+// offer a Save that writes JSON into the `.docx` — which is exactly what the two
+// tabs of one room did, one reporting `text.plain` and the other
+// `org.casualoffice.normalized-json`. So the client that mints the share says
+// which format it will write, this service keeps that beside the snapshot, and
+// every reader is told on the way in.
+//
+// Not a link parameter: links are copied, trimmed and pasted into chat, and a
+// link that lost its `format` would silently save the storage form. The snapshot
+// response is what every reader fetches anyway, and it is the same for everyone.
+//
+// `document.json` is written on room creation and rewritten when a share is
+// re-minted, so a room created before this existed simply has no facts and the
+// bytes decide — the behaviour every build has today.
+const FORMAT_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/;
+const NAME_LIMIT = 255;
+
+/** Percent-safe header text: the engine's `declaredDocumentFacts` decodes it, and
+ *  a name in any language has to survive an HTTP header. */
+function headerText(value) {
+	return encodeURIComponent(value);
+}
+
+function readDocumentFacts(roomId) {
+	const stored = readJsonSafe(documentFactsPath(roomId), null);
+	if (!stored || typeof stored !== "object") return { format: "", name: "" };
+	return {
+		// An unknown or malformed id is dropped rather than replayed: the engine
+		// would refuse it anyway, and an empty header says "let the bytes decide".
+		format: typeof stored.format === "string" && FORMAT_PATTERN.test(stored.format) ? stored.format : "",
+		name: typeof stored.name === "string" ? stored.name.slice(0, NAME_LIMIT) : "",
+	};
+}
+
+/** The facts a share request carries, cleaned. Both are optional: a client that
+ *  says nothing gets the old behaviour rather than a guess. */
+function factsFromRequest(url) {
+	const format = (url.searchParams.get("format") || "").trim();
+	const name = (url.searchParams.get("name") || "")
+		// A control character in a name is never the user's intent, and one that
+		// reached a header would be a header injection attempt.
+		.replace(/[\u0000-\u001f\u007f]/g, "")
+		.trim();
+	return {
+		format: FORMAT_PATTERN.test(format) ? format : "",
+		name: name.slice(0, NAME_LIMIT),
+	};
+}
+
+function writeDocumentFacts(roomId, facts) {
+	writeFileSync(documentFactsPath(roomId), JSON.stringify({ format: facts.format, name: facts.name }));
 }
 const relayChildren = new Map();
 
@@ -257,6 +327,9 @@ async function startServer() {
 				const parsed = JSON.parse(seed.toString("utf8"));
 				if (parsed?.collabSnapshotVersion !== 1) throw new Error("malformed collab snapshot");
 				const dir = await createRoom(fileId, seed);
+				// The format this room will be read and saved as, minted here by the
+				// only client that still knows it: the one holding the real file.
+				writeDocumentFacts(fileId, factsFromRequest(url));
 				const base = `${PUBLIC_BASE}${COLLAB_PREFIX}`;
 				const room = `${base.replace(/^http/, "ws")}/rooms/${fileId}`;
 				return sendJson(response, 200, {
@@ -274,7 +347,18 @@ async function startServer() {
 				if (request.method === "GET") {
 					const snapshot = readSnapshot(id);
 					if (!snapshot) return sendJson(response, 404, { error: "snapshot not found" });
-					response.writeHead(200, { "Content-Type": "application/json", "Cache-Control": "no-store", "X-Document-Revision": String(await snapshotRevision(id)) });
+					const facts = readDocumentFacts(id);
+					const headers = {
+						"Content-Type": "application/json",
+						"Cache-Control": "no-store",
+						"X-Document-Revision": String(await snapshotRevision(id)),
+					};
+					// What the bytes cannot say: the format this document IS and the name
+					// it has. Absent when the room predates them, and then the engine
+					// detects from the bytes exactly as it always did.
+					if (facts.format) headers["X-Document-Format"] = headerText(facts.format);
+					if (facts.name) headers["X-Document-Name"] = headerText(facts.name);
+					response.writeHead(200, headers);
 					return response.end(snapshot);
 				}
 				if (request.method === "POST" && auth.role === "editor") {
@@ -332,6 +416,25 @@ async function startServer() {
 					return sendJson(response, 200, { id: idv, revision });
 				}
 				return sendJson(response, 405, { error: "method not allowed" });
+			}
+
+			const identityMatch = /^\/api\/shares\/([^/]+)\/identity$/.exec(path);
+			if (identityMatch && request.method === "GET") {
+				// Who this cookie is, according to Frappe, for the page that has to
+				// join the room. A granted room accepts only the grant's subject, so
+				// the client must send this identity in the join; without an endpoint
+				// a standalone share tab has nobody to ask and joins as "You".
+				//
+				// The name expression is `grantFor`'s, so the two cannot drift.
+				const id = identityMatch[1];
+				const auth = await frappeAuth(cookie, id);
+				if (!auth) return sendJson(response, 403, { error: "no access to this file" });
+				return sendJson(response, 200, {
+					id: auth.user,
+					name: auth.full_name || auth.user,
+					role: auth.role,
+					canEdit: Boolean(auth.can_edit),
+				});
 			}
 
 			const grantMatch = /^\/rooms\/([^/]+)\/grant$/.exec(path);

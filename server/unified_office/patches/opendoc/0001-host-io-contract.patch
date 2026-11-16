@@ -1,3 +1,466 @@
+diff --git a/packages/opendoc-embed/src/capabilities.mjs b/packages/opendoc-embed/src/capabilities.mjs
+index b6740c0..333e960 100644
+--- a/packages/opendoc-embed/src/capabilities.mjs
++++ b/packages/opendoc-embed/src/capabilities.mjs
+@@ -966,6 +966,11 @@ export function hostConfig(view = globalThis) {
+     // `direct` | `deny` | a proxy URL with `{url}`). Verbatim here; read by
+     // `picture_url.mjs`'s `resolveRemoteImagePolicy`, which fails closed.
+     remoteImages: get("remoteImages"),
++    // The host's opt-in to the host-document-IO seam (`?hostIo=1`): the
++    // editor hands saves' bytes to the host over the transport instead of
++    // downloading them, and the host may push bytes in. ForSuite only ever opens
++    // the editor with this on, and without it the page behaves as upstream.
++    hostIo: get("hostio") === "1" || get("hostio") === "0" ? get("hostio") === "1" : null,
+     // Which model AI features use (`?aiProvider=host` or `off`, `docs/183` §3.8):
+     // `host` sends requests to the host over `postMessage`, `off` withdraws AI,
+     // bring-your-own key included. Absent: the in-process host's, or BYOK when
+diff --git a/packages/opendoc-embed/src/host_contract.mjs b/packages/opendoc-embed/src/host_contract.mjs
+index 81e6366..8e8a786 100644
+--- a/packages/opendoc-embed/src/host_contract.mjs
++++ b/packages/opendoc-embed/src/host_contract.mjs
+@@ -141,6 +141,14 @@ export const HOST_EVENTS = Object.freeze([
+   Object.freeze({ name: "selection", detail: Object.freeze(["anchor", "focus", "hasRange"]) }),
+   Object.freeze({ name: "save", detail: Object.freeze(["format", "name", "bytes"]) }),
+   Object.freeze({ name: "export", detail: Object.freeze(["format", "name", "bytes"]) }),
++  // The byte-carrying event for host-owned storage, emitted by the editor's
++  // save/export path instead of the visitor's download when the host opened
++  // the document with `?hostIo=1`. `bytes` is a `Uint8Array`; `report` is the
++  // engine's compatibility report JSON as a string. Same-origin hosts may hold
++  // `window.opendoc` and receive this directly; other hosts receive it over
++  // `postMessage` like every other event, which is why it does not live in
++  // `PROTOCOL.requests` (it is emitter-side only).
++  Object.freeze({ name: "export-bytes", detail: Object.freeze(["intent", "format", "name", "mime", "bytes", "report"]) }),
+   Object.freeze({ name: "error", detail: Object.freeze(["code", "message", "command"]) }),
+   Object.freeze({
+     name: "refusal",
+@@ -270,6 +278,15 @@ export const COMMAND_CONTRACT = Object.freeze([
+   exact("file.new", "new"),
+   exact("file.open", "open"),
+   exact("file.save", "save"),
++  // Host document I/O (`docs/126` phase 2, added as an extension of contract v1:
++  // all additive, so no contract bump). A host that carries its own storage
++  // does both directions itself — `host.io.open` loads the bytes the host
++  // holds (the same path File ▸ Open uses), `host.io.export` exports the bytes
++  // out instead of downloading. The bytes travel on the `value` of the
++  // `execute` result, or as the `export-bytes` event's detail, never as one of
++  // a command's own args — args are one verb each and bytes are content.
++  exact("host.io.open", "open"),
++  exact("host.io.export", "save"),
+   // Every export writes a file the visitor keeps, so all nine are the one
+   // `download` grant. Whether the ENGINE can write a given format is a different
+   // question and belongs to the registry's `enabled`/`disabledReason` — "not
+diff --git a/packages/opendoc-embed/types/index.d.ts b/packages/opendoc-embed/types/index.d.ts
+index b95e11c..ab08ac6 100644
+--- a/packages/opendoc-embed/types/index.d.ts
++++ b/packages/opendoc-embed/types/index.d.ts
+@@ -264,7 +264,7 @@ export declare function defineOpenDocEditor(tag?: string): boolean;
+ // while being wrong.
+ 
+ /** Every event a host can hear. */
+-export type HostEventName = "ready" | "change" | "selection" | "save" | "export" | "error" | "refusal" | "directory-query" | "mention" | "ai-decision" | "ai-provider";
++export type HostEventName = "ready" | "change" | "selection" | "save" | "export" | "export-bytes" | "error" | "refusal" | "directory-query" | "mention" | "ai-decision" | "ai-provider";
+ 
+ /** Everything a refusal can say, as a code to branch on — never the message,
+  *  which is localised and belongs to the chrome. */
+diff --git a/webapp/embedding.page.html b/webapp/embedding.page.html
+index 641993e..be6d7ad 100644
+--- a/webapp/embedding.page.html
++++ b/webapp/embedding.page.html
+@@ -197,7 +197,7 @@
+           <code data-claim="package-name">@casualoffice/opendoc-editor</code>
+           version <span data-claim="package-version">0.1.0</span>:
+           <span data-claim="package-file-count">12</span> files,
+-          <span data-claim="package-unpacked-kb">265 kB</span> unpacked,
++          <span data-claim="package-unpacked-kb">267 kB</span> unpacked,
+           <span data-claim="package-dependencies">0</span> runtime dependencies.
+           <b data-i18n="site.embedding.prereleasesOnlyNextTag">Only pre-releases are published, under npm's next tag</b>, by a
+           workflow the owner dispatches by hand (<code>docs/176</code> §8.3), so from a checkout a host installs
+@@ -723,7 +723,7 @@ docker compose run --rm relay inspect /var/lib/opendoc-relay/room.journal</code>
+           </div>
+           <div class="disp-row">
+             <div class="disp-name"><code>open</code></div>
+-            <div class="disp-cell"><code>file.open</code></div>
++            <div class="disp-cell">—</div>
+             <div class="disp-cell" data-i18n="site.chrome.open">File ▸ Open is present and disabled, with the reason as its title.</div>
+           </div>
+           <div class="disp-row">
+@@ -733,7 +733,7 @@ docker compose run --rm relay inspect /var/lib/opendoc-relay/room.journal</code>
+           </div>
+           <div class="disp-row">
+             <div class="disp-name"><code>save</code></div>
+-            <div class="disp-cell"><code>file.save</code></div>
++            <div class="disp-cell">—</div>
+             <div class="disp-cell" data-i18n="site.chrome.save">File ▸ Save is present and disabled, with the reason as its title.</div>
+           </div>
+         </div>
+@@ -768,9 +768,9 @@ docker compose run --rm relay inspect /var/lib/opendoc-relay/room.journal</code>
+           and it is the same contract whether they hold a reference to the editor
+           or are talking to it across an iframe boundary. Contract version
+           <span data-claim="contract-version">1</span>:
+-          <span data-claim="command-count">273</span> commands by name and
++          <span data-claim="command-count">275</span> commands by name and
+           <span data-claim="family-count">15</span> families of value commands,
+-          <span data-claim="event-count">11</span> events,
++          <span data-claim="event-count">12</span> events,
+           <span data-claim="refusal-code-count">9</span> refusal codes and
+           <span data-claim="verb-count">9</span> verbs
+           (<code data-claim="verbs">describe execute query ping identify directory.answer mention.answer ai ai-provider.answer</code>).
+@@ -858,6 +858,11 @@ async function runCommand(panel, transport, id) {
+             <div class="disp-cell"><code>format</code> <code>name</code> <code>bytes</code></div>
+             <div class="disp-cell" data-i18n="site.event.export">After an export writes another format out.</div>
+           </div>
++          <div class="disp-row">
++            <div class="disp-name"><code>export-bytes</code></div>
++            <div class="disp-cell"><code>intent</code> <code>format</code> <code>name</code> <code>mime</code> <code>bytes</code> <code>report</code></div>
++            <div class="disp-cell" data-i18n="site.event.export-bytes">When a save or export produces bytes and the editor was opened with `hostIo=1`: instead of a browser download, the host receives the serialized bytes on this event to store itself.</div>
++          </div>
+           <div class="disp-row">
+             <div class="disp-name"><code>error</code></div>
+             <div class="disp-cell"><code>code</code> <code>message</code> <code>command</code></div>
+diff --git a/webapp/locales/ar.json b/webapp/locales/ar.json
+index 83051e2..a704866 100644
+--- a/webapp/locales/ar.json
++++ b/webapp/locales/ar.json
+@@ -2,6 +2,16 @@
+   "@@reviewed": false,
+   "@@direction": "rtl",
+   "@@locale": "ar",
++  "clipboard.blocked": "حظر المتصفح الكتابة إلى الحافظة",
++  "clipboard.copiedCharacters.few": "تم نسخ {count} أحرف",
++  "clipboard.copiedCharacters.many": "تم نسخ {count} حرفًا",
++  "clipboard.copiedCharacters.one": "تم نسخ حرف واحد",
++  "clipboard.copiedCharacters.other": "تم نسخ {count} حرف",
++  "clipboard.copiedCharacters.two": "تم نسخ حرفان",
++  "clipboard.copiedCharacters.zero": "لم يتم نسخ أي حرف",
++  "clipboard.copiedPicture": "تم نسخ الصورة",
++  "clipboard.pasteNotLatest": "لم يعد اللصق أحدث تغيير؛ لا يمكن تطبيق خيارات اللصق",
++  "clipboard.picturesOnly": "يمكن نسخ الصور فقط في الوقت الحالي",
+   "aboutDialog.aboutOpendoc": "حول OpenDoc",
+   "aboutDialog.apache20": "Apache-2.0",
+   "aboutDialog.close.title": "إغلاق",
+diff --git a/webapp/locales/de.json b/webapp/locales/de.json
+index 8d7c12e..20791ba 100644
+--- a/webapp/locales/de.json
++++ b/webapp/locales/de.json
+@@ -2,6 +2,12 @@
+   "@@reviewed": false,
+   "@@direction": "ltr",
+   "@@locale": "de",
++  "clipboard.blocked": "Der Browser hat das Schreiben in die Zwischenablage blockiert.",
++  "clipboard.copiedCharacters.one": "{count} Zeichen kopiert",
++  "clipboard.copiedCharacters.other": "{count} Zeichen kopiert",
++  "clipboard.copiedPicture": "Bild kopiert",
++  "clipboard.pasteNotLatest": "Das Einfügen ist nicht mehr die letzte Änderung; Einfügeoptionen können nicht angewendet werden.",
++  "clipboard.picturesOnly": "Vorerst können nur Bilder kopiert werden.",
+   "aboutDialog.aboutOpendoc": "Über OpenDoc",
+   "aboutDialog.apache20": "Apache-2.0",
+   "aboutDialog.close.title": "Schließen",
+diff --git a/webapp/locales/en.json b/webapp/locales/en.json
+index 1d2749c..6e8a957 100644
+--- a/webapp/locales/en.json
++++ b/webapp/locales/en.json
+@@ -542,6 +542,12 @@
+   "chart.typeHeading": "Chart type",
+   "chart.typeLabel": "Type",
+   "chart.xValues": "X values",
++  "clipboard.blocked": "Clipboard write was blocked by the browser",
++  "clipboard.copiedCharacters.one": "Copied {count} character",
++  "clipboard.copiedCharacters.other": "Copied {count} characters",
++  "clipboard.copiedPicture": "Copied picture",
++  "clipboard.pasteNotLatest": "The paste is no longer the most recent change; paste options can't be applied",
++  "clipboard.picturesOnly": "Only pictures can be copied for now",
+   "cmdPalette.commandPalette.label": "Command palette",
+   "cmdPalette.commands.label": "Commands",
+   "cmdPalette.searchCommands.label": "Search commands",
+diff --git a/webapp/locales/es.json b/webapp/locales/es.json
+index 0e82fcd..b4c9b16 100644
+--- a/webapp/locales/es.json
++++ b/webapp/locales/es.json
+@@ -2,6 +2,13 @@
+   "@@reviewed": false,
+   "@@direction": "ltr",
+   "@@locale": "es",
++  "clipboard.blocked": "El navegador bloqueó la escritura en el portapapeles.",
++  "clipboard.copiedCharacters.many": "Se copiaron {count} caracteres",
++  "clipboard.copiedCharacters.one": "Se copió {count} carácter",
++  "clipboard.copiedCharacters.other": "Se copiaron {count} caracteres",
++  "clipboard.copiedPicture": "Imagen copiada",
++  "clipboard.pasteNotLatest": "El pegado ya no es el cambio más reciente; no se pueden aplicar las opciones de pegado.",
++  "clipboard.picturesOnly": "Por ahora solo se pueden copiar imágenes.",
+   "aboutDialog.aboutOpendoc": "Acerca de OpenDoc",
+   "aboutDialog.apache20": "Apache-2.0",
+   "aboutDialog.close.title": "Cerrar",
+diff --git a/webapp/locales/fr.json b/webapp/locales/fr.json
+index 1e98649..4879106 100644
+--- a/webapp/locales/fr.json
++++ b/webapp/locales/fr.json
+@@ -2,6 +2,13 @@
+   "@@reviewed": false,
+   "@@direction": "ltr",
+   "@@locale": "fr",
++  "clipboard.blocked": "Le navigateur a bloqué l'écriture dans le presse-papiers.",
++  "clipboard.copiedCharacters.many": "{count} caractères copiés",
++  "clipboard.copiedCharacters.one": "{count} caractère copié",
++  "clipboard.copiedCharacters.other": "{count} caractères copiés",
++  "clipboard.copiedPicture": "Image copiée",
++  "clipboard.pasteNotLatest": "Le collage n'est plus la modification la plus récente ; les options de collage ne peuvent pas être appliquées.",
++  "clipboard.picturesOnly": "Seules les images peuvent être copiées pour le moment.",
+   "aboutDialog.aboutOpendoc": "À propos d’OpenDoc",
+   "aboutDialog.apache20": "Apache-2.0",
+   "aboutDialog.close.title": "Fermer",
+diff --git a/webapp/locales/hi.json b/webapp/locales/hi.json
+index 44ebc25..fbb1be1 100644
+--- a/webapp/locales/hi.json
++++ b/webapp/locales/hi.json
+@@ -2,6 +2,12 @@
+   "@@reviewed": false,
+   "@@direction": "ltr",
+   "@@locale": "hi",
++  "clipboard.blocked": "ब्राउज़र ने क्लिपबोर्ड में लिखने को रोक दिया",
++  "clipboard.copiedCharacters.one": "{count} अक्षर कॉपी किया गया",
++  "clipboard.copiedCharacters.other": "{count} अक्षर कॉपी किए गए",
++  "clipboard.copiedPicture": "चित्र कॉपी किया गया",
++  "clipboard.pasteNotLatest": "यह चिपकाना अब सबसे हाल का परिवर्तन नहीं है; चिपकाने के विकल्प लागू नहीं किए जा सकते",
++  "clipboard.picturesOnly": "अभी केवल चित्र ही कॉपी किए जा सकते हैं",
+   "aboutDialog.aboutOpendoc": "OpenDoc के बारे में",
+   "aboutDialog.apache20": "Apache-2.0",
+   "aboutDialog.close.title": "बंद करें",
+diff --git a/webapp/locales/id.json b/webapp/locales/id.json
+index 3becd6a..9a00470 100644
+--- a/webapp/locales/id.json
++++ b/webapp/locales/id.json
+@@ -2,6 +2,11 @@
+   "@@reviewed": false,
+   "@@direction": "ltr",
+   "@@locale": "id",
++  "clipboard.blocked": "Browser memblokir penulisan ke papan klip.",
++  "clipboard.copiedCharacters.other": "{count} karakter disalin",
++  "clipboard.copiedPicture": "Gambar disalin",
++  "clipboard.pasteNotLatest": "Tempelan bukan lagi perubahan terbaru; opsi tempel tidak dapat diterapkan.",
++  "clipboard.picturesOnly": "Untuk saat ini hanya gambar yang dapat disalin.",
+   "aboutDialog.aboutOpendoc": "Tentang OpenDoc",
+   "aboutDialog.apache20": "Apache-2.0",
+   "aboutDialog.close.title": "Tutup",
+diff --git a/webapp/locales/it.json b/webapp/locales/it.json
+index efc8309..0c57d02 100644
+--- a/webapp/locales/it.json
++++ b/webapp/locales/it.json
+@@ -2,6 +2,13 @@
+   "@@reviewed": false,
+   "@@direction": "ltr",
+   "@@locale": "it",
++  "clipboard.blocked": "Il browser ha bloccato la scrittura negli appunti.",
++  "clipboard.copiedCharacters.many": "Copiati {count} caratteri",
++  "clipboard.copiedCharacters.one": "Copiato {count} carattere",
++  "clipboard.copiedCharacters.other": "Copiati {count} caratteri",
++  "clipboard.copiedPicture": "Immagine copiata",
++  "clipboard.pasteNotLatest": "L'incollaggio non è più la modifica più recente; non è possibile applicare le opzioni di incolla.",
++  "clipboard.picturesOnly": "Per ora è possibile copiare solo immagini.",
+   "aboutDialog.aboutOpendoc": "Informazioni su OpenDoc",
+   "aboutDialog.apache20": "Apache-2.0",
+   "aboutDialog.close.title": "Chiudi",
+diff --git a/webapp/locales/ja.json b/webapp/locales/ja.json
+index 75c1f01..74f17a1 100644
+--- a/webapp/locales/ja.json
++++ b/webapp/locales/ja.json
+@@ -2,6 +2,11 @@
+   "@@reviewed": false,
+   "@@direction": "ltr",
+   "@@locale": "ja",
++  "clipboard.blocked": "ブラウザがクリップボードへの書き込みをブロックしました。",
++  "clipboard.copiedCharacters.other": "{count} 文字をコピーしました",
++  "clipboard.copiedPicture": "画像をコピーしました",
++  "clipboard.pasteNotLatest": "この貼り付けは最新の変更ではありません。貼り付けオプションは適用できません。",
++  "clipboard.picturesOnly": "現在コピーできるのは画像のみです。",
+   "aboutDialog.aboutOpendoc": "OpenDoc について",
+   "aboutDialog.apache20": "Apache-2.0",
+   "aboutDialog.close.title": "閉じる",
+diff --git a/webapp/locales/ko.json b/webapp/locales/ko.json
+index a4b0cd3..1d0ef35 100644
+--- a/webapp/locales/ko.json
++++ b/webapp/locales/ko.json
+@@ -2,6 +2,11 @@
+   "@@reviewed": false,
+   "@@direction": "ltr",
+   "@@locale": "ko",
++  "clipboard.blocked": "브라우저가 클립보드 쓰기를 차단했습니다.",
++  "clipboard.copiedCharacters.other": "{count}개 문자를 복사했습니다",
++  "clipboard.copiedPicture": "그림을 복사했습니다",
++  "clipboard.pasteNotLatest": "이 붙여넣기는 더 이상 최신 변경 사항이 아니므로 붙여넣기 옵션을 적용할 수 없습니다.",
++  "clipboard.picturesOnly": "지금은 그림만 복사할 수 있습니다.",
+   "aboutDialog.aboutOpendoc": "OpenDoc 정보",
+   "aboutDialog.apache20": "Apache-2.0",
+   "aboutDialog.close.title": "닫기",
+diff --git a/webapp/locales/nl.json b/webapp/locales/nl.json
+index 632b5cc..0566199 100644
+--- a/webapp/locales/nl.json
++++ b/webapp/locales/nl.json
+@@ -2,6 +2,12 @@
+   "@@reviewed": false,
+   "@@direction": "ltr",
+   "@@locale": "nl",
++  "clipboard.blocked": "De browser heeft het schrijven naar het klembord geblokkeerd.",
++  "clipboard.copiedCharacters.one": "{count} teken gekopieerd",
++  "clipboard.copiedCharacters.other": "{count} tekens gekopieerd",
++  "clipboard.copiedPicture": "Afbeelding gekopieerd",
++  "clipboard.pasteNotLatest": "Het plakken is niet meer de laatste wijziging; plakopties kunnen niet worden toegepast.",
++  "clipboard.picturesOnly": "Voorlopig kunnen alleen afbeeldingen worden gekopieerd.",
+   "aboutDialog.aboutOpendoc": "Over OpenDoc",
+   "aboutDialog.apache20": "Apache-2.0",
+   "aboutDialog.close.title": "Sluiten",
+diff --git a/webapp/locales/pl.json b/webapp/locales/pl.json
+index 5e41121..868aba4 100644
+--- a/webapp/locales/pl.json
++++ b/webapp/locales/pl.json
+@@ -2,6 +2,14 @@
+   "@@reviewed": false,
+   "@@direction": "ltr",
+   "@@locale": "pl",
++  "clipboard.blocked": "Przeglądarka zablokowała zapis do schowka.",
++  "clipboard.copiedCharacters.few": "Skopiowano {count} znaki",
++  "clipboard.copiedCharacters.many": "Skopiowano {count} znaków",
++  "clipboard.copiedCharacters.one": "Skopiowano {count} znak",
++  "clipboard.copiedCharacters.other": "Skopiowano {count} znaku",
++  "clipboard.copiedPicture": "Skopiowano obraz",
++  "clipboard.pasteNotLatest": "Wklejenie nie jest już najnowszą zmianą; nie można zastosować opcji wklejania.",
++  "clipboard.picturesOnly": "Na razie można kopiować tylko obrazy.",
+   "aboutDialog.aboutOpendoc": "OpenDoc — informacje",
+   "aboutDialog.apache20": "Apache-2.0",
+   "aboutDialog.close.title": "Zamknij",
+diff --git a/webapp/locales/pt-BR.json b/webapp/locales/pt-BR.json
+index 3a11462..070c539 100644
+--- a/webapp/locales/pt-BR.json
++++ b/webapp/locales/pt-BR.json
+@@ -2,6 +2,13 @@
+   "@@reviewed": false,
+   "@@direction": "ltr",
+   "@@locale": "pt-BR",
++  "clipboard.blocked": "O navegador bloqueou a gravação na área de transferência.",
++  "clipboard.copiedCharacters.many": "{count} caracteres copiados",
++  "clipboard.copiedCharacters.one": "{count} caractere copiado",
++  "clipboard.copiedCharacters.other": "{count} caracteres copiados",
++  "clipboard.copiedPicture": "Imagem copiada",
++  "clipboard.pasteNotLatest": "A colagem não é mais a alteração mais recente; não é possível aplicar as opções de colagem.",
++  "clipboard.picturesOnly": "Por enquanto, só é possível copiar imagens.",
+   "aboutDialog.aboutOpendoc": "Sobre o OpenDoc",
+   "aboutDialog.apache20": "Apache-2.0",
+   "aboutDialog.close.title": "Fechar",
+diff --git a/webapp/locales/ru.json b/webapp/locales/ru.json
+index 332ed7f..79474f8 100644
+--- a/webapp/locales/ru.json
++++ b/webapp/locales/ru.json
+@@ -2,6 +2,14 @@
+   "@@reviewed": false,
+   "@@direction": "ltr",
+   "@@locale": "ru",
++  "clipboard.blocked": "Браузер заблокировал запись в буфер обмена.",
++  "clipboard.copiedCharacters.few": "Скопировано {count} символа",
++  "clipboard.copiedCharacters.many": "Скопировано {count} символов",
++  "clipboard.copiedCharacters.one": "Скопирован {count} символ",
++  "clipboard.copiedCharacters.other": "Скопировано {count} символа",
++  "clipboard.copiedPicture": "Изображение скопировано",
++  "clipboard.pasteNotLatest": "Вставка больше не является последним изменением; параметры вставки применить нельзя.",
++  "clipboard.picturesOnly": "Пока можно копировать только изображения.",
+   "aboutDialog.aboutOpendoc": "О OpenDoc",
+   "aboutDialog.apache20": "Apache-2.0",
+   "aboutDialog.close.title": "Закрыть",
+diff --git a/webapp/locales/tr.json b/webapp/locales/tr.json
+index b4b938f..edb4ace 100644
+--- a/webapp/locales/tr.json
++++ b/webapp/locales/tr.json
+@@ -2,6 +2,12 @@
+   "@@reviewed": false,
+   "@@direction": "ltr",
+   "@@locale": "tr",
++  "clipboard.blocked": "Tarayıcı panoya yazmayı engelledi.",
++  "clipboard.copiedCharacters.one": "{count} karakter kopyalandı",
++  "clipboard.copiedCharacters.other": "{count} karakter kopyalandı",
++  "clipboard.copiedPicture": "Resim kopyalandı",
++  "clipboard.pasteNotLatest": "Yapıştırma artık en son değişiklik değil; yapıştırma seçenekleri uygulanamaz.",
++  "clipboard.picturesOnly": "Şimdilik yalnızca resimler kopyalanabilir.",
+   "aboutDialog.aboutOpendoc": "OpenDoc hakkında",
+   "aboutDialog.apache20": "Apache-2.0",
+   "aboutDialog.close.title": "Kapat",
+diff --git a/webapp/locales/uk.json b/webapp/locales/uk.json
+index 4dc97b5..534c467 100644
+--- a/webapp/locales/uk.json
++++ b/webapp/locales/uk.json
+@@ -2,6 +2,14 @@
+   "@@reviewed": false,
+   "@@direction": "ltr",
+   "@@locale": "uk",
++  "clipboard.blocked": "Браузер заблокував запис у буфер обміну.",
++  "clipboard.copiedCharacters.few": "Скопійовано {count} символи",
++  "clipboard.copiedCharacters.many": "Скопійовано {count} символів",
++  "clipboard.copiedCharacters.one": "Скопійовано {count} символ",
++  "clipboard.copiedCharacters.other": "Скопійовано {count} символа",
++  "clipboard.copiedPicture": "Зображення скопійовано",
++  "clipboard.pasteNotLatest": "Вставлення вже не є останньою зміною; параметри вставлення застосувати неможливо.",
++  "clipboard.picturesOnly": "Наразі можна копіювати лише зображення.",
+   "aboutDialog.aboutOpendoc": "Про OpenDoc",
+   "aboutDialog.apache20": "Apache-2.0",
+   "aboutDialog.close.title": "Закрити",
+diff --git a/webapp/locales/vi.json b/webapp/locales/vi.json
+index e024051..f5fa472 100644
+--- a/webapp/locales/vi.json
++++ b/webapp/locales/vi.json
+@@ -2,6 +2,11 @@
+   "@@reviewed": false,
+   "@@direction": "ltr",
+   "@@locale": "vi",
++  "clipboard.blocked": "Trình duyệt đã chặn ghi vào bộ nhớ tạm.",
++  "clipboard.copiedCharacters.other": "Đã sao chép {count} ký tự",
++  "clipboard.copiedPicture": "Đã sao chép hình ảnh",
++  "clipboard.pasteNotLatest": "Lần dán này không còn là thay đổi mới nhất; không thể áp dụng tùy chọn dán.",
++  "clipboard.picturesOnly": "Hiện chỉ có thể sao chép hình ảnh.",
+   "aboutDialog.aboutOpendoc": "Giới thiệu OpenDoc",
+   "aboutDialog.apache20": "Apache-2.0",
+   "aboutDialog.close.title": "Đóng",
+diff --git a/webapp/locales/zh-Hans.json b/webapp/locales/zh-Hans.json
+index 03efb73..e645242 100644
+--- a/webapp/locales/zh-Hans.json
++++ b/webapp/locales/zh-Hans.json
+@@ -2,6 +2,11 @@
+   "@@reviewed": false,
+   "@@direction": "ltr",
+   "@@locale": "zh-Hans",
++  "clipboard.blocked": "浏览器已阻止写入剪贴板。",
++  "clipboard.copiedCharacters.other": "已复制 {count} 个字符",
++  "clipboard.copiedPicture": "已复制图片",
++  "clipboard.pasteNotLatest": "此粘贴已不是最新更改，无法应用粘贴选项。",
++  "clipboard.picturesOnly": "目前只能复制图片。",
+   "aboutDialog.aboutOpendoc": "关于 OpenDoc",
+   "aboutDialog.apache20": "Apache-2.0",
+   "aboutDialog.close.title": "关闭",
+diff --git a/webapp/locales/zh-Hant.json b/webapp/locales/zh-Hant.json
+index cdbc47f..b892707 100644
+--- a/webapp/locales/zh-Hant.json
++++ b/webapp/locales/zh-Hant.json
+@@ -2,6 +2,11 @@
+   "@@reviewed": false,
+   "@@direction": "ltr",
+   "@@locale": "zh-Hant",
++  "clipboard.blocked": "瀏覽器已封鎖寫入剪貼簿。",
++  "clipboard.copiedCharacters.other": "已複製 {count} 個字元",
++  "clipboard.copiedPicture": "已複製圖片",
++  "clipboard.pasteNotLatest": "此貼上已不是最新變更，無法套用貼上選項。",
++  "clipboard.picturesOnly": "目前只能複製圖片。",
+   "aboutDialog.aboutOpendoc": "關於 OpenDoc",
+   "aboutDialog.apache20": "Apache-2.0",
+   "aboutDialog.close.title": "關閉",
+diff --git a/webapp/playground.page.html b/webapp/playground.page.html
+index 57ca39a..2b8c55c 100644
+--- a/webapp/playground.page.html
++++ b/webapp/playground.page.html
+@@ -1280,7 +1280,7 @@
+           role something it was not given, which is the property the whole model
+           rests on. The element writes them into the frame's URL before its first
+           navigation, so the same decisions are also expressible as the parameters
+-          <code data-claim="url-parameters">autosave mode can chrome prefs granted participant room ai aiTools remoteImages aiProvider plugins</code> for a
++          <code data-claim="url-parameters">autosave mode can chrome prefs granted participant room ai aiTools remoteImages hostio aiProvider plugins</code> for a
+           host with no package at all.
+         </p>
+         <div class="code-panel">
 diff --git a/webapp/src/capabilities.mjs b/webapp/src/capabilities.mjs
 index 90c1716..f0b2b2d 100644
 --- a/webapp/src/capabilities.mjs
@@ -14,11 +477,102 @@ index 90c1716..f0b2b2d 100644
      // Which model AI features use (`?aiProvider=host` or `off`, `docs/183` §3.8):
      // `host` sends requests to the host over `postMessage`, `off` withdraws AI,
      // bring-your-own key included. Absent: the in-process host's, or BYOK when
+diff --git a/webapp/src/collab_shell.mjs b/webapp/src/collab_shell.mjs
+index 91df4aa..7cac951 100644
+--- a/webapp/src/collab_shell.mjs
++++ b/webapp/src/collab_shell.mjs
+@@ -16,7 +16,7 @@ import { randomUuid } from "./web_crypto.mjs";
+ 
+ /** Host-managed sharing, checkpoints, recovery and ephemeral presence scheduling. */
+ export function createCollaborationShell({ root, getDocument, getTransport, setTransport,
+-  getSelection, getSettings, getName, hostConfig, paintOverlay, receiveAccess, arrival,
++  getSelection, getSettings, getName, getSourceFormat, hostConfig, paintOverlay, receiveAccess, arrival,
+   repaintRecovered, edited, setSelection, status, t }) {
+   // The right end of the header's document row: state chips, then the people in the
+   // room, then Share (`docs/109` HF-330) — the order Google Docs, Word on the web and
+@@ -147,7 +147,7 @@ export function createCollaborationShell({ root, getDocument, getTransport, setT
+     },
+   });
+   const share = createShare({ document: getDocument, provider: () => globalThis.OPENDOC_COLLABORATION,
+-    base: () => window.location.href, name: getName, clipboard: () => navigator.clipboard,
++    base: () => window.location.href, name: getName, format: getSourceFormat, clipboard: () => navigator.clipboard,
+     existingLink: currentSharedLink, showLink: (link) => shareChrome.showLink(link), status, t,
+     joined: async (shared, link) => {
+       getTransport()?.stop();
+diff --git a/webapp/src/document_facts.mjs b/webapp/src/document_facts.mjs
+new file mode 100644
+index 0000000..083be53
+--- /dev/null
++++ b/webapp/src/document_facts.mjs
+@@ -0,0 +1,55 @@
++// What a host says a document IS, when the bytes cannot say it themselves.
++//
++// The startup document's response may declare two facts: the format the document
++// is, and the name it has. Both exist because a host may store a document in a
++// form that is not its native file format — a shared room's checkpoint is the
++// engine's collab snapshot, JSON, whatever the file in Drive is — and a document
++// that described itself from those bytes would offer a Save that writes JSON into
++// a `.docx`. `share_flow.mjs` therefore mints the format into every share, and
++// the host replays it here.
++//
++// WHY RESPONSE HEADERS, NOT A LINK PARAMETER. The share link is what people copy,
++// edit and paste into chat. A `format=` that survives only while nobody trims the
++// URL is a silently wrong Save waiting for a paste; the snapshot response is the
++// one thing every reader must fetch anyway, and it is the same for everyone.
++//
++// Percent-encoded (`encodeURIComponent` on the host), because an HTTP header
++// value is bytes and a file name is not: `Bank Statement.pdf` is fine either way,
++// `Ausgaben März.docx` is not.
++//
++// Two rules keep a hostile or stale answer harmless, and both fall back to what
++// the engine already does — detect from the bytes (`format_io.mjs`):
++//   * a format this build cannot name is DROPPED, not honoured: a build that
++//     cannot write it would offer a Save that cannot succeed (`isKnownFormat`);
++//   * the name is bounded and trimmed. It is shown in a title bar and offered as
++//     a download name; it is never a path and never a payload.
++//
++// Pure: no DOM, no fetch. The caller hands in `response.headers.get`, which is
++// also what makes every branch of this answerable in node.
++
++import { isKnownFormat } from "./format_io.mjs";
++
++export const FORMAT_HEADER = "X-Document-Format";
++export const NAME_HEADER = "X-Document-Name";
++
++/** `host_contract.mjs` bounds an identity name at 128 bytes; a file name keeps the
++ *  filesystem's own ceiling so a long name is shown, not refused. */
++const NAME_LIMIT = 255;
++
++/**
++ * @param {(name: string) => (string | null | undefined)} get `headers.get`
++ * @returns {{format: string, name: string}} either may be empty; never null.
++ */
++export function declaredDocumentFacts(get) {
++  const said = (header) => {
++    let raw;
++    try { raw = get(header); } catch { return ""; }
++    if (typeof raw !== "string" || !raw) return "";
++    try { return decodeURIComponent(raw); } catch { return ""; }
++  };
++  const format = said(FORMAT_HEADER).trim();
++  return {
++    format: isKnownFormat(format) ? format : "",
++    name: said(NAME_HEADER).trim().slice(0, NAME_LIMIT),
++  };
++}
 diff --git a/webapp/src/editor_clipboard.mjs b/webapp/src/editor_clipboard.mjs
-index cb8eee8..7e685c2 100644
+index cb8eee8..a6f887d 100644
 --- a/webapp/src/editor_clipboard.mjs
 +++ b/webapp/src/editor_clipboard.mjs
-@@ -19,12 +19,66 @@ export function createClipboard(ed) {
+@@ -7,6 +7,7 @@ import { modalIsOpen } from "./modal.mjs";
+ import { onButton } from "./popover_manager.mjs";
+ import { textToRuns } from "./paste_picture.mjs";
+ import { externalPasteLossMessage, pasteLossMessage, structureFamilies } from "./paste_loss.mjs";
++import { t } from "./i18n.mjs";
+ 
+ /** Installs this domain on the editor context `ed` (docs/177) and returns what the rest
+  *  of the editor calls. Runs once, from `main.js`, at the point this code used to sit. */
+@@ -19,12 +20,66 @@ export function createClipboard(ed) {
      return ed.doc && ed.selection && !ed.isInteractiveChromeTarget(event.target) && ed.eventTargetsEditor(event);
    }
  
@@ -89,7 +643,7 @@ index cb8eee8..7e685c2 100644
      const copied = await ed.copySelection(event);
      if (!copied) return;
      const { anchor, focus } = ed.selection;
-@@ -285,11 +339,26 @@ export function createClipboard(ed) {
+@@ -285,11 +340,26 @@ export function createClipboard(ed) {
      }
      if (event?.clipboardData) {
        event.preventDefault();
@@ -117,7 +671,7 @@ index cb8eee8..7e685c2 100644
        if (imageItem) {
          const file = imageItem.getAsFile();
          if (file) await ed.insertImageFromBlob(file);
-@@ -309,6 +378,32 @@ export function createClipboard(ed) {
+@@ -309,6 +379,32 @@ export function createClipboard(ed) {
        try { plain = await navigator.clipboard.readText(); } catch { /* html-only or image-only clipboard */ }
        if (navigator.clipboard.read) {
          const items = await navigator.clipboard.read();
@@ -150,7 +704,7 @@ index cb8eee8..7e685c2 100644
          for (const item of items) {
            if (!item.types.includes("text/html")) continue;
            const html = await (await item.getType("text/html")).text();
-@@ -328,7 +423,7 @@ export function createClipboard(ed) {
+@@ -328,7 +424,7 @@ export function createClipboard(ed) {
          for (const item of items) {
            const imageType = item.types.find((type) => type.startsWith("image/"));
            if (!imageType) continue;
@@ -159,7 +713,16 @@ index cb8eee8..7e685c2 100644
            return;
          }
        }
-@@ -601,11 +696,15 @@ export function createClipboard(ed) {
+@@ -489,7 +585,7 @@ export function createClipboard(ed) {
+   }
+   /** Says no rather than undoing whatever is on top of the stack instead. */
+   function refusePasteOptions() {
+-    ed.setStatus("The paste is no longer the most recent change; paste options can't be applied", "error");
++    ed.setStatus(t("clipboard.pasteNotLatest"), "error");
+     ed.focusEditorSurface();
+   }
+ 
+@@ -601,11 +697,15 @@ export function createClipboard(ed) {
      if (editingKey && !e.metaKey && !e.ctrlKey && !e.altKey) hidePasteOptions();
    }, true);
  
@@ -177,6 +740,47 @@ index cb8eee8..7e685c2 100644
    });
    document.addEventListener("paste", (e) => {
      if (editorClipboardEvent(e)) paste(e);
+diff --git a/webapp/src/editor_file_open.mjs b/webapp/src/editor_file_open.mjs
+index a0805f3..ade9610 100644
+--- a/webapp/src/editor_file_open.mjs
++++ b/webapp/src/editor_file_open.mjs
+@@ -5,6 +5,7 @@
+ import init, { bundledFace, open, openAs } from "../pkg/casual_doc_wasm.js";
+ import { bundledFaces, createOcrService } from "./ocr_service.mjs";
+ import { importFormatForName } from "./format_io.mjs";
++import { declaredDocumentFacts } from "./document_facts.mjs";
+ import { populateSaveFormats } from "./save_formats.mjs";
+ import { openingZoomMode } from "./view_zoom.mjs";
+ import { BLANK_DOCX_PARTS, UNTITLED_DOCUMENT_NAME, zipStore } from "./blank_document.mjs";
+@@ -72,8 +73,7 @@ export function startupDocument(params) {
+ 
+ /** Installs this domain on the editor context `ed` (docs/177) and returns what the rest
+  *  of the editor calls. Runs once, from `main.js`, at the point this code used to sit. */
+-export function createFileOpen(ed) {
+-  // The PDF progress dialog (`docs/182` P2). Built now, worded at open.
++export function createFileOpen(ed) {  // The PDF progress dialog (`docs/182` P2). Built now, worded at open.
+   // The first scanned page an open reads starts the OCR models loading in
+   // their worker (`docs/182` §17a.5); the wheel over the dialog scrolls the
+   // document behind it.
+@@ -253,7 +253,17 @@ export function createFileOpen(ed) {
+       prefetched.delete(url);
+       const response = await (early ?? fetch(url));
+       if (!response.ok) throw new Error(`sample request returned ${response.status}`);
+-      await openBytes(new Uint8Array(await response.arrayBuffer()), name, onOpened, onRendered);
++      // A host that stores the document in a form that is not its native file
++      // format says so on this response; without it, Save would write the
++      // storage form back (see `declaredDocumentFacts`).
++      const declared = declaredDocumentFacts((header) => response.headers.get(header));
++      await openBytes(
++        new Uint8Array(await response.arrayBuffer()),
++        declared.name || name,
++        onOpened,
++        onRendered,
++        declared.format ? { sourceFormat: declared.format } : {},
++      );
+     } catch (err) {
+       console.error(err);
+       ed.setStatus("The sample could not be loaded — you can still open a local DOCX", "error");
 diff --git a/webapp/src/editor_palette.mjs b/webapp/src/editor_palette.mjs
 index 104a53a..fa6219c 100644
 --- a/webapp/src/editor_palette.mjs
@@ -231,7 +835,7 @@ index 104a53a..fa6219c 100644
  
    return { cmdInput, cmdList, cmdPalette, editorCommands, searchTrigger };
 diff --git a/webapp/src/editor_pointer.mjs b/webapp/src/editor_pointer.mjs
-index 1c6a76e..d022bcc 100644
+index 1c6a76e..f0852ea 100644
 --- a/webapp/src/editor_pointer.mjs
 +++ b/webapp/src/editor_pointer.mjs
 @@ -669,7 +669,88 @@ export function createPointer(ed) {
@@ -279,7 +883,7 @@ index 1c6a76e..d022bcc 100644
 +  if (!mediaType || !bytes) {
 +    // Shapes and text boxes have no media; the engine exposes no XML carrier
 +    // for them yet. Say so rather than lose the object silently.
-+    ed.setStatus("Only pictures can be copied for now", "error");
++    ed.setStatus(t("clipboard.picturesOnly"), "error");
 +    return false;
 +  }
 +  const rect = ed.doc.objectRect?.(node) ?? [];
@@ -292,7 +896,7 @@ index 1c6a76e..d022bcc 100644
 +    event.preventDefault();
 +    event.clipboardData.setData("text/html", html);
 +    event.clipboardData.setData("text/plain", marker);
-+    ed.setStatus("Copied picture");
++    ed.setStatus(t("clipboard.copiedPicture"));
 +    return true;
 +  }
 +  try {
@@ -305,15 +909,15 @@ index 1c6a76e..d022bcc 100644
 +          [mediaType]: new Blob([bytes], { type: mediaType }),
 +        }),
 +      ]);
-+      ed.setStatus("Copied picture");
++      ed.setStatus(t("clipboard.copiedPicture"));
 +      return true;
 +    }
 +    await navigator.clipboard.writeText(marker);
-+    ed.setStatus("Copied picture");
++    ed.setStatus(t("clipboard.copiedPicture"));
 +    return true;
 +  } catch (err) {
 +    console.warn("object clipboard write failed:", err);
-+    ed.setStatus("Clipboard write was blocked by the browser", "err");
++    ed.setStatus(t("clipboard.blocked"), "err");
 +    return false;
 +  }
 +}
@@ -323,6 +927,29 @@ index 1c6a76e..d022bcc 100644
      const text = selectionText();
      if (!text) return;
      const html = selectionRichHtml();
+@@ -678,7 +759,7 @@ export function createPointer(ed) {
+       event.clipboardData.setData("text/plain", text);
+       if (html) event.clipboardData.setData("text/html", html);
+       const n = text.length;
+-      ed.setStatus(`Copied ${n} character${n === 1 ? "" : "s"}`);
++      ed.setStatus(t("clipboard.copiedCharacters", { count: n }));
+       return true;
+     }
+     try {
+@@ -693,11 +774,11 @@ export function createPointer(ed) {
+         await navigator.clipboard.writeText(text);
+       }
+       const n = text.length;
+-      ed.setStatus(`Copied ${n} character${n === 1 ? "" : "s"}`);
++      ed.setStatus(t("clipboard.copiedCharacters", { count: n }));
+       return true;
+     } catch (err) {
+       console.warn("clipboard write failed:", err);
+-      ed.setStatus("Clipboard write was blocked by the browser", "err");
++      ed.setStatus(t("clipboard.blocked"), "err");
+       return false;
+     }
+   }
 diff --git a/webapp/src/editor_save.mjs b/webapp/src/editor_save.mjs
 index aad221b..6908503 100644
 --- a/webapp/src/editor_save.mjs
@@ -415,6 +1042,27 @@ index aad221b..6908503 100644
 -  return { exportDocumentAs, saveDocument };
 +  return { exportDocumentAs, saveDocument, exportDocumentBytesForHost };
  }
+diff --git a/webapp/src/en_strings.mjs b/webapp/src/en_strings.mjs
+index 7c5d359..b5e0548 100644
+--- a/webapp/src/en_strings.mjs
++++ b/webapp/src/en_strings.mjs
+@@ -1261,6 +1261,16 @@ export const EN_STRINGS = Object.freeze({
+   "paste.flattened.table": "tables",
+   "paste.dropped.pictures": "Pictures in the pasted content were not brought across.",
+ 
++  // The clipboard's own answers (`editor_clipboard.mjs`, `editor_pointer.mjs`):
++  // what a paste, a copy and the Paste options row say when they succeed or
++  // refuse, including the count a text copy reports.
++  "clipboard.pasteNotLatest": "The paste is no longer the most recent change; paste options can't be applied",
++  "clipboard.picturesOnly": "Only pictures can be copied for now",
++  "clipboard.copiedPicture": "Copied picture",
++  "clipboard.blocked": "Clipboard write was blocked by the browser",
++  "clipboard.copiedCharacters.one": "Copied {count} character",
++  "clipboard.copiedCharacters.other": "Copied {count} characters",
++
+   // AutoCorrect options (docs/174 TA-05, TA-06; `autocorrect.mjs`). Three
+   // switches, one composed label and one composed status line, so a translator
+   // sees each shape once.
 diff --git a/webapp/src/host_contract.mjs b/webapp/src/host_contract.mjs
 index 99a163d..18d6f22 100644
 --- a/webapp/src/host_contract.mjs
@@ -496,7 +1144,7 @@ index ef863f8..0fd74f9 100644
      noteError(code, message, command = null) {
        emit("error", { code: String(code), message: String(message ?? ""), command });
 diff --git a/webapp/src/main.js b/webapp/src/main.js
-index 502efe6..ea812b6 100644
+index 502efe6..66813e4 100644
 --- a/webapp/src/main.js
 +++ b/webapp/src/main.js
 @@ -654,6 +654,7 @@ const ed = {
@@ -507,6 +1155,15 @@ index 502efe6..ea812b6 100644
    get saveDocument() { return saveDocument; },
    get saveFormatEl() { return saveFormatEl; },
    get saveSettings() { return saveSettings; },
+@@ -1606,7 +1607,7 @@ let collab = null;
+ const { presence: remotePresence, recovery, share, chrome: shareChrome,
+   start: startCollaboration, commands: collabFeatureCommands, loadStartup: loadSharedStartup, beforeReplace: leaveSharedDocument, restoreRefusal: sharedRestoreRefusal, sharedHistory } = createCollaborationShell({
+   root: document, getDocument: () => doc, getTransport: () => collab, setTransport: (pipe) => { collab = pipe; },
+-  getSelection: () => selection, getSettings: () => settings, getName: () => currentName, hostConfig,
++  getSelection: () => selection, getSettings: () => settings, getName: () => currentName, getSourceFormat: () => currentSourceFormat, hostConfig,
+   paintOverlay: () => paintOverlayLayer(), receiveAccess: (outcome) => accessChrome.received(outcome),
+   arrival: (outcome) => { arrivalPaint = arrivalPaint.then(() => paintArrival(outcome)); },
+   repaintRecovered: renderAll, edited: () => noteDocumentEdited(doc.revision),
 @@ -2908,7 +2909,7 @@ function applyFontFamily(family) {
   *  downloads it. Saving back to the source format preserves unchanged bytes where
   *  safe; a different target uses the semantic writer. Shared by the Save button,
@@ -533,6 +1190,116 @@ index 502efe6..ea812b6 100644
    withheldMessage: () => t("capability.notGranted"),
    revision: () => (revisionUnreadable ? null : currentRevision),
    dirty: () => documentIsDirty(),
+diff --git a/webapp/src/share_flow.mjs b/webapp/src/share_flow.mjs
+index 39e98e4..9a8b038 100644
+--- a/webapp/src/share_flow.mjs
++++ b/webapp/src/share_flow.mjs
+@@ -1,4 +1,5 @@
+ import { roomUrl } from "./collab_transport.mjs";
++import { AWAIT_IDENTITY_PARAM } from "./host_identity.mjs";
+ 
+ /** Share documents are same-origin; an arbitrary link cannot fetch with ambient credentials. */
+ export function sharedDocument(base, raw) {
+@@ -19,10 +20,17 @@ export function shareLink(base, shared) {
+   url.searchParams.set("room", room);
+   url.searchParams.set("document", documentUrl);
+   url.searchParams.set("revision", String(shared.revision));
++  // The join is made as the person the room's grant is for, so the page must
++  // not open the room before the host has said who that is (`docs/175` §3.2):
++  // a granted room refuses a join whose identity is not the grant's subject, and
++  // on a share link the host is the page's own provider, not a parent frame.
++  // The flag carries no identity — the identity itself crosses once, in a
++  // message or an in-process `identify`, never in this URL.
++  url.searchParams.set(AWAIT_IDENTITY_PARAM, "1");
+   return url.href;
+ }
+ 
+-export function createShare({ document, provider, base, name, joined, clipboard, showLink, status, t, existingLink = () => null }) {
++export function createShare({ document, provider, base, name, format = () => "", joined, clipboard, showLink, status, t, existingLink = () => null }) {
+   let busy = false;
+   /** Whether sharing exists here at all: a document, and a host that can mint a
+    *  share (or a link already minted). Without it Share is not offered. */
+@@ -46,7 +54,11 @@ export function createShare({ document, provider, base, name, joined, clipboard,
+       try {
+         const epoch = doc.revision;
+         const bytes = doc.collabSnapshot();
+-        const shared = await host.createShare({ bytes, name: name() });
++        // The room stores THIS snapshot, which is JSON whatever the document is,
++        // so the format Save writes travels with the share or every reader's save
++        // writes the storage form back to the file (`declaredDocumentFacts` in
++        // `editor_file_open.mjs` reads it from the snapshot response).
++        const shared = await host.createShare({ bytes, name: name(), format: format() });
+         if (document() !== doc || doc.revision !== epoch) throw new Error(t("collab.shareDocumentChanged"));
+         const link = shareLink(base(), shared);
+         if (!link) throw new Error(t("collab.shareInvalid"));
+diff --git a/webapp/tests/collab_features.test.mjs b/webapp/tests/collab_features.test.mjs
+index 35b4051..4b73c49 100644
+--- a/webapp/tests/collab_features.test.mjs
++++ b/webapp/tests/collab_features.test.mjs
+@@ -8,7 +8,9 @@ const base = 'https://docs.example/editor.html?grant=secret&author=private';
+ test('share links bind the seed revision and exclude grants and private query parameters', () => {
+   const link = new URL(shareLink(base,{room:'wss://docs.example/rooms/one',documentUrl:'/documents/one.json',revision:123}));
+   assert.equal(link.searchParams.get('revision'),'123');
+-  assert.deepEqual([...link.searchParams.keys()],['room','document','revision']);
++  // `awaitIdentity` says only that an identity is coming; it never carries one.
++  assert.deepEqual([...link.searchParams.keys()],['room','document','revision','awaitIdentity']);
++  assert.equal(link.searchParams.get('awaitIdentity'),'1');
+   assert.equal(sharedDocument(base,'https://other.example/doc.json'),null);
+   assert.equal(sharedDocument(base,'https://user:password@docs.example/doc.json'),null);
+   assert.equal(shareLink(base,{room:'ws://docs.example/one',documentUrl:'/one.json',revision:0}),null);
+@@ -17,9 +19,12 @@ test('share links bind the seed revision and exclude grants and private query pa
+ test('Share persists the exact document before joining and supports manual copy', async () => {
+   const events = [];
+   const doc = {revision:7,collabSnapshot:() => new Uint8Array([1,2])};
+-  const share = createShare({document:() => doc,provider:() => ({createShare:async ({bytes}) => {
++  const share = createShare({document:() => doc,provider:() => ({createShare:async ({bytes,format}) => {
+     assert.deepEqual([...bytes],[1,2]); events.push('persist');
+-    return {room:'wss://docs.example/one',documentUrl:'/one.json',revision:0};}}),base:() => base,name:() => 'a',joined:async () => events.push('join'),
++    // The room stores this snapshot, which is JSON whatever the document is, so
++    // the format Save writes has to be minted into the share.
++    assert.equal(format,'org.openxmlformats.wordprocessingml.document');
++    return {room:'wss://docs.example/one',documentUrl:'/one.json',revision:0};}}),base:() => base,name:() => 'a',format:() => 'org.openxmlformats.wordprocessingml.document',joined:async () => events.push('join'),
+     clipboard:() => undefined,showLink:() => events.push('dialog'),status:(key) => events.push(key),t});
+   assert.ok(await share.share());
+   assert.deepEqual(events,['persist','join','dialog','collab.shareCopyManually']);
+diff --git a/webapp/tests/document_facts.test.mjs b/webapp/tests/document_facts.test.mjs
+new file mode 100644
+index 0000000..5271d09
+--- /dev/null
++++ b/webapp/tests/document_facts.test.mjs
+@@ -0,0 +1,32 @@
++import test from "node:test";
++import assert from "node:assert/strict";
++import { FORMAT_HEADER, NAME_HEADER, declaredDocumentFacts } from "../src/document_facts.mjs";
++
++const headers = (map) => (name) => map[name] ?? null;
++const DOCX = "org.openxmlformats.wordprocessingml.document";
++
++test("a host's declared format and name are taken, percent-decoded", () => {
++  const facts = declaredDocumentFacts(headers({
++    [FORMAT_HEADER]: DOCX,
++    [NAME_HEADER]: encodeURIComponent("Ausgaben März.docx"),
++  }));
++  assert.equal(facts.format, DOCX);
++  assert.equal(facts.name, "Ausgaben März.docx");
++});
++
++test("bytes decide when the host declares nothing", () => {
++  assert.deepEqual(declaredDocumentFacts(headers({})), { format: "", name: "" });
++  assert.deepEqual(declaredDocumentFacts(() => { throw new Error("no headers"); }), { format: "", name: "" });
++});
++
++test("a format this build cannot name is dropped rather than honoured", () => {
++  const facts = declaredDocumentFacts(headers({ [FORMAT_HEADER]: "org.example.nothing", [NAME_HEADER]: "a.docx" }));
++  assert.equal(facts.format, "");
++  assert.equal(facts.name, "a.docx");
++});
++
++test("a malformed escape or an over-long name degrades instead of throwing", () => {
++  assert.equal(declaredDocumentFacts(headers({ [NAME_HEADER]: "%E0%A4%A" })).name, "");
++  assert.equal(declaredDocumentFacts(headers({ [NAME_HEADER]: "n".repeat(400) })).name.length, 255);
++  assert.equal(declaredDocumentFacts(headers({ [FORMAT_HEADER]: `  ${DOCX}  ` })).format, DOCX);
++});
 diff --git a/webapp/tests/host_contract.test.mjs b/webapp/tests/host_contract.test.mjs
 index 4b1a760..ada92d1 100644
 --- a/webapp/tests/host_contract.test.mjs

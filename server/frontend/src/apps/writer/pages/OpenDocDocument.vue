@@ -99,6 +99,8 @@ interface OpenDocSession {
   ping(): { contract: number; ready: boolean; revision: number | null }
   execute(id: string, args?: readonly unknown[]): Promise<OpenDocExecuteResult>
   on(name: string, listener: (event: { detail: Record<string, unknown> }) => void): () => void
+  /** Who this editor's person is, said once before a shared room is joined. */
+  identify(identity: { id: string; name: string }): { ok: boolean; refusal?: { code: string; message: string } }
 }
 
 interface OpenDocWindow extends Window {
@@ -110,7 +112,7 @@ interface CollabVersion { id: string; revision: number; createdAt: number; autho
 interface CollabWindow extends OpenDocWindow {
   OPENDOC_COLLABORATION?: {
     credentialsFor(args: { room: string }): Promise<{ grant: string }>
-    createShare(args: { bytes: Uint8Array; name: string }): Promise<{ room: string; documentUrl: string; revision: number }>
+    createShare(args: { bytes: Uint8Array; name: string; format?: string }): Promise<{ room: string; documentUrl: string; revision: number }>
     snapshotFor(args: { minimumRevision: number }): Promise<{ bytes: Uint8Array; revision: number }>
     publishSnapshot(args: { revision: number; bytes: Uint8Array }): Promise<void>
     listVersions(args: { before?: string; limit: number }): Promise<{ versions: CollabVersion[]; more: boolean }>
@@ -140,8 +142,16 @@ const collabProvider = (): NonNullable<CollabWindow['OPENDOC_COLLABORATION']> =>
     return { grant: (await response.text()).trim() }
   },
 
-  async createShare({ bytes }) {
-    const response = await fetch(`/collab/api/shares?file=${encodeURIComponent(String(props.id))}`, {
+  async createShare({ bytes, format, name }) {
+    // The room stores the collab snapshot, not the file, so the format this
+    // document must be read and saved as travels WITH THE ROOM: the service keeps
+    // it and replays it as `X-Document-Format` on every snapshot response, which
+    // is the only place the engine looks (`declaredDocumentFacts`). Without it a
+    // `.docx` room describes itself as JSON and Save writes JSON into the file.
+    const params = new URLSearchParams({ file: String(props.id) })
+    if (format) params.set('format', format)
+    if (name) params.set('name', name)
+    const response = await fetch(`/collab/api/shares?${params}`, {
       method: 'POST',
       credentials: 'include',
       headers: {
@@ -246,6 +256,8 @@ function injectCollaboration() {
 const props = defineProps<{ id: string; slug?: string }>()
 
 const DOCX_MIME = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+/** The engine's id for a Word document, which is the only thing Drive stores here. */
+const DOCX_FORMAT = 'org.openxmlformats.wordprocessingml.document'
 
 const frameEl = ref<HTMLIFrameElement | null>(null)
 const info = ref<DocumentInfo | null>(null)
@@ -260,6 +272,10 @@ const conflict = ref(false)
 let session: OpenDocSession | null = null
 let unsubscribers: Array<() => void> = []
 let revision = ''
+/** Who this editor's person is, from Frappe, before the engine opens a room. */
+const identity = ref<{ id: string; name: string } | null>(null)
+/** The one poll for the engine's API, cleared when it lands or gives up. */
+let identifyTimer: number | null = null
 
 // The frame gets the host-I/O contract and no more than editing needs: scripts
 // and same-origin access, and NOT downloads or popups. Suite's Save is the only
@@ -293,9 +309,13 @@ const loadingLabel = computed(() =>
  * profile that had visited the bad build. A new build is a new URL, and
  * `no-store` makes the build itself current.
  */
-async function resolveEngineSrc(): Promise<string> {
+async function resolveEngineSrc(promisesIdentity: boolean): Promise<string> {
   const query = '?mode=owner&chrome=-brand,-band.file&hostIo=1&hostOrigin='
     + encodeURIComponent(window.location.origin)
+    // A shared room refuses a join that is not the grant's subject, and the
+    // subject is this Frappe user. `awaitIdentity=1` makes the engine hold its
+    // startup until `identify` lands, so the room is never opened as "You".
+    + (promisesIdentity ? '&awaitIdentity=1' : '')
   try {
     const response = await fetch(`${ENGINE_ROOT}/current.json`, { cache: 'no-store' })
     if (response.ok) {
@@ -308,6 +328,28 @@ async function resolveEngineSrc(): Promise<string> {
     // unversioned path, which is what older deploys served.
   }
   return `${ENGINE_ROOT}/editor.html${query}`
+}
+
+/**
+ * Who this editor's person is, asked of the same authority that mints the room
+ * grant: Frappe, through `collab_access` (the helper the share service itself
+ * calls). Null when the caller has no access to the file — the document still
+ * opens and saves exactly as before; only collaboration is unavailable.
+ */
+async function loadIdentity(): Promise<{ id: string; name: string } | null> {
+  try {
+    const response = await fetch(
+      `/api/method/suite.drive.api.unified.collab_access?file=${encodeURIComponent(props.id)}`,
+      { credentials: 'include', headers: { Accept: 'application/json' }, cache: 'no-store' },
+    )
+    if (!response.ok) return null
+    const payload = (await response.json()) as { message?: { user?: string; full_name?: string } }
+    const user = payload.message?.user
+    if (!user) return null
+    return { id: user, name: payload.message?.full_name || user }
+  } catch {
+    return null
+  }
 }
 
 const title = computed(() => info.value?.file_name?.replace(/\.docx$/i, '') || '')
@@ -344,8 +386,24 @@ async function refreshInfo(): Promise<void> {
   }
 }
 
-/** POST the bytes to Drive. The one write path, both Save buttons route here. */
-async function writeBytes(bytes: Uint8Array): Promise<void> {
+/**
+ * POST the bytes to Drive. The one write path, both Save buttons route here.
+ *
+ * `format` is the format the bytes ARE, as the editor reports it on
+ * `host.io.export` and on `export-bytes`. Drive's Writer file is a DOCX, and a
+ * room's storage form is not: refusing a non-DOCX export here is what stops a
+ * shared room from writing its collab snapshot — JSON — into the `.docx`. The
+ * engine stops the same mistake from its own end by honouring the format the host
+ * declares on open (`X-Document-Format`); this is the lock that holds even for a
+ * room minted before that header existed.
+ */
+async function writeBytes(bytes: Uint8Array, format?: string): Promise<void> {
+  if (format && format !== DOCX_FORMAT) {
+    throw new Error(
+      'The editor exported this document as JSON rather than DOCX, so nothing was saved. '
+      + 'Reopen the document and try again.',
+    )
+  }
   const form = new FormData()
   form.append('document', new Blob([bytes.slice()], { type: DOCX_MIME }), info.value?.file_name || 'document.docx')
 
@@ -383,7 +441,7 @@ async function save() {
     const bytes = result.value.bytes instanceof Uint8Array
       ? result.value.bytes
       : new Uint8Array(result.value.bytes)
-    await writeBytes(bytes)
+    await writeBytes(bytes, typeof result.value.format === 'string' ? result.value.format : undefined)
   } catch (cause) {
     const message = cause instanceof Error ? cause.message : 'The document could not be saved.'
     if (/changed on the server/i.test(message)) {
@@ -406,7 +464,11 @@ async function onExportBytes(event: { detail: Record<string, unknown> }) {
   try {
     const bytes = event.detail?.bytes
     if (!bytes) throw new Error('The editor produced no bytes to save.')
-    await writeBytes(bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes as ArrayBuffer))
+    const format = event.detail?.format
+    await writeBytes(
+      bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes as ArrayBuffer),
+      typeof format === 'string' ? format : undefined,
+    )
   } catch (cause) {
     const message = cause instanceof Error ? cause.message : 'The document could not be saved.'
     if (/changed on the server/i.test(message)) {
@@ -518,17 +580,22 @@ async function open() {
   conflict.value = false
   bootProgress.value = ''
   revision = ''
+  identity.value = null
 
   try {
     // The engine build and the document bytes are independent requests.
-    const [documentInfo, src] = await Promise.all([
+    const [documentInfo, who] = await Promise.all([
       call('suite.drive.api.unified.document_info', { file: props.id }),
-      resolveEngineSrc(),
+      loadIdentity(),
     ])
     info.value = documentInfo
+    identity.value = who
     revision = info.value?.content_hash || ''
 
     const bytes = new Uint8Array(await readDocument())
+    // The engine is told an identity is coming only when one was actually
+    // obtained, so a caller with no access never pays the wait.
+    const src = await resolveEngineSrc(Boolean(who))
     // Mount (or reuse) the frame; Vue owns its lifetime from here.
     editorSrc.value = src
     session = await waitForEngine()
@@ -562,12 +629,46 @@ async function open() {
 }
 
 /**
- * The iframe lifecycle: inject the provider as soon as the engine loads. The
- * engine only reads `globalThis.OPENDOC_COLLABORATION` when the visitor presses
- * Share, so this is the last safe moment to attach it.
+ * The iframe lifecycle: inject the provider as soon as the engine loads, then
+ * tell the engine who is here. The engine only reads
+ * `globalThis.OPENDOC_COLLABORATION` when a room is opened, shared or versioned,
+ * so this is the last safe moment to attach it; the identity is what the room
+ * join checks against the grant, so it must land before that join.
  */
 function onFrameLoad() {
+  // The element's first `load` can be the blank document it was created with;
+  // only the real navigation has the engine in it.
+  const win = frameEl.value?.contentWindow
+  if (!win || win.location.href === 'about:blank') return
   injectCollaboration()
+  identifyFrame()
+}
+
+/** Hands the host identity to the engine once, polling for its API if needed.
+ *  The engine's own wait is bounded; so is this, so a failed boot costs a poll
+ *  and not a hung page. */
+function identifyFrame() {
+  if (identifyTimer !== null) {
+    window.clearInterval(identifyTimer)
+    identifyTimer = null
+  }
+  const who = identity.value
+  if (!who) return
+  const apply = (): boolean => {
+    const api = (frameEl.value?.contentWindow as OpenDocWindow | null)?.opendoc
+    if (!api || typeof api.identify !== 'function') return false
+    const result = api.identify(who)
+    if (!result.ok) console.warn('The editor refused the host identity', result.refusal?.code)
+    return true
+  }
+  if (apply()) return
+  const started = Date.now()
+  identifyTimer = window.setInterval(() => {
+    if (apply() || Date.now() - started > 9000) {
+      window.clearInterval(identifyTimer as number)
+      identifyTimer = null
+    }
+  }, 50)
 }
 
 /** Set while a reload is intentional, so the unload guard does not fight it. */
@@ -596,6 +697,8 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   window.removeEventListener('beforeunload', warnBeforeUnload)
+  if (identifyTimer !== null) window.clearInterval(identifyTimer)
+  identifyTimer = null
   for (const unsubscribe of unsubscribers) unsubscribe()
   unsubscribers = []
   session = null
