@@ -13,7 +13,7 @@ from frappe import _
 from frappe.utils import now_datetime
 
 from suite.drive.api.office import _save
-from suite.drive.api.permissions import user_has_permission
+from suite.drive.api.permissions import get_user_access_for_user, user_has_permission
 
 # Editors stream the whole document in one request. Keep a hard ceiling so a
 # runaway client cannot exhaust disk or memory.
@@ -44,6 +44,26 @@ def _request_bytes() -> bytes:
 	if upload is not None:
 		return upload.stream.read() or b""
 	return frappe.request.get_data(cache=False) or b""
+
+@frappe.whitelist(methods=["GET"])
+def collab_access(file: str):
+	"""Collaboration access for the out-of-process sharing service.
+
+	The Node share service cannot ask Frappe's permission system directly, so it
+	calls this with the user's cookie. It never writes anything and never returns
+	file bytes — it returns who the caller is and which role a share would grant.
+	"""
+	doc = _get_file(file, "read")
+	_check_docx(doc)
+	access = get_user_access_for_user(doc, frappe.session.user)
+	role = "editor" if access.get("write") else "viewer"
+	return {
+		"user": frappe.session.user,
+		"full_name": frappe.get_value("User", frappe.session.user, "full_name") or frappe.session.user,
+		"role": role,
+		"can_edit": bool(access.get("write")),
+		"file_name": doc.file_name,
+	}
 
 
 @frappe.whitelist()

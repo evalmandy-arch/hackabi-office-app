@@ -25,6 +25,7 @@
         title="OpenDocument editor"
         :sandbox="sandbox"
         :src="editorSrc"
+        @load="onFrameLoad"
       />
       <div
         v-if="conflict"
@@ -102,6 +103,144 @@ interface OpenDocSession {
 
 interface OpenDocWindow extends Window {
   opendoc?: OpenDocSession
+  OPENDOC_COLLABORATION?: unknown
+}
+
+interface CollabVersion { id: string; revision: number; createdAt: number; author: { id: string; name: string }; name?: string; kind: string }
+interface CollabWindow extends OpenDocWindow {
+  OPENDOC_COLLABORATION?: {
+    credentialsFor(args: { room: string }): Promise<{ grant: string }>
+    createShare(args: { bytes: Uint8Array; name: string }): Promise<{ room: string; documentUrl: string; revision: number }>
+    snapshotFor(args: { minimumRevision: number }): Promise<{ bytes: Uint8Array; revision: number }>
+    publishSnapshot(args: { revision: number; bytes: Uint8Array }): Promise<void>
+    listVersions(args: { before?: string; limit: number }): Promise<{ versions: CollabVersion[]; more: boolean }>
+    saveVersion(args: { revision: number; name?: string; bytes: Uint8Array }): Promise<{ id: string; revision: number }>
+    versionBytes(args: { id: string }): Promise<{ bytes: Uint8Array; revision: number }>
+  }
+}
+
+/**
+ * The engine reads `globalThis.OPENDOC_COLLABORATION` on first Share. This
+ * page hosts the collaboration service behind `/collab` (see the
+ * `suite-addons` compose and services/opendoc-share): it authenticates every
+ * call with the session cookie and decides permissions against the Drive
+ * file, exactly the same permission model as `save_docx`.
+ */
+const collabProvider = (): NonNullable<CollabWindow['OPENDOC_COLLABORATION']> => ({
+  async credentialsFor({ room }) {
+    const match = /^(?:https?|wss?):\/\/[^/]+\/collab\/rooms\/([A-Za-z0-9_-]+)/i.exec(room)
+    if (!match) throw new Error('Collaboration room has an unexpected URL.')
+    const fileId = match[1]
+    const response = await fetch(`/collab/rooms/${encodeURIComponent(fileId)}/grant`, {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'X-Frappe-CSRF-Token': (window as Window & { csrf_token?: string }).csrf_token || '' },
+    })
+    if (!response.ok) throw new Error(`Could not issue collaboration grant (${response.status}).`)
+    return { grant: (await response.text()).trim() }
+  },
+
+  async createShare({ bytes }) {
+    const response = await fetch(`/collab/api/shares?file=${encodeURIComponent(String(props.id))}`, {
+      method: 'POST',
+      credentials: 'include',
+      headers: {
+        'Content-Type': 'application/octet-stream',
+        'X-Frappe-CSRF-Token': (window as Window & { csrf_token?: string }).csrf_token || '',
+      },
+      body: bytes.slice(),
+    })
+    if (!response.ok) {
+      let message = `Could not create the collaboration link (${response.status}).`
+      try {
+        const payload = await response.json() as { error?: string }
+        if (payload?.error) message = payload.error
+      } catch { /* keep the generic message */ }
+      throw new Error(message)
+    }
+    return (await response.json()) as { room: string; documentUrl: string; revision: number }
+  },
+
+  async snapshotFor({ minimumRevision }) {
+    const response = await fetch(`/collab/api/shares/${encodeURIComponent(String(props.id))}/snapshot`, {
+      credentials: 'include',
+      headers: { Accept: 'application/json' },
+      cache: 'no-store',
+    })
+    if (!response.ok) throw new Error(`Could not load the collaboration snapshot (${response.status}).`)
+    const revision = Number(response.headers.get('X-Document-Revision'))
+    if (Number.isFinite(revision) && revision < Number(minimumRevision)) {
+      throw new Error('The shared checkpoint is behind; retry the join.')
+    }
+    const bytes = await response.arrayBuffer()
+    return { bytes: new Uint8Array(bytes), revision: Number.isFinite(revision) ? revision : 0 }
+  },
+
+  async publishSnapshot({ revision, bytes }) {
+    const response = await fetch(`/collab/api/shares/${encodeURIComponent(String(props.id))}/snapshot?revision=${encodeURIComponent(String(revision))}`, {
+      method: 'POST',
+      credentials: 'include',
+      headers: {
+        'Content-Type': 'application/octet-stream',
+        'X-Frappe-CSRF-Token': (window as Window & { csrf_token?: string }).csrf_token || '',
+      },
+      body: bytes.slice(),
+    })
+    if (!response.ok) throw new Error(`Could not publish the collaboration checkpoint (${response.status}).`)
+  },
+
+  async listVersions({ before, limit }) {
+    const params = new URLSearchParams()
+    params.set('limit', String(limit))
+    if (before) params.set('before', before)
+    const response = await fetch(`/collab/api/shares/${encodeURIComponent(String(props.id))}/versions?${params}`, {
+      credentials: 'include',
+      cache: 'no-store',
+    })
+    if (!response.ok) throw new Error(`Could not list collaboration versions (${response.status}).`)
+    return (await response.json()) as { versions: CollabVersion[]; more: boolean }
+  },
+
+  async saveVersion({ revision, name, bytes }) {
+    const params = new URLSearchParams({ revision: String(revision) })
+    if (name) params.set('name', name)
+    const response = await fetch(`/collab/api/shares/${encodeURIComponent(String(props.id))}/versions?${params}`, {
+      method: 'POST',
+      credentials: 'include',
+      headers: {
+        'Content-Type': 'application/octet-stream',
+        'X-Frappe-CSRF-Token': (window as Window & { csrf_token?: string }).csrf_token || '',
+      },
+      body: bytes.slice(),
+    })
+    if (!response.ok) throw new Error(`Could not save a collaboration version (${response.status}).`)
+    return (await response.json()) as { id: string; revision: number }
+  },
+
+  async versionBytes({ id }) {
+    const response = await fetch(`/collab/api/shares/${encodeURIComponent(String(props.id))}/versions/${encodeURIComponent(id)}`, {
+      credentials: 'include',
+      cache: 'no-store',
+    })
+    if (!response.ok) throw new Error(`Could not load that version (${response.status}).`)
+    const revision = Number(response.headers.get('X-Document-Revision'))
+    const bytes = await response.arrayBuffer()
+    return { bytes: new Uint8Array(bytes), revision: Number.isFinite(revision) ? revision : 0 }
+  },
+})
+
+/** Injects the provider into the frame as soon as it loads. Idempotent. */
+function injectCollaboration() {
+  const frame = frameEl.value
+  if (!frame) return
+  const win = frame.contentWindow as CollabWindow | null
+  if (!win || win.OPENDOC_COLLABORATION) return
+  try {
+    win.OPENDOC_COLLABORATION = collabProvider()
+  } catch (cause) {
+    // Collab is optional — the document still opens when unavailable.
+    console.warn('Could not inject the collaboration provider', cause)
+  }
 }
 
 const props = defineProps<{ id: string; slug?: string }>()
@@ -420,6 +559,15 @@ async function open() {
   } finally {
     loading.value = false
   }
+}
+
+/**
+ * The iframe lifecycle: inject the provider as soon as the engine loads. The
+ * engine only reads `globalThis.OPENDOC_COLLABORATION` when the visitor presses
+ * Share, so this is the last safe moment to attach it.
+ */
+function onFrameLoad() {
+  injectCollaboration()
 }
 
 /** Set while a reload is intentional, so the unload guard does not fight it. */
