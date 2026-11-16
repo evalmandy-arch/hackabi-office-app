@@ -38,7 +38,10 @@ from suite.utils import user_context
 ACCESS = "Desk Access"
 
 # The apps the console can switch on and off. Ids match src/apps/* and the
-# router's app groups; Teams is the server-rendered Gameplan app at /g.
+# router's app groups; Teams is the server-rendered Gameplan app at /g and
+# Chat is the Raven app served at /raven by the same site. Chat additionally
+# needs the Raven User role: Raven refuses anyone without it, so switching
+# Chat on or off here also grants or revokes the role.
 DESK_APPS = [
 	{"id": "drive", "name": "Drive", "description": "Files, folders and sharing"},
 	{"id": "converter", "name": "Converter", "description": "Convert documents and images"},
@@ -50,6 +53,7 @@ DESK_APPS = [
 	{"id": "mail", "name": "Mail", "description": "Email"},
 	{"id": "calendar", "name": "Calendar", "description": "Calendars and events"},
 		{"id": "teams", "name": "Teams", "description": "Chat and channels"},
+	{"id": "raven", "name": "Chat", "description": "Chat and direct messages"},
 ]
 APP_IDS = [app["id"] for app in DESK_APPS]
 
@@ -151,6 +155,7 @@ def ensure_schema() -> None:
 		).insert(ignore_permissions=True)
 		frappe.db.commit()
 		_seed_existing_staff()
+	_backfill_chat_access()
 
 
 def _seed_existing_staff() -> None:
@@ -166,6 +171,42 @@ def _seed_existing_staff() -> None:
 		frappe.get_doc({"doctype": ACCESS, "user": user, "is_admin": 1}).insert(
 			ignore_permissions=True
 		)
+
+
+def _disabled_ids(value) -> list[str]:
+	try:
+		apps = json.loads(value or "[]")
+	except ValueError:
+		return []
+	return [str(app) for app in apps if app]
+
+
+def _backfill_chat_access() -> None:
+	"""Open the Chat app to everyone who may sign in.
+
+	Raven refuses anyone without the Raven User role, so a new app can only be
+	open by default if the matching role is granted with it. This runs once per
+	process at schema time; it grants the role to every enabled System User
+	whose disabled list does not switch Chat off, and revokes it from anyone
+	whose list does. Administrator is covered too; Guest never is.
+	"""
+	if not frappe.db.exists("Role", "Raven User"):
+		frappe.get_doc({"doctype": "Role", "role_name": "Raven User", "desk_access": 1}).insert(
+			ignore_permissions=True
+		)
+	users = frappe.get_all(
+		"User",
+		filters={"user_type": "System User", "enabled": 1, "name": ["not in", ["Guest"]]},
+		pluck="name",
+	)
+	for user in users:
+		disabled = frappe.db.get_value(ACCESS, {"user": user}, "disabled_apps") if _table_ready() else None
+		_set_role(user, "Raven User", "raven" not in _disabled_ids(disabled))
+
+
+def _sync_chat_access(user: str, disabled_apps: str) -> None:
+	"""Grant or revoke the Raven User role with the Chat switch."""
+	_set_role(user, "Raven User", "raven" not in _disabled_ids(disabled_apps))
 
 
 def _table_ready() -> bool:
@@ -243,6 +284,7 @@ def _save_access(user: str, **values) -> None:
 	for field, value in values.items():
 		doc.set(field, value)
 	doc.save(ignore_permissions=True)
+	_sync_chat_access(user, doc.disabled_apps or "[]")
 
 
 # --------------------------------------------------------------------------- #
@@ -770,7 +812,7 @@ def create_account(
 	# `Desk User` (desk_access=1) is what makes the new account a System User;
 	# `Suite User` alone has desk_access=0, which Frappe reads as a Website User
 	# that the desk cannot sign in with.
-	roles = ["Suite User", "Desk User"] + (["Desk Admin"] if is_admin else [])
+	roles = ["Suite User", "Desk User", "Raven User"] + (["Desk Admin"] if is_admin else [])
 	for role in roles:
 		if not frappe.db.exists("Role", role):
 			frappe.get_doc({"doctype": "Role", "role_name": role, "desk_access": 1}).insert(
