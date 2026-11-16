@@ -35,7 +35,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  IMAGE: ghcr.io/evalmandy-arch/hackabi-suite-backend
+  IMAGE: ghcr.io/evalmandy-arch/hackabi-office-backend
 
 jobs:
   frontend:
