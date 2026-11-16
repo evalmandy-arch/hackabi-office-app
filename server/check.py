@@ -1,4 +1,4 @@
-"""Sanity check run at image build time so a broken image never gets published."""
+﻿"""Sanity check run at image build time so a broken image never gets published."""
 
 import ast
 import pathlib
@@ -10,7 +10,6 @@ EXPECTED = [
     "hooks.py",
     "drive/api/files.py",
     "drive/api/office.py",
-    "drive/api/rooms.py",
     "drive/utils/overrides.py",
     "writer/api/links.py",
     "suite_core/api/__init__.py",
@@ -67,4 +66,21 @@ try:
 except ImportError as exc:  # pragma: no cover
     sys.exit(f"unified_office is not importable by the bench env: {exc}")
 
-print(f"suite sources OK, reportlab {reportlab.Version}, unified_office OK")
+# Raven (skills: chat, threads, notifications) is served at /raven by the same
+# site. The image build installs it from pinned upstream before check.py runs,
+# so its absence is a build failure here.
+RAVEN_ROOT = pathlib.Path("/home/frappe/frappe-bench/apps/raven")
+RAVEN_EXPECTED = [
+    "raven/hooks.py",
+    "raven/www/raven.html",
+]
+missing = [rel for rel in RAVEN_EXPECTED if not (RAVEN_ROOT / rel).is_file()]
+if missing:
+    sys.exit(f"missing raven files: {', '.join(missing)}")
+
+try:
+    import raven  # noqa: F401
+except ImportError as exc:  # pragma: no cover
+    sys.exit(f"raven is not importable by the bench env: {exc}")
+
+print(f"suite sources OK, reportlab {reportlab.Version}, unified_office OK, raven OK")

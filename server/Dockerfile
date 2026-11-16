@@ -1,4 +1,4 @@
-# syntax=docker/dockerfile:1
+﻿# syntax=docker/dockerfile:1
 #
 # Patched Suite backend image.
 #
@@ -28,6 +28,20 @@ RUN /home/frappe/frappe-bench/env/bin/python -m pip install --no-cache-dir "repo
  && chown -R frappe:0 /home/frappe/frappe-bench/env/lib
 
 COPY --chown=frappe:0 suite/ /home/frappe/frappe-bench/apps/suite/suite/
+
+# bench's raven install builds blurhash-python's C extension; gcc and libc6-dev
+# are not in the base image (gcc without libc6-dev can't find assert.h).
+RUN apt-get update && apt-get install -y --no-install-recommends gcc libc6-dev && rm -rf /var/lib/apt/lists/*
+
+# Frappe Raven: the chat app, serving the suite at /raven. Baked into the
+# image so recreation picks it up; the bench then installs it onto both sites
+# once (docker exec ... bench --site <site> install-app raven).
+USER frappe
+RUN bench get-app https://github.com/frappe/raven --branch v3.2.0 --skip-assets \
+ && bench build --app raven \
+ && rm -rf /home/frappe/.cache/pip
+USER root
+RUN ln -sfn /home/frappe/frappe-bench/apps/raven/raven/public /home/frappe/frappe-bench/assets/raven
 
 # Unified Office (`server/unified_office`) is the integration app that renders
 # the office workspace on its own site (office.hackabi.com).

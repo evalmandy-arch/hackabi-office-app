@@ -1,4 +1,4 @@
-import {
+﻿import {
   createRouter,
   createWebHistory,
   type NavigationGuardReturn,
@@ -18,7 +18,6 @@ import { routes as adminRoutes } from '@/apps/admin/routes'
 import { routes as driveRoutes } from '@/apps/drive/routes'
 import { routes as mailRoutes } from '@/apps/mail/routes'
 import { routes as meetRoutes } from '@/apps/meet/routes'
-import { routes as roomsRoutes } from '@/apps/rooms/routes'
 import { routes as formsRoutes } from '@/apps/forms/routes'
 import { routes as sheetsRoutes } from '@/apps/sheets/routes'
 import { routes as slidesRoutes } from '@/apps/slides/routes'
@@ -55,9 +54,7 @@ const appRoutes: Record<string, RouteRecordRaw[]> = {
   slides: slidesRoutes,
   writer: writerRoutes,
   sheets: sheetsRoutes,
-  meet: meetRoutes,
-  rooms: roomsRoutes,
-  forms: formsRoutes,
+  meet: meetRoutes,  forms: formsRoutes,
   mail: mailRoutes,
   calendar: calendarRoutes,
   admin: adminRoutes,
@@ -80,9 +77,7 @@ const appRuntimeLoaders: Record<string, () => Promise<AppRuntime>> = {
   drive: () => import('@/apps/drive/runtime'),
   slides: () => import('@/apps/slides/runtime'),
   writer: () => import('@/apps/writer/runtime'),
-  meet: () => import('@/apps/meet/runtime'),
-  rooms: () => import('@/apps/rooms/runtime'),
-  forms: () => import('@/apps/forms/runtime'),
+  meet: () => import('@/apps/meet/runtime'),  forms: () => import('@/apps/forms/runtime'),
   mail: () => import('@/apps/mail/runtime'),
   calendar: () => import('@/apps/calendar/runtime'),
 }
@@ -117,7 +112,7 @@ let currentFaviconScope: string | undefined
 const appGroups: RouteRecordRaw[] = SUITE_APPS.map((app) => ({
   path: app.prefix,
   component: () => import('@/shell/AppContainer.vue'),
-  meta: { appId: app.id, title: `${app.name} · Home Office`, favicon: app.logo },
+  meta: { appId: app.id, title: `${app.name} Â· Home Office`, favicon: app.logo },
   children: appRoutes[app.id],
 }))
 
@@ -223,7 +218,7 @@ router.beforeEach(async (to, from) => {
     return false
   }
 
-  // 2. First-run onboarding gate. Only System Managers are sent to /suite/setup —
+  // 2. First-run onboarding gate. Only System Managers are sent to /suite/setup â€”
   // they alone can complete it; everyone else uses the site as-is.
   const onboarding = await ensureOnboardingState()
   const onSetupPage = to.path === '/suite/setup'
@@ -259,7 +254,7 @@ router.beforeEach(async (to, from) => {
 
 router.afterEach((to, from, failure) => {
   // A failed navigation (e.g. re-clicking the current folder, which vue-router reports
-  // as duplicated but still runs afterEach for) leaves the page untouched — resetting
+  // as duplicated but still runs afterEach for) leaves the page untouched â€” resetting
   // the title here would clobber the one the view set via usePageMeta.
   if (failure) return
   setDocumentTitle(to, from)
@@ -287,7 +282,7 @@ export function setDocumentTitle(
 ) {
   // A navigation that leaves the same view mounted leaves its usePageMeta title
   // standing: the view is not re-created, so nothing would write the real title
-  // back after this reset — the calendar spent the rest of the session called
+  // back after this reset â€” the calendar spent the rest of the session called
   // "Frappe Calendar" after one switch from Month to Week.
   const view = to.matched.at(-1)
   if (view && viewOf(view) === viewOf(from.matched.at(-1))) return
@@ -325,7 +320,7 @@ function getFaviconElement() {
  * apps sit at `/mail`, `/calendar` and so on with no prefix in common. The
  * offer is made only inside the apps that have a phone layout (`pwa` in the
  * registry). Since every app is served from the same HTML shell, the manifest
- * and the iOS standalone metas cannot live in index.html — Add to Home Screen
+ * and the iOS standalone metas cannot live in index.html â€” Add to Home Screen
  * from /drive would then install an app that opens to a desktop page. They are
  * attached on entering an installable app and removed on leaving; both Chrome
  * (beforeinstallprompt) and iOS (which reads <head> at the moment the user taps
@@ -345,7 +340,7 @@ const PWA_METAS: Array<[name: string, content: string]> = [
   ['apple-mobile-web-app-capable', 'yes'],
   // Transparent status bar in iOS standalone: iOS only samples theme-color at
   // launch, so a theme toggle left the bar stale until relaunch. Translucent
-  // lets the app's own background show through instead — safe-area-inset-top
+  // lets the app's own background show through instead â€” safe-area-inset-top
   // paddings on the full-screen surfaces keep content out from under it.
   ['apple-mobile-web-app-status-bar-style', 'black-translucent'],
 ]
@@ -372,7 +367,7 @@ function setPwaTags(to: RouteLocationNormalizedLoaded) {
   appendPwaTag('link', { rel: 'apple-touch-icon', href: `${assets}apple-icon-180.png` })
   for (const [name, content] of PWA_METAS) appendPwaTag('meta', { name, content })
 
-  // iOS ignores the manifest when drawing the launch screen — unlike Chrome it
+  // iOS ignores the manifest when drawing the launch screen â€” unlike Chrome it
   // composites nothing from name/icon/background_color. It blits an
   // apple-touch-startup-image whose media query matches the device exactly, and
   // a blank screen when none does, so coverage is strictly per device size.
@@ -380,7 +375,7 @@ function setPwaTags(to: RouteLocationNormalizedLoaded) {
   // named in physical px (css x DPR) and is generated from that same file by
   // scripts/generate-pwa-assets.mjs, so filenames here cannot drift from disk.
   for (const { width: cssWidth, height: cssHeight, dpr } of APPLE_SPLASH_DEVICES) {
-    // device-width/height stay in the device's portrait orientation on iOS —
+    // device-width/height stay in the device's portrait orientation on iOS â€”
     // they do not swap when it rotates, so both entries share one query and
     // only the artwork and the orientation term differ.
     const device =

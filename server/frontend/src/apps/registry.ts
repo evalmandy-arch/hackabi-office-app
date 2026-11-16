@@ -1,9 +1,9 @@
-/**
+﻿/**
  * Single source of truth for the Home Office apps.
  *
  * Both the router (one lazy route group per app, prefix preserved) and the
  * shell launcher (app switcher) read this list. A per-app port should NOT need
- * to edit this file — it only fills in src/apps/<id>/routes.ts. The id here
+ * to edit this file â€” it only fills in src/apps/<id>/routes.ts. The id here
  * must match the directory name under src/apps/.
  *
  * Logos are the apps' own brand marks, vendored under src/assets/app-logos/ and
@@ -14,7 +14,7 @@ import converterLogo from '@/assets/app-logos/converter.svg'
 import driveLogo from '@/assets/app-logos/drive.svg'
 import mailLogo from '@/assets/app-logos/mail.svg'
 import meetLogo from '@/assets/app-logos/meet.svg'
-import roomsLogo from '@/assets/app-logos/rooms.svg'
+import ravenLogo from '@/assets/app-logos/raven.svg'
 import settingsLogo from '@/assets/app-logos/settings.svg'
 import teamsLogo from '@/assets/app-logos/teams.svg'
 import formsLogo from '@/assets/app-logos/forms.svg'
@@ -60,7 +60,7 @@ export interface SuiteAppSwitcherItem {
 /** In-app logo: the white Home Office lockup (attached artwork), shared by
  *  every app. Rendered on a navy bar by SuiteLogo so it reads in light/dark. */
 export const SUITE_LOGO = logoLockupDark
-/** Favicon keeps the colour mark — white-on-transparent would vanish in a tab. */
+/** Favicon keeps the colour mark â€” white-on-transparent would vanish in a tab. */
 export const SUITE_FAVICON = appIcon
 /** Light-mode lockup with the navy wordmark, for light surfaces. */
 export const SUITE_LOGO_LIGHT = logoLockupLight
@@ -76,7 +76,6 @@ export const SUITE_APPS: SuiteApp[] = [
   { id: 'meet', name: 'Meet', prefix: '/meet', logo: meetLogo },
   { id: 'mail', name: 'Mail', prefix: '/mail', logo: mailLogo, pwa: true },
   { id: 'calendar', name: 'Calendar', prefix: '/calendar', logo: calendarLogo, pwa: true },
-  { id: 'rooms', name: 'Rooms', prefix: '/rooms', logo: roomsLogo },
   { id: 'admin', name: 'Admin', prefix: '/admin', logo: settingsLogo },
 ]
 
@@ -86,7 +85,8 @@ export const SUITE_APPS: SuiteApp[] = [
  * carry a second copy of it.
  */
 export const SUITE_EXTERNAL_APPS: SuiteApp[] = [
-  { id: 'teams', name: 'Teams', prefix: '/g', href: '/g', logo: teamsLogo },
+      { id: 'teams', name: 'Teams', prefix: '/g', href: '/g', logo: teamsLogo },
+    { id: 'raven', name: 'Chat', prefix: '/raven', href: '/raven', logo: ravenLogo },
 ]
 
 /** What the '/suite' launcher shows, in order. */
@@ -94,7 +94,7 @@ export const SUITE_LAUNCHER_APPS: SuiteApp[] = [
   SUITE_APPS[0], // Drive
   SUITE_APPS[1], // Converter
   ...SUITE_EXTERNAL_APPS,
-  ...SUITE_APPS.slice(2), // Forms … Admin
+  ...SUITE_APPS.slice(2), // Forms â€¦ Admin
 ]
 
 /**

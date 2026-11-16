@@ -52,13 +52,13 @@ website_context = {
 # drive
 app_include_js = ["ff_integration.bundle.js"]
 
-# drive — include js in doctype views (File form tweaks)
+# drive â€” include js in doctype views (File form tweaks)
 doctype_js = {"File": "public/js/file.js"}
 
-# mail — email-specific Tailwind CSS for email template rendering
+# mail â€” email-specific Tailwind CSS for email template rendering
 email_css = ["/assets/suite/mail/css/email.css"]
 
-# writer — SQLite full-text search provider
+# writer â€” SQLite full-text search provider
 sqlite_search = ["suite.writer.search.WriterSearch"]
 
 # ============================================================================
@@ -82,8 +82,6 @@ website_route_rules = [
     {"from_route": "/mail/<path:app_path>", "to_route": "suite"},
     {"from_route": "/meet", "to_route": "suite"},
     {"from_route": "/meet/<path:app_path>", "to_route": "suite"},
-    {"from_route": "/rooms", "to_route": "suite"},
-    {"from_route": "/rooms/<path:app_path>", "to_route": "suite"},
     {"from_route": "/admin", "to_route": "suite"},
     {"from_route": "/admin/<path:app_path>", "to_route": "suite"},
     {"from_route": "/calendar", "to_route": "suite"},
@@ -100,7 +98,7 @@ website_route_rules = [
 
 home_page = "suite"
 
-# mail — website redirects
+# mail â€” website redirects
 website_redirects = [
     {
         "source": "/auth/validate",
@@ -153,7 +151,7 @@ website_redirects = [
 ignore_file_permissions = True
 
 # ============================================================================
-# Permissions — permission_query_conditions (deep-merged union; no key clashes)
+# Permissions â€” permission_query_conditions (deep-merged union; no key clashes)
 # ============================================================================
 permission_query_conditions = {
     # drive
@@ -185,7 +183,7 @@ permission_query_conditions = {
 }
 
 # ============================================================================
-# Permissions — has_permission (deep-merged union; no key clashes)
+# Permissions â€” has_permission (deep-merged union; no key clashes)
 # ============================================================================
 has_permission = {
     # drive
@@ -250,7 +248,7 @@ override_whitelisted_methods = {
     # SpamD
     "mail.api.spamd.scan": "suite.mail.api.spamd.scan",
     "mail.api.spamd.get_spam_score": "suite.mail.api.spamd.get_spam_score",
-    # writer — embed URLs baked into documents created by the standalone app
+    # writer â€” embed URLs baked into documents created by the standalone app
     "writer.api.embed.get": "suite.writer.api.embed.get",
 }
 
@@ -280,7 +278,7 @@ doc_events = {
     },
     "User": {
         # Roles are assigned before insert so they are present when Frappe's
-        # User.validate runs — assigning them after insert triggers a spurious
+        # User.validate runs â€” assigning them after insert triggers a spurious
         # "No Roles Specified" warning.
         "before_insert": [
             "suite.utils.user.assign_suite_role",
@@ -325,7 +323,7 @@ user_invitation = {
 setup_wizard_url = "/suite/setup"
 
 # Heal the user's JMAP push subscription on login (enqueued; a lost subscription silently
-# ends webhooks — realtime events and mailbox-count invalidation both ride on them)
+# ends webhooks â€” realtime events and mailbox-count invalidation both ride on them)
 on_login = ["suite.mail.doctype.push_subscription.push_subscription.on_login"]
 
 # ============================================================================
@@ -375,7 +373,7 @@ scheduler_events = {
 }
 
 # ============================================================================
-# Lifecycle hooks — dispatched through suite.suite_core.boot so that EACH
+# Lifecycle hooks â€” dispatched through suite.suite_core.boot so that EACH
 # former app's handler is preserved and invoked in order.
 # ============================================================================
 before_install = "suite.suite_core.boot.before_install"
@@ -384,14 +382,14 @@ after_migrate = "suite.suite_core.boot.after_migrate"
 after_app_install = "suite.suite_core.boot.after_app_install"
 extend_bootinfo = "suite.suite_core.boot.extend_bootinfo"
 
-# drive — custom upload + after_request middleware (single definers)
+# drive â€” custom upload + after_request middleware (single definers)
 after_file_upload = "suite.drive.overrides.file.after_file_upload"
 after_request = "suite.drive.api.product.after_request"
 
-# drive — WebDAV protocol dispatcher (list hook, additive; answers all verbs under /dav)
+# drive â€” WebDAV protocol dispatcher (list hook, additive; answers all verbs under /dav)
 before_request = ["suite.drive.webdav.dispatch.handle_before_request"]
 
-# drive — the WebDAV dispatcher consumes /dav request bodies itself (frappe skips the
+# drive â€” the WebDAV dispatcher consumes /dav request bodies itself (frappe skips the
 # body cap and form_dict buffering; a no-op on frappe versions without this hook,
 # where PUT bodies fall back to buffered and capped)
 streaming_request_paths = ["/dav/"]
@@ -415,12 +413,12 @@ fixtures = [
 # ============================================================================
 # Misc carried-over hooks
 # ============================================================================
-# drive — custom signup template
+# drive â€” custom signup template
 signup_form_template = "templates/signup.html"
 
-# mail — link integrity on delete
+# mail â€” link integrity on delete
 ignore_links_on_delete = [
-    # drive — File.after_delete clears all of these itself, but the framework's
+    # drive â€” File.after_delete clears all of these itself, but the framework's
     # link check runs first and would refuse the delete before it gets the chance
     "Drive Settings",
     "Drive Permission",
@@ -443,7 +441,7 @@ ignore_links_on_delete = [
     "User Settings",
 ]
 
-# mail — log retention (only definer; kept as dict)
+# mail â€” log retention (only definer; kept as dict)
 default_log_clearing_doctypes = {"Mail Queue": 3, "Spam Check Log": 7}
 
 export_python_type_annotations = True
@@ -481,18 +479,18 @@ ALLOWED_PATHS = [
     "/api/v2/method/suite.meet.api.recording.stop",
     "/api/v2/method/suite.api.account.get_logged_in_user",
     "/api/v2/method/suite.calendar.api.get_calendar_events",
-    # drive — WebDAV mount root
+    # drive â€” WebDAV mount root
     "/dav",
 ]
 
 ALLOWED_WILDCARD_PATHS = [
     "/api/method/frappe.integrations.oauth2_logins.",
     "/api/method/suite.mail.api.",
-    # mail — backward-compatible prefix for the standalone `mail` app's
+    # mail â€” backward-compatible prefix for the standalone `mail` app's
     # endpoints still called by Frappe Framework (see override_whitelisted_methods).
     "/api/method/mail.api.",
     "/api/method/suite.calendar.api.",
-    # meet — recorder callbacks remain on their existing protocol during the API cutover
+    # meet â€” recorder callbacks remain on their existing protocol during the API cutover
     "/api/method/suite.meet.api.recording.recorder_",
     "/api/v2/method/suite.meet.api.meeting.",
     "/api/v2/method/suite.meet.api.schedule.",
@@ -500,12 +498,12 @@ ALLOWED_WILDCARD_PATHS = [
     "/api/v2/document/Meet%20Room/",
     "/api/method/suite.drive.api.",
     "/api/method/suite.writer.api.",
-    # writer — backward-compatible prefix for embed URLs stored in old documents
+    # writer â€” backward-compatible prefix for embed URLs stored in old documents
     # (see override_whitelisted_methods).
     "/api/method/writer.api.",
     "/api/method/suite.slides.api.",
     "/api/method/suite.sheets.api.",
-    # drive — WebDAV namespace
+    # drive â€” WebDAV namespace
     "/dav/",
 ]
 

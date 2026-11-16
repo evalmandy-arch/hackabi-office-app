@@ -1,7 +1,7 @@
-"""Desk administration: accounts, app access and usage limits.
+﻿"""Desk administration: accounts, app access and usage limits.
 
 One private workspace means one console, not a second control panel: this
-module is the whole of it. It owns three things that belong together —
+module is the whole of it. It owns three things that belong together â€”
 
   * the desk accounts themselves (Frappe Users of type System User),
   * which Home Office apps each account may open, and
@@ -49,8 +49,7 @@ DESK_APPS = [
 	{"id": "meet", "name": "Meet", "description": "Calls and meetings"},
 	{"id": "mail", "name": "Mail", "description": "Email"},
 	{"id": "calendar", "name": "Calendar", "description": "Calendars and events"},
-	{"id": "rooms", "name": "Rooms", "description": "Shared folders with a discussion"},
-	{"id": "teams", "name": "Teams", "description": "Chat and channels"},
+		{"id": "teams", "name": "Teams", "description": "Chat and channels"},
 ]
 APP_IDS = [app["id"] for app in DESK_APPS]
 
@@ -516,19 +515,19 @@ def _welcome_parts(full_name: str, email: str, password: str, is_reset: bool = F
 <tr><td style="background:#071f3a;padding:18px 24px;color:#d9a441;font-size:12px;letter-spacing:.18em;text-transform:uppercase">Hackabi Home Office</td></tr>
 <tr><td style="padding:26px 28px 8px">
 <p style="margin:0 0 14px;font-size:15px;line-height:22px;color:#1f2937">{greeting}</p>
-<p style="margin:0 0 14px;font-size:15px;line-height:22px;color:#1f2937">Welcome to your <strong>Home Office desk</strong> — mail, calendar, Teams chat, files, rooms and documents in one place. Everything you need to get going is below.</p>
+<p style="margin:0 0 14px;font-size:15px;line-height:22px;color:#1f2937">Welcome to your <strong>Home Office desk</strong> â€” mail, calendar, Teams chat, files and documents in one place. Everything you need to get going is below.</p>
 
 <p style="margin:0 0 8px;font-size:13px;font-weight:600;color:#071f3a;text-transform:uppercase;letter-spacing:.08em">Get the app</p>
-<p style="margin:0 0 14px;font-size:15px;line-height:22px;color:#1f2937">Open <a href="{app_url}" style="color:#1e5fa8;text-decoration:none;font-weight:600">{app_url}</a> in any modern browser — computer or phone. It works like a desktop app, and on your phone you can put it on the home screen: <strong>Android</strong>: ⋮ menu → “Add to Home screen”; <strong>iPhone</strong>: Share → “Add to Home Screen”.</p>
+<p style="margin:0 0 14px;font-size:15px;line-height:22px;color:#1f2937">Open <a href="{app_url}" style="color:#1e5fa8;text-decoration:none;font-weight:600">{app_url}</a> in any modern browser â€” computer or phone. It works like a desktop app, and on your phone you can put it on the home screen: <strong>Android</strong>: â‹® menu â†’ â€œAdd to Home screenâ€; <strong>iPhone</strong>: Share â†’ â€œAdd to Home Screenâ€.</p>
 
 <p style="margin:0 0 8px;font-size:13px;font-weight:600;color:#071f3a;text-transform:uppercase;letter-spacing:.08em">Sign in</p>
 {password_line_html}
 {password_block_html}
-<p style="margin:0 0 18px;font-size:15px;line-height:22px;color:#1f2937">For your security, change this password after your first sign-in. This email is private — do not forward it.</p>
+<p style="margin:0 0 18px;font-size:15px;line-height:22px;color:#1f2937">For your security, change this password after your first sign-in. This email is private â€” do not forward it.</p>
 <p style="margin:0 0 4px;font-size:15px;line-height:22px;color:#1f2937">Problems signing in or stuck anywhere? Reply to this email or write to <a href="mailto:hello@hackabi.com" style="color:#1e5fa8;text-decoration:none">hello@hackabi.com</a> and the team will help.</p>
 <p style="margin:0 0 14px;font-size:13px;line-height:19px;color:#6b7280">If you were not expecting this, you can ignore the email.</p>
 </td></tr>
-<tr><td style="padding:16px 28px;border-top:1px solid #e2e8f0;font-size:12px;color:#6b7280">Hackabi Home Office · <a href="https://hackabi.com" style="color:#1e5fa8;text-decoration:none">hackabi.com</a></td></tr>
+<tr><td style="padding:16px 28px;border-top:1px solid #e2e8f0;font-size:12px;color:#6b7280">Hackabi Home Office Â· <a href="https://hackabi.com" style="color:#1e5fa8;text-decoration:none">hackabi.com</a></td></tr>
 </table>
 </td></tr>
 </table>
@@ -536,16 +535,16 @@ def _welcome_parts(full_name: str, email: str, password: str, is_reset: bool = F
 </html>"""
 	text = (
 		f"{greeting}\n\n"
-		f"Welcome to your Home Office desk — mail, calendar, Teams chat, files, rooms and documents in one place.\n\n"
+		f"Welcome to your Home Office desk â€” mail, calendar, Teams chat, files and documents in one place.\n\n"
 		f"Get the app\n"
-		f"Open {app_url} in any modern browser — computer or phone. On your phone, add it to the home screen: Android: menu -> Add to Home screen; iPhone: Share -> Add to Home Screen.\n\n"
+		f"Open {app_url} in any modern browser â€” computer or phone. On your phone, add it to the home screen: Android: menu -> Add to Home screen; iPhone: Share -> Add to Home Screen.\n\n"
 		f"Sign in\n"
 		f"{password_line_text}\n"
 		f"{password_block_text}\n"
 		f"Change this password after your first sign-in. Do not forward this email.\n\n"
 		f"Problems signing in? Reply to this email or write to hello@hackabi.com.\n\n"
 		f"If you were not expecting this, you can ignore the email.\n\n"
-		f"Hackabi Home Office · https://hackabi.com\n"
+		f"Hackabi Home Office Â· https://hackabi.com\n"
 	)
 	subject = "Your Hackabi Home Office account"
 	return subject, html, text
@@ -743,7 +742,7 @@ def create_account(
 	if welcome_email:
 		validate_email_address(welcome_email.strip().lower(), throw=True)
 	if send_welcome and not (welcome_email or "").strip():
-		# A new mailbox is unreadable until the person signs in — credentials
+		# A new mailbox is unreadable until the person signs in â€” credentials
 		# sent there never arrive. Insist on the designated address.
 		frappe.throw(
 			_("Enter the email address the sign-in details should go to (the person's existing address, e.g. their Gmail), or turn off 'Email the sign-in details'.")
