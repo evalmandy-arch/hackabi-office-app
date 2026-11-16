@@ -78,6 +78,21 @@ jobs:
           NODE_OPTIONS: --max-old-space-size=6144
         run: npm run build:frappe
 
+      # High-fidelity editors (Casual Docs first) are React 19 / Univer and are
+      # compiled as isolated bundles, never merged into the Vue graph. Their
+      # monorepos build with Bun; the pinned commits come from
+      # server/unified_office/upstreams/upstreams.lock.json.
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+
+      - name: Build editor bundles
+        working-directory: server/unified_office
+        env:
+          NODE_OPTIONS: --max-old-space-size=6144
+        run: bash scripts/build-editor-bundles.sh docx
+
       # The image job drops these next to the Python packages so the Dockerfile
       # COPY picks them up; the served paths are /assets/suite/frontend/* and
       # /assets/unified_office/frontend/*.
@@ -88,6 +103,7 @@ jobs:
           retention-days: 3
           path: |
             server/suite/public/frontend
+            server/suite/public/unified
             server/suite/www/suite.html
             server/suite/www/service-worker.js
             server/unified_office/unified_office/public/frontend

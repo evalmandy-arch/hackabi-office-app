@@ -381,11 +381,15 @@ def get_file_internal(file, trigger_download=0):
     manager = FileManager()
     if trigger_download:
         return _serve_resumable(manager, storage_key(file.file_url), file.file_name, file.get("mime_type"))
+    # The app's readers (editors, previews) must never be handed bytes a client
+    # cached earlier: the file may have been re-written since, and
+    # `Cache-Control: public, max-age=3600` would also leak a private document
+    # into shared caches. Downloads (trigger_download=1) keep the cache header.
     return send_file(
         manager.get_file(file),
         as_attachment=False,
         conditional=True,
-        max_age=3600,
+        max_age=0,
         download_name=file.file_name,
         environ=frappe.request.environ,
     )

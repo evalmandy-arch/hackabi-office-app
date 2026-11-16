@@ -102,6 +102,16 @@
               </span>
             </button>
             <button
+              v-if="!isPdf(row) && isDocx(row)"
+              type="button"
+              class="mr-2 shrink-0 rounded-3 border border-outline-gray-2 px-2 py-1 text-p-sm text-ink-gray-7 hover:bg-surface-gray-2 disabled:opacity-60"
+              :disabled="isOffline()"
+              title="Open with the new Word engine"
+              @click="openInWriter(row)"
+            >
+              Edit in Writer
+            </button>
+            <button
               v-if="!isPdf(row)"
               type="button"
               class="mr-2 shrink-0 rounded-3 border border-outline-gray-2 px-2 py-1 text-p-sm text-ink-gray-7 hover:bg-surface-gray-2 disabled:opacity-60"
@@ -119,6 +129,7 @@
 
 <script setup>
 import { computed, ref } from 'vue'
+import { useRouter } from 'vue-router'
 import {
   Button,
   Spinner,
@@ -145,6 +156,8 @@ const props = defineProps({
   kind: { type: String, default: 'word' },
   title: { type: String, default: 'Files' },
 })
+
+const router = useRouter()
 
 // One entry per app. `create` is the blank file made by the "New" button;
 // `accept` is what the file picker offers, matching the extensions the
@@ -215,6 +228,36 @@ const uploader = useFileUpload()
 
 function isPdf(row) {
   return String(row?.file_name || '').toLowerCase().endsWith('.pdf')
+}
+
+function isDocx(row) {
+  return (
+    props.kind === 'word' &&
+    String(row?.file_name || '').toLowerCase().endsWith('.docx')
+  )
+}
+
+// The new Word engine (Casual Docs) is opt-in per file while it proves itself
+// against real documents; `/office` stays the default open action.
+async function openInWriter(row) {
+  if (!row?.name) return
+  if (isOffline()) {
+    toast.info(PENDING_LABEL)
+    return
+  }
+  await router.push({
+    name: 'writer-docx',
+    params: { id: row.name, slug: slugFor(row.file_name) },
+  })
+}
+
+/** Route slug only: readable, and never able to add path segments. */
+function slugFor(name) {
+  return String(name || '')
+    .replace(/\.docx$/i, '')
+    .replace(/[^a-zA-Z0-9._-]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 60)
 }
 
 async function convertToPdf(row) {

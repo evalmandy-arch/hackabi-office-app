@@ -1,0 +1,103 @@
+#!/usr/bin/env bash
+# Builds the OpenDoc editor (pinned commit + host-I/O patch) into the Suite's
+# unified static assets: server/suite/public/unified/opendoc/.
+#
+# Why not their `webapp/build.sh`: their script also builds the whole pages
+# site and runs every "committed artifact is fresh" gate. We ship the editor
+# only, so this does the two things we need, in order:
+#   1. verify the checkout against the pin, apply our patch;
+#   2. run their exact `wasm-pack` command (the same CARGO_PROFILE_<..>_OPT_LEVEL=z
+#      their script sets, same crate, same features).
+# The PDF module (casual-doc-wasm-pdf, imported lazily on first PDF open) is
+# deliberately NOT built here: it doubles the build, and M5 owns that decision.
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+OUT="$ROOT/../suite/public/unified/opendoc"
+WORK="${WORK_DIR:-/tmp/opendoc-build}"
+export PATH="${BUN_INSTALL:-$HOME/.bun}/bin:$HOME/.cargo/bin:/usr/local/bin:$PATH"
+
+echo "== pin =="
+PIN="$(python3 - "$ROOT/upstreams/upstreams.lock.json" <<'PY'
+import json, sys
+print(json.load(open(sys.argv[1]))["sources"]["opendoc"]["commit"])
+PY
+)"
+echo "opendoc @ $PIN"
+
+echo "== clone pinned source =="
+rm -rf "$WORK"
+git clone --quiet --depth 1 https://github.com/CasualOffice/opendoc.git "$WORK"
+ACTUAL="$(git -C "$WORK" rev-parse HEAD)"
+[ "$ACTUAL" = "$PIN" ] || { echo "pin mismatch: $ACTUAL != $PIN" >&2; exit 1; }
+
+echo "== apply host-IO patch =="
+for patch in "$ROOT"/patches/opendoc/*.patch; do
+  echo "applying $(basename "$patch")"
+  git -C "$WORK" apply --check "$patch"
+  git -C "$WORK" apply "$patch"
+done
+
+echo "== build main wasm engine (release, opt-level=z like upstream) =="
+cd "$WORK/webapp"
+export CARGO_PROFILE_RELEASE_OPT_LEVEL=z
+export CARGO_TARGET_DIR="$WORK/target"
+wasm-pack build "$WORK/crates/casual-doc-wasm" \
+  --target web \
+  --out-dir "$WORK/webapp/pkg" \
+  --out-name casual_doc_wasm \
+  -- --features web-host-fonts
+
+echo "== assemble served tree =="
+rm -rf "$OUT"
+mkdir -p "$OUT"
+for item in editor.html src dict locales generated assets pkg; do
+  if [ ! -e "$WORK/webapp/$item" ]; then
+    echo "missing build output: $item" >&2
+    exit 1
+  fi
+  cp -r "$WORK/webapp/$item" "$OUT/"
+done
+
+echo "== share provider =="
+# A share link has no host page behind it: the provider and the identity
+# handshake are shipped with the engine and injected here, at build time, so a
+# new build is self-contained and a container recreate cannot lose them.
+SHARE_PROVIDER="$ROOT/share/share-provider.js"
+[ -f "$SHARE_PROVIDER" ] || { echo "missing $SHARE_PROVIDER" >&2; exit 1; }
+cp "$SHARE_PROVIDER" "$OUT/share-provider.js"
+python3 - "$OUT/editor.html" <<'PY'
+import sys
+from pathlib import Path
+
+path = Path(sys.argv[1])
+tag = '<script src="./share-provider.js" defer></script>'
+text = path.read_text(encoding="utf-8")
+if tag not in text:
+    if "</head>" not in text:
+        raise SystemExit("editor.html has no </head>")
+    text = text.replace("</head>", f"    {tag}\n</head>", 1)
+    path.write_text(text, encoding="utf-8")
+print("   share-provider.js injected into editor.html")
+PY
+
+echo "== gates =="
+test -f "$OUT/editor.html" || { echo "no editor.html" >&2; exit 1; }
+test -f "$OUT/pkg/casual_doc_wasm_bg.wasm" || { echo "no wasm module" >&2; exit 1; }
+test -f "$OUT/src/main.js" || { echo "no main.js" >&2; exit 1; }
+grep -q 'share-provider.js' "$OUT/editor.html" || { echo "share provider not injected" >&2; exit 1; }
+# The PDF module is not built on purpose; if the wasm got built anyway, drop it.
+rm -rf "$OUT/pkg-pdf"
+# Stamp provenance next to the bundle.
+{
+  echo "source: https://github.com/CasualOffice/opendoc"
+  echo "commit: $PIN"
+  echo "patches: $(ls "$ROOT"/patches/opendoc/*.patch | xargs -n1 basename | tr '\n' ' ')"
+  echo "built: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+} > "$OUT/build-info.txt"
+cat "$OUT/build-info.txt"
+
+echo "== result =="
+du -sh "$OUT"
+find "$OUT" -type f | wc -l
+echo "OPENDOC BUILD OK"

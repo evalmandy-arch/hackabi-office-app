@@ -33,6 +33,16 @@ export const routes: RouteRecordRaw[] = [
         props: true,
         meta: { documentPage: true, allowGuest: true },
       },
+      {
+        // DOCX files opened with the OpenDoc engine (owned Rust/WASM static
+        // site + host-I/O bridge). Kept as its own route while we verify the
+        // engine against the compatibility corpus.
+        path: 'docx/:id/:slug?',
+        name: 'writer-docx',
+        component: () => import('@/apps/writer/pages/OpenDocDocument.vue'),
+        props: true,
+        meta: { documentPage: true },
+      },
     ],
   },
 ]
