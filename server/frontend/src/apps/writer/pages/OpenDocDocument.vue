@@ -239,14 +239,20 @@ const collabProvider = (): NonNullable<CollabWindow['OPENDOC_COLLABORATION']> =>
   },
 })
 
-/** Injects the provider into the frame as soon as it loads. Idempotent. */
+/** Injects the provider into the frame as soon as it loads.
+ *
+ *  The frame's `editor.html` ships a stand-alone provider (`share-provider.js`)
+ *  because a share link has no host page — that is what makes a bare tab able to
+ *  join a room. This page HAS a host, so ours must win: the stand-alone one
+ *  submits with an empty file id (the frame URL carries no room) and its share
+ *  is a guaranteed 404. The stand-alone stays as the fallback — it is inert the
+ *  moment this assignment lands. */
 function injectCollaboration() {
   const frame = frameEl.value
   if (!frame) return
   const win = frame.contentWindow as CollabWindow | null
-  if (!win || win.OPENDOC_COLLABORATION) return
   try {
-    win.OPENDOC_COLLABORATION = collabProvider()
+    if (win) win.OPENDOC_COLLABORATION = collabProvider()
   } catch (cause) {
     // Collab is optional — the document still opens when unavailable.
     console.warn('Could not inject the collaboration provider', cause)
