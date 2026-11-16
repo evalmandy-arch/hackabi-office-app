@@ -1,0 +1,190 @@
+# Office bench — separate second Frappe deployment for office.hackabi.com.
+# Shares the frappe_default network, the MariaDB container and the two Redis
+# containers with the desk bench (per-site databases, like desk and erp). Own
+# volumes, own containers, own site tree. No desk or erp site exists in this
+# bench; no office site exists in the desk bench after the split.
+#
+# NAMING: every service in this project is prefixed `office-` deliberately,
+# because Docker's embedded DNS resolves a network-wide alias for each service
+# name on a shared network. An unprefixed `backend` here would alias-collide
+# with the desk bench's `backend` (the same went for `frontend`, `scheduler`,
+# `websocket` and the two queues): requests would round-robin between the two
+# benches. Do not un-prefix these.
+name: office
+
+services:
+  office-backend:
+    restart: unless-stopped
+    environment:
+      GUNICORN_THREADS: "4"
+      GUNICORN_TIMEOUT: "120"
+      GUNICORN_WORKERS: "2"
+      OFFICE_JWT_SECRET: "c2609f29ac865a336835b85a135ba12b139924df5c2205ff021dedb1c092309aa656ff4935cd666a"
+    image: ghcr.io/evalmandy-arch/hackabi-suite-backend:latest
+    platform: linux/arm64
+    pull_policy: missing
+    container_name: office-backend-1
+    networks:
+      - frappe_default
+    volumes:
+      - type: volume
+        source: office_sites
+        target: /home/frappe/frappe-bench/sites
+        volume: {}
+    depends_on:
+      office-configurator:
+        condition: service_completed_successfully
+        required: true
+  office-configurator:
+    restart: on-failure
+    command:
+      - |
+        ls -1 apps > sites/apps.txt; bench set-config -g db_host $$DB_HOST; bench set-config -gp db_port $$DB_PORT; bench set-config -g redis_cache "redis://$$REDIS_CACHE"; bench set-config -g redis_queue "redis://$$REDIS_QUEUE"; bench set-config -g redis_socketio "redis://$$REDIS_QUEUE"; bench set-config -gp socketio_port $$SOCKETIO_PORT; bench set-config -g chromium_path /usr/lib/chromium/chromium-headless-shell;
+    entrypoint:
+      - bash
+      - -c
+    environment:
+      DB_HOST: db
+      DB_PORT: "3306"
+      REDIS_CACHE: redis-cache:6379
+      REDIS_QUEUE: redis-queue:6379
+      SOCKETIO_PORT: "9000"
+    image: ghcr.io/evalmandy-arch/hackabi-suite-backend:latest
+    platform: linux/arm64
+    pull_policy: missing
+    container_name: office-configurator-1
+    networks:
+      - frappe_default
+    volumes:
+      - type: volume
+        source: office_sites
+        target: /home/frappe/frappe-bench/sites
+        volume: {}
+  office-queue-long:
+    restart: unless-stopped
+    command:
+      - bench
+      - worker
+      - --queue
+      - long,default,short
+    image: ghcr.io/evalmandy-arch/hackabi-suite-backend:latest
+    platform: linux/arm64
+    pull_policy: missing
+    container_name: office-queue-long-1
+    networks:
+      - frappe_default
+    volumes:
+      - type: volume
+        source: office_sites
+        target: /home/frappe/frappe-bench/sites
+        volume: {}
+    depends_on:
+      office-configurator:
+        condition: service_completed_successfully
+        required: true
+  office-queue-short:
+    restart: unless-stopped
+    command:
+      - bench
+      - worker
+      - --queue
+      - short,default
+    image: ghcr.io/evalmandy-arch/hackabi-suite-backend:latest
+    platform: linux/arm64
+    pull_policy: missing
+    container_name: office-queue-short-1
+    networks:
+      - frappe_default
+    volumes:
+      - type: volume
+        source: office_sites
+        target: /home/frappe/frappe-bench/sites
+        volume: {}
+    depends_on:
+      office-configurator:
+        condition: service_completed_successfully
+        required: true
+  office-scheduler:
+    restart: unless-stopped
+    command:
+      - bench
+      - schedule
+    image: ghcr.io/evalmandy-arch/hackabi-suite-backend:latest
+    platform: linux/arm64
+    pull_policy: missing
+    container_name: office-scheduler-1
+    networks:
+      - frappe_default
+    volumes:
+      - type: volume
+        source: office_sites
+        target: /home/frappe/frappe-bench/sites
+        volume: {}
+    depends_on:
+      office-configurator:
+        condition: service_completed_successfully
+        required: true
+  office-websocket:
+    restart: unless-stopped
+    command:
+      - node
+      - /home/frappe/frappe-bench/apps/frappe/socketio.js
+    image: ghcr.io/evalmandy-arch/hackabi-suite-backend:latest
+    platform: linux/arm64
+    pull_policy: missing
+    container_name: office-websocket-1
+    networks:
+      - frappe_default
+    volumes:
+      - type: volume
+        source: office_sites
+        target: /home/frappe/frappe-bench/sites
+        volume: {}
+  office-frontend:
+    restart: unless-stopped
+    command:
+      - nginx-entrypoint.sh
+    environment:
+      BACKEND: office-backend:8000
+      CLIENT_MAX_BODY_SIZE: 50m
+      FRAPPE_SITE_NAME_HEADER: $$host
+      NGINX_LISTEN_PORT: "8080"
+      PROXY_READ_TIMEOUT: "120"
+      SOCKETIO: office-websocket:9000
+      UPSTREAM_REAL_IP_ADDRESS: 127.0.0.1
+      UPSTREAM_REAL_IP_HEADER: X-Forwarded-For
+      UPSTREAM_REAL_IP_RECURSIVE: 'off'
+    image: ghcr.io/evalmandy-arch/hackabi-suite-backend:latest
+    platform: linux/arm64
+    pull_policy: missing
+    container_name: office-frontend-1
+    labels:
+      traefik.enable: "true"
+      traefik.http.routers.office-http.entrypoints: websecure
+      traefik.http.routers.office-http.rule: Host(`office.hackabi.com`)
+      traefik.http.routers.office-http.tls.certresolver: main-resolver
+      traefik.http.routers.office-http.service: office-frontend
+      traefik.http.services.office-frontend.loadbalancer.server.port: "8080"
+    networks:
+      - frappe_default
+    volumes:
+      - /root/nginx/mime-webmanifest.conf:/etc/nginx/conf.d/zz-mime-webmanifest.conf:ro
+      - type: volume
+        source: office_sites
+        target: /home/frappe/frappe-bench/sites
+        volume: {}
+    depends_on:
+      office-backend:
+        condition: service_started
+        required: true
+      office-websocket:
+        condition: service_started
+        required: true
+
+networks:
+  frappe_default:
+    external: true
+
+volumes:
+  office_sites:
+    external: true
