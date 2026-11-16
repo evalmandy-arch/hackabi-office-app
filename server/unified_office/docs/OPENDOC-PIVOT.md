@@ -237,7 +237,25 @@ kept beside the snapshot by the share service, and replayed on every read.
    `format`/`name` as well, so a room link minted through the share page is
    minted the same way.
 
-Not done yet, stated honestly: the grant's `role` still is not reflected in the
+### The engine build's own fix almost did not reach production twice (2026-11-16)
+
+Both times the arithmetic failed, not the code. First, the surgical
+deployment's file overlay glob was `src/*.mjs`, which does not match
+`main.js` — so a fresh build served the previous `main.js`, which referenced
+no `getSourceFormat`, and a share was minted with an empty format even
+though every unit test passed and `document.json` looked correct for the
+name. Second, the deploy script had no verification beyond a couple of grep
+counts, so the miss shipped and was only caught because the room it minted
+had `format: ""` on inspection.
+
+The fix is process, not code: the deploy now copies `src/*` wholesale,
+and a **hash sweep** compares every overlay file in both containers against
+the staged payload before anything is declared healthy — a mismatch fails
+the deploy loudly (the `rm -rf`+`cp -a` rebuild path also works when
+`OLD == BUILD`). The lesson is the boring one: a container running the wrong
+build looks exactly like a container running the right build until you check.
+
+### Not done yet, stated honestly: the grant's `role` still is not reflected in the
 UI of a viewer (the relay refuses the writes, but a viewer sees editing
 chrome). Watching that this changes nothing about who can save: the snapshot
 POST is still `editor`-only, so a viewer cannot publish checkpoints regardless.
