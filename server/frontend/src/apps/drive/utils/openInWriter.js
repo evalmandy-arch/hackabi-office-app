@@ -11,7 +11,7 @@
 import { toast } from 'frappe-ui'
 import { createDocument } from '@/apps/drive/resources/files'
 
-// Every extension the self-hosted document server has an editor for. Kept in
+// Every extension the Suite has an editor for (the owned engines above). Kept in
 // step with TYPE_BY_EXT in suite/drive/api/office.py: that function is the one
 // that actually decides, and this list only avoids offering a preview that
 // would fail.

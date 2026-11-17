@@ -97,7 +97,6 @@
                 </span>
                 <span class="block text-p-sm text-ink-gray-5">
                   {{ sizeText(row.file_size) }} · {{ dateText(row.modified) }}
-                  <template v-if="isPdf(row)"> · PDF editor</template>
                 </span>
               </span>
             </button>
@@ -110,15 +109,6 @@
               @click="openInEngine(row)"
             >
               {{ engine(row).label }}
-            </button>
-            <button
-              v-if="!isPdf(row)"
-              type="button"
-              class="mr-2 shrink-0 rounded-3 border border-outline-gray-2 px-2 py-1 text-p-sm text-ink-gray-7 hover:bg-surface-gray-2 disabled:opacity-60"
-              :disabled="converting === row.name"
-              @click="convertToPdf(row)"
-            >
-              {{ converting === row.name ? 'Converting…' : 'Convert to PDF' }}
             </button>
           </li>
         </ul>
@@ -161,7 +151,7 @@ const router = useRouter()
 
 // One entry per app. `create` is the blank file made by the "New" button;
 // `accept` is what the file picker offers, matching the extensions the
-// document server can actually open for that kind.
+// the owned engines can actually open for that kind.
 const KINDS = {
   word: {
     noun: 'document',
@@ -222,7 +212,6 @@ usePageMeta(() => appPageMeta(props.title, props.title))
 
 const creating = ref(false)
 const uploading = ref(false)
-const converting = ref('')
 const picker = ref(null)
 const uploader = useFileUpload()
 
@@ -230,13 +219,18 @@ function isPdf(row) {
   return String(row?.file_name || '').toLowerCase().endsWith('.pdf')
 }
 
-// The owned engines are opt-in per file while they prove themselves against
-// real documents; `/office` stays the default open action. One entry per app
-// kind, and only engines that are actually deployed are offered — an engine
-// that is not on the server must not put a button in front of the visitor
-// (OpenDoc, the Word engine, is not deployed yet, so Writer is absent here on
-// purpose). The extension decides whether the button is there at all.
+// Every kind opens in the engine that owns its format. There is no fallback
+// service behind this list: the Suite edits Office files with its own engines
+// (OpenDoc, OpenCalc, OpenPresent), so a format without an entry has no editor
+// here and the row's own click hands the browser the file instead. The
+// extension decides whether the button is there at all.
 const ENGINES = {
+  word: {
+    endings: ['.docx', '.docm'],
+    route: 'writer-docx',
+    label: 'Edit in OpenDoc',
+    hint: 'Open with the document engine',
+  },
   cell: {
     endings: ['.xlsx', '.xlsm'],
     route: 'sheets-open-calc',
@@ -281,40 +275,34 @@ function slugFor(name) {
     .slice(0, 60)
 }
 
-async function convertToPdf(row) {
-  if (!row?.name || converting.value) return
-  if (isOffline()) {
-    toast.info(PENDING_LABEL)
-    return
-  }
-  converting.value = row.name
-  try {
-    const result = await call('suite.drive.api.office.convert', {
-      file: row.name,
-      target: 'pdf',
-    })
-    toast.success('Converted to PDF')
-    files.fetch()
-    if (result?.name) {
-      window.location.assign('/office?file=' + encodeURIComponent(result.name))
-    }
-  } catch (error) {
-    toast.error(message(error, 'Could not convert that file.'))
-  } finally {
-    converting.value = ''
-  }
-}
-
 function message(error, fallback) {
   return error?.messages?.[0] || error?.message || fallback
 }
 
-// The editor lives at /office?file=<id>, a full page inside this same app
-// scope. Assigning location keeps the phone's Back button working: it returns
+// A row opens where its format lives: the owned engine when one exists
+// (OpenDoc, OpenCalc, OpenPresent), and the file itself when none does — PDFs,
+// legacy .doc and anything else open in whatever the browser uses for that
+// type. Assigning location keeps the phone's Back button working: it returns
 // to this list.
 function open(row) {
   if (!row?.name) return
-  window.location.assign('/office?file=' + encodeURIComponent(row.name))
+  const found = engine(row)
+  if (found) {
+    if (isOffline()) {
+      toast.info(PENDING_LABEL)
+      return
+    }
+    router.push({
+      name: found.route,
+      params: { id: row.name, slug: slugFor(row.file_name) },
+    })
+    return
+  }
+  window.location.assign(
+    '/api/method/suite.drive.api.files.get_file_content?entity_name=' +
+      encodeURIComponent(row.name) +
+      '&trigger_download=0'
+  )
 }
 
 function go(result) {

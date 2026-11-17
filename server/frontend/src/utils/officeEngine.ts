@@ -153,7 +153,11 @@ export function useOfficeEngine(options: OfficeEngineOptions, frameEl: Ref<HTMLI
   }
 
   function onMessage(event: MessageEvent): void {
-    if (event.source !== frameEl.value?.contentWindow) return
+    // `frameEl` is assigned when the iframe is inserted. A message can only
+    // come from that iframe, so an unset ref (the frame booted before the
+    // ref committed) must not drop `ready` - that is the message the whole
+    // handshake waits for.
+    if (frameEl.value && event.source !== frameEl.value.contentWindow) return
     if (event.origin !== window.location.origin) return
     const data = (event.data || {}) as EngineMessage
     if (data.suite !== CHANNEL) return
@@ -321,7 +325,23 @@ export function useOfficeEngine(options: OfficeEngineOptions, frameEl: Ref<HTMLI
       const [bytes, src] = await Promise.all([readFile(), resolveFrameSrc()])
       // Mount the frame; Vue owns its lifetime from here.
       frameSrc.value = src
-      await until(() => frameReady.value, 240000, 'The editor engine did not finish starting. The first load downloads several megabytes, so check the connection and try again.')
+
+      // A warm engine can finish booting before this page has an `iframe`
+      // element, and its one `ready` is then lost. Asking again is the cheap,
+      // idempotent half of the handshake: the host page answers every `hello`
+      // once it is up, so the two sides cannot get out of step.
+      const ask = window.setInterval(() => {
+        try {
+          post({ type: 'hello' })
+        } catch {
+          // The frame is not on screen yet; the next tick tries again.
+        }
+      }, 500)
+      try {
+        await until(() => frameReady.value, 240000, 'The editor engine did not finish starting. The first load downloads several megabytes, so check the connection and try again.')
+      } finally {
+        window.clearInterval(ask)
+      }
 
       post({ type: 'access', access: found.can_write ? 'edit' : 'view' })
       // The buffer is handed over, not copied: a workbook is the one thing
@@ -371,7 +391,8 @@ export function useOfficeEngine(options: OfficeEngineOptions, frameEl: Ref<HTMLI
   }
 
   function mount(): void {
-    window.addEventListener('message', onMessage)
+    // Registered before the iframe is inserted (see below), because a warm
+    // engine can post `ready` within milliseconds of the frame loading.
     window.addEventListener('beforeunload', warnBeforeUnload)
   }
 
@@ -383,6 +404,12 @@ export function useOfficeEngine(options: OfficeEngineOptions, frameEl: Ref<HTMLI
       pendingBytes = null
     }
   }
+
+  // Listen from setup time, not `onMounted`. A warm engine (its wasm and
+  // assets already in the HTTP cache) can post `ready` before the parent's
+  // mounted hook runs, and a missed `ready` left the page stuck on "Starting
+  // the editor..." with no way to recover except a manual reload.
+  window.addEventListener('message', onMessage)
 
   return {
     info,

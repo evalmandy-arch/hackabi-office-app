@@ -42,6 +42,8 @@ let fileName = 'Workbook.xlsx'
 let dirty = false
 /** One save/export at a time; the element is not reentrant about it. */
 let writing = null
+/** The element finished booting, so `ready` can be answered at any time. */
+let engineReady = false
 
 function post(message, transfer) {
   try {
@@ -109,6 +111,12 @@ window.addEventListener('message', (event) => {
         // The host wrote the bytes to Drive. Only now is the workbook clean.
         if (data.ok) markDirty(false)
         return
+      case 'hello':
+        // A warm engine (its wasm already in the HTTP cache) can finish booting
+        // before the parent page has a listener. Answering `hello` makes the
+        // handshake idempotent: whoever asks last still gets `ready`.
+        if (engineReady) post({ type: 'ready' })
+        return
       default:
         return
     }
@@ -119,11 +127,29 @@ window.addEventListener('message', (event) => {
   })
 })
 
+/** Resolve `promise`, or reject once `ms` have passed. */
+function within(promise, ms, what) {
+  return Promise.race([
+    promise,
+    new Promise((_, reject) => setTimeout(() => reject(new Error(what)), ms)),
+  ])
+}
+
 async function boot() {
+  await sheet.ready
+  engineReady = true
+
+  // The engine is up, so the host may send the file. `ready` goes out before
+  // any of the host-chrome work below: those calls are about how this page
+  // looks (no second header) and which commands exist, and none of them may
+  // sit between an open file and its editor. A call that never settles used to
+  // hold the whole handshake here, and the Suite page waited on "Starting the
+  // editor…" forever.
+  post({ type: 'ready' })
+
   // Suite draws the title, the app chrome and the Save button; the element's
   // own header is the one region that would duplicate them.
   sheet.chrome({ header: false })
-  await sheet.ready
 
   // This frame is a host-that-owns-the-document, and OpenCalc says exactly what
   // that means: `file.open`/`file.new` replace the workbook, and `file.save`,
@@ -132,9 +158,9 @@ async function boot() {
   // opened here and then saved would land on top of the Drive one. The engine's
   // own commands carry those ids, so they are discovered rather than listed.
   try {
-    const commands = await sheet.listCommands()
+    const commands = await within(sheet.listCommands(), 30000, 'the command list took too long')
     const hidden = commands.filter((id) => /^file\.(new|open|save|download|export)/.test(id))
-    if (hidden.length) await sheet.commands({ hidden })
+    if (hidden.length) await within(sheet.commands({ hidden }), 30000, 'hiding the file commands took too long')
   } catch (cause) {
     console.warn('[suite] could not hide the engine’s own file commands', cause)
   }
@@ -145,7 +171,6 @@ async function boot() {
   void sheet.on('cellsChanged', (event) => {
     if (event && event.source !== 'api') markDirty(true)
   })
-  post({ type: 'ready' })
 }
 
 boot().catch((cause) => {

@@ -1,7 +1,7 @@
 // Offline support: keep the last list you looked at, and hold on to anything
 // you send while the phone has no signal.
 //
-// What this is NOT: offline editing. A Word file needs the document server, so
+// What this is NOT: offline editing. A Word file needs the OpenDoc engine, so
 // the editor is online-only by design. What is cached here is the small,
 // read-mostly data around the files — the room list, a room's files and
 // discussion, the published forms — plus a queue for everything the user

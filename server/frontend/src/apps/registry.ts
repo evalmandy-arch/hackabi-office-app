@@ -10,7 +10,6 @@
  * imported so Vite fingerprints them into the shared shell bundle.
  */
 import calendarLogo from '@/assets/app-logos/calendar.svg'
-import converterLogo from '@/assets/app-logos/converter.svg'
 import driveLogo from '@/assets/app-logos/drive.svg'
 import mailLogo from '@/assets/app-logos/mail.svg'
 import meetLogo from '@/assets/app-logos/meet.svg'
@@ -68,7 +67,6 @@ export const SUITE_LOGO_DARK = logoLockupDark
 
 export const SUITE_APPS: SuiteApp[] = [
   { id: 'drive', name: 'Drive', prefix: '/drive', logo: driveLogo },
-  { id: 'converter', name: 'Converter', prefix: '/converter', logo: converterLogo },
   { id: 'forms', name: 'Forms', prefix: '/forms', logo: formsLogo, pwa: true },
   { id: 'slides', name: 'Slides', prefix: '/slides', logo: slidesLogo },
   { id: 'writer', name: 'Writer', prefix: '/writer', logo: writerLogo },

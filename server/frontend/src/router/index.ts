@@ -13,7 +13,6 @@ import { SUITE_APPS, SUITE_FAVICON, isInstallableApp } from '@/apps/registry'
 import { appEnabled, ensureAccess, isDeskAdmin } from '@/apps/admin/access'
 import { lastAppPrefix, rememberLastApp } from '@/utils/lastApp'
 import { routes as calendarRoutes } from '@/apps/calendar/routes'
-import { routes as converterRoutes } from '@/apps/converter/routes'
 import { routes as adminRoutes } from '@/apps/admin/routes'
 import { routes as driveRoutes } from '@/apps/drive/routes'
 import { routes as mailRoutes } from '@/apps/mail/routes'
@@ -50,7 +49,6 @@ declare module 'vue-router' {
 
 const appRoutes: Record<string, RouteRecordRaw[]> = {
   drive: driveRoutes,
-  converter: converterRoutes,
   slides: slidesRoutes,
   writer: writerRoutes,
   sheets: sheetsRoutes,

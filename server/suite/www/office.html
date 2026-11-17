@@ -2,544 +2,80 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta
-      name="viewport"
-      content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
-    />
-    <meta name="theme-color" content="#001F54" />
-    <title>Home Office</title>
-    <link rel="icon" type="image/png" href="/assets/suite/frontend/pwa/suite/icon-192.png" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Opening… – Home Office</title>
     <style>
-      :root {
-        --ink: #1f272e;
-        --muted: #6b7280;
-        --line: #e5e7eb;
-        --surface: #ffffff;
-        --accent: #001f54;
-      }
-      * {
-        box-sizing: border-box;
-      }
+      /* This page exists for one moment: it maps an old /office?file=<id> link
+         onto the engine that owns the file now. It has no editor of its own. */
       html,
       body {
-        height: 100%;
         margin: 0;
-        overflow: hidden;
-        background: var(--surface);
-        color: var(--ink);
-        font-family: "Source Sans Pro", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
-          "Helvetica Neue", Arial, sans-serif;
-        -webkit-text-size-adjust: 100%;
+        height: 100%;
+        background: #f7f7f7;
+        color: #333;
+        font-family: 'Source Sans Pro', -apple-system, BlinkMacSystemFont,
+          'Segoe UI', Roboto, sans-serif;
       }
-      body {
+      main {
+        height: 100%;
         display: flex;
         flex-direction: column;
-        padding-top: env(safe-area-inset-top);
-        padding-bottom: env(safe-area-inset-bottom);
-      }
-      #bar {
-        flex: 0 0 auto;
-        display: none;
         align-items: center;
+        justify-content: center;
         gap: 10px;
-        height: 48px;
-        padding: 0 8px;
-        border-bottom: 1px solid var(--line);
-        background: var(--surface);
-      }
-      body.standalone #bar {
-        display: flex;
-      }
-      #back {
-        flex: 0 0 auto;
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        width: 38px;
-        height: 38px;
-        border: 0;
-        border-radius: 999px;
-        background: transparent;
-        color: var(--ink);
-        font-size: 20px;
-        line-height: 1;
-        cursor: pointer;
-      }
-      #back:active {
-        background: #f3f4f6;
-      }
-      #name {
-        flex: 1 1 auto;
-        min-width: 0;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-        font-size: 14px;
-        font-weight: 500;
-      }
-      #hint {
-        flex: 0 0 auto;
-        padding-right: 8px;
-        font-size: 11px;
-        color: var(--muted);
-      }
-      #editor {
-        flex: 1 1 auto;
-        min-height: 0;
-        position: relative;
-      }
-      #editor iframe {
-        border: 0;
-        width: 100%;
-        height: 100%;
-        display: block;
-      }
-      #state {
-        position: absolute;
-        inset: 0;
-        display: flex;
-        align-items: center;
-        justify-content: center;
         padding: 24px;
-        background: var(--surface);
-      }
-      #state[hidden] {
-        display: none;
-      }
-      .card {
-        width: 100%;
-        max-width: 380px;
         text-align: center;
       }
-      .card .title {
-        font-family: "Playfair Display", Georgia, serif;
-        font-size: 20px;
+      h1 {
+        font-size: 17px;
         font-weight: 600;
-        margin-bottom: 6px;
-        word-break: break-word;
+        margin: 0;
       }
-      .card p {
-        font-size: 13px;
-        line-height: 1.5;
-        color: var(--muted);
-        margin: 0 0 16px;
+      p {
+        font-size: 14px;
+        opacity: 0.7;
+        margin: 0;
+        max-width: 32em;
       }
-      .spinner {
-        width: 26px;
-        height: 26px;
-        margin: 0 auto 12px;
-        border: 3px solid var(--line);
-        border-top-color: var(--accent);
-        border-radius: 50%;
-        animation: spin 0.9s linear infinite;
-      }
-      @keyframes spin {
-        to {
-          transform: rotate(360deg);
-        }
-      }
-      .btn {
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        height: 38px;
-        padding: 0 16px;
-        margin: 4px 4px 0;
-        border-radius: 8px;
-        border: 1px solid var(--line);
-        background: var(--surface);
-        color: var(--ink);
-        font-size: 13px;
-        font-weight: 500;
-        text-decoration: none;
-        cursor: pointer;
-      }
-      .btn.primary {
-        background: var(--accent);
-        border-color: var(--accent);
-        color: #fff;
+      a {
+        color: #1f5fbf;
       }
     </style>
   </head>
   <body>
-    <div id="bar">
-      <button id="back" type="button" aria-label="Back">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6" /></svg>
-      </button>
-      <div id="name">Document</div>
-      <div id="hint">Saves to the same file</div>
-    </div>
-
-    <div id="editor">
-      <div id="state">
-        <div class="card">
-          <div class="spinner" id="spinner"></div>
-          <div class="title" id="state-title">Opening your document&hellip;</div>
-          <p id="state-text">This takes a moment the first time.</p>
-          <div id="state-actions" hidden>
-            <button class="btn primary" type="button" id="retry">Try again</button>
-            <a class="btn" id="download" href="#">Download</a>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <!-- Loaded async: the document config fetch below starts right away, in
-         parallel with this download, instead of waiting for it. The editor is
-         created once both are ready. -->
-    <script src="/web-apps/apps/api/documents/api.js?v=1" async></script>
+    <main>
+      <h1 id="title">Opening your document…</h1>
+      <p id="hint">This takes a moment.</p>
+    </main>
     <script>
+      // `/office?file=<id>` predates the owned engines. It is kept as an
+      // entry point so old links, bookmarks and the app's deep links still
+      // land somewhere useful: the server says which engine owns the file, and
+      // this page goes there. Nothing is rendered or edited here.
       (function () {
-        var params = new URLSearchParams(window.location.search);
-        var file = params.get("file") || "";
-        var embed = params.get("embed") === "1";
-        var editor = null;
-        var opened = false;
-
-        if (!embed) document.body.classList.add("standalone");
-
-        var elName = document.getElementById("name");
-        var elState = document.getElementById("state");
-        var elTitle = document.getElementById("state-title");
-        var elText = document.getElementById("state-text");
-        var elActions = document.getElementById("state-actions");
-        var elSpinner = document.getElementById("spinner");
-        var elDownload = document.getElementById("download");
-
-        // Rebrand the same-origin editor iframe. Two things do the work:
-        //   1. the config's customization.logo (primary), which the editor
-        //      renders as an <img> in #header-logo, and
-        //   2. this injection as a backstop: a CSS rule for the default <i>
-        //      mark, and an <img> src swap so a navy mark can never land on
-        //      the dark header.
-        // The editor rebuilds its header as it boots (fonts, theme) and on
-        // theme changes, so a one-shot rebrand is lost. A mutation observer
-        // keeps the logo applied for the whole session; applying is idempotent
-        // and cheap, so it runs whenever the header changes.
-        // The editor uses ONLYOFFICE's own (light) chrome now, so its header
-        // is a light strip: the navy lockup is the readable one there, while
-        // the white lockup is for a dark header. getSuitableLogo() picks
-        // imageDark for a dark header, so mapping them the intuitive way put
-        // a navy logo on navy blue — nearly invisible. We measure the header's
-        // background luminance and pick the white (light) or navy (dark)
-        // lockup to match, so the badge reads on both dark and light headers.
-        // The version suffix is deliberate. The document server keeps an editor
-        // config (and the logo URL inside it) for the life of a document key,
-        // and browsers cache these unhashed brand files. Bumping the version
-        // is what makes a logo change actually reach a document that was
-        // already open before the change.
-        var LOGO_VERSION = "4";
-        var LOGO_LIGHT = "/assets/suite/brand/editor-logo-light.png?v=" + LOGO_VERSION;
-        var LOGO_DARK = "/assets/suite/brand/editor-logo-dark.png?v=" + LOGO_VERSION;
-        // Compact mark for the phone's editor navigation bar. It is the colour
-        // house-and-arrow icon on transparency, so it reads on the white phone
-        // header without the navy plaque the wordmark needs on desktop.
-        var BRAND_ICON = "/assets/suite/brand/home-office-icon.svg?v=" + LOGO_VERSION;
-
-        // Brand type for the editor chrome only. Scoping every rule to the
-        // toolbar, ribbon, menus and dialog boxes leaves the page canvas
-        // alone, so a Word file keeps the fonts it was written in. The ribbon
-        // keeps ONLYOFFICE's own colours on purpose: recolouring its widget
-        // chrome fought the editor's own theme and read as a half-branded
-        // hybrid, so only the typeface is ours.
-        var CHROME_CSS = [
-          "@font-face{font-family:'Source Sans Pro';font-style:normal;font-weight:400;font-display:swap;src:url('/assets/suite/fonts/source-sans-pro-400.woff2') format('woff2')}",
-          "@font-face{font-family:'Source Sans Pro';font-style:normal;font-weight:600;font-display:swap;src:url('/assets/suite/fonts/source-sans-pro-600.woff2') format('woff2')}",
-          "@font-face{font-family:'Source Sans Pro';font-style:normal;font-weight:700;font-display:swap;src:url('/assets/suite/fonts/source-sans-pro-700.woff2') format('woff2')}",
-          "#app-title,#app-title *,#toolbar,#toolbar *,.tabs,.tabs *,.statusbar,.statusbar *,.dropdown-menu,.dropdown-menu *,.menu,.menu *,.modal,.modal *,.toolbar-fullview-panel,.toolbar-fullview-panel *,.left-panel,.left-panel *,.tool-menu-btns,.tool-menu-btns *,.search-panel,.search-panel *,.side-panel,.side-panel *{font-family:'Source Sans Pro',-apple-system,'Segoe UI',Arial,sans-serif !important}",
-          // Brand the editor header before its own JavaScript paints. The
-          // document server ships ONLYOFFICE's own mark in CSS, and its config
-          // logo only replaces it once the editor is ready, which is the
-          // mobile flash. These rules are already in the iframe when the
-          // header is built, so ONLYOFFICE's mark never reaches the screen.
-          "#header-logo i{width:118px;height:24px;margin:2px 0;background-image:url('" + LOGO_LIGHT + "') !important;background-size:contain !important;background-position:left center !important;background-repeat:no-repeat !important}",
-          "#header-logo img{max-height:24px;max-width:300px;object-fit:contain;font:0/0 a !important;color:transparent !important;text-indent:-999px !important;overflow:hidden !important}",
-          "i.icon.icon-logo{background-image:url('" + BRAND_ICON + "') !important;background-size:contain !important;background-position:center !important;background-repeat:no-repeat !important}",
-        ].join("");
-
-        function applyBrand(doc) {
-          try {
-            if (!doc || !doc.head || doc.getElementById("ho-brand")) return;
-            var style = doc.createElement("style");
-            style.id = "ho-brand";
-            style.textContent = CHROME_CSS;
-            doc.head.appendChild(style);
-          } catch (e) {
-            /* the document may not be parsed yet */
-          }
-        }
-
-        function isDarkHeader(el) {
-          try {
-            var view = (el.ownerDocument && el.ownerDocument.defaultView) || window;
-            var node = el;
-            while (node && node !== el.ownerDocument.documentElement) {
-              var bg = view.getComputedStyle(node).backgroundColor;
-              if (bg && bg.indexOf("rgba") === -1 && bg !== "transparent") {
-                var m = bg.match(/\d+/g);
-                if (m && m.length >= 3) {
-                  var lum = (0.299 * +m[0] + 0.587 * +m[1] + 0.114 * +m[2]) / 255;
-                  return lum < 0.5;
-                }
-                break;
-              }
-              node = node.parentElement;
-            }
-          } catch (e) {}
-          // Assume dark: the editor's default header is dark steel blue.
-          return true;
-        }
-
-        function applyLogo(doc) {
-          try {
-            if (!doc || !doc.getElementById("header-logo")) return false;
-            var header = doc.getElementById("header-logo");
-            var url = isDarkHeader(header) ? LOGO_LIGHT : LOGO_DARK;
-            var style = doc.getElementById("ho-rebrand");
-            if (!style) {
-              style = doc.createElement("style");
-              style.id = "ho-rebrand";
-              if (doc.head) doc.head.appendChild(style);
-            }
-            style.textContent =
-              "#app-title #header-logo i, #box-document-title #header-logo i, #header-logo i{width:118px;height:24px;margin:2px 0;background-image:url('" + url + "') !important;background-size:contain !important;background-position:left center;background-repeat:no-repeat !important;}" +
-              "#header-logo img{max-height:24px;max-width:300px;object-fit:contain;}" +
-              "#header-logo img{font:0/0 a !important;color:transparent !important;text-indent:-999px !important;overflow:hidden !important;}";
-            var img = doc.querySelector("#header-logo img");
-            if (img) {
-              var src = img.getAttribute("src") || "";
-              if (src !== url) {
-                img.src = url;
-              }
-            }
-            if (doc.title && / - ONLYOFFICE$/.test(doc.title)) {
-              doc.title = doc.title.replace(/ - ONLYOFFICE$/, " – Home Office");
-            }
-            return true;
-          } catch (e) {
-            /* same origin, but the document may not be parsed yet */
-            return false;
-          }
-        }
-
-        var observer = null;
-        var pendingApply = null;
-        var observedDoc = null;
-
-        function armRebrand(frame) {
-          var win;
-          var doc;
-          try {
-            win = frame.contentWindow;
-            doc = win && win.document;
-          } catch (e) {
-            return;
-          }
-          if (!doc) return;
-          // Idempotent on purpose: the early poll calls this while the
-          // iframe is still parsing, so the style lands before the editor's
-          // own script paints the header. A later call is a no-op.
-          applyBrand(doc);
-          applyLogo(doc);
-          if (doc === observedDoc || !doc.documentElement) return;
-          if (!observer) {
-            observer = new MutationObserver(function () {
-              if (pendingApply) return;
-              // coalesce bursts (typing re-renders constantly)
-              pendingApply = setTimeout(function () {
-                pendingApply = null;
-                applyLogo(doc);
-              }, 300);
-            });
-          }
-          try {
-            observer.observe(doc.documentElement, { childList: true, subtree: true });
-          } catch (e) {
-            return;
-          }
-          observedDoc = doc;
-        }
-
-        function rebrandFrame() {
-          var frame = document.querySelector("iframe");
-          if (!frame) return false;
-          armRebrand(frame);
-          return true;
-        }
-
-        function back() {
-          if (embed) {
-            try {
-              window.parent.postMessage({ source: "hackabi-office", type: "close" }, "*");
-              return;
-            } catch (e) {
-              /* fall through to the normal back button */
-            }
-          }
-          if (history.length > 1) history.back();
-          else window.location.href = "/drive";
-        }
-
-        document.getElementById("back").addEventListener("click", back);
-        document.getElementById("retry").addEventListener("click", function () {
-          window.location.reload();
-        });
-
-        function fail(title, text) {
-          elSpinner.style.display = "none";
-          elTitle.textContent = title;
-          elText.textContent = text;
-          elActions.hidden = false;
-        }
-
-        function resize() {
-          if (editor && editor.resize) {
-            try {
-              editor.resize();
-            } catch (e) {
-              /* the editor is not up yet */
-            }
-          }
-        }
-
-        window.addEventListener("resize", resize);
-        window.addEventListener("orientationchange", function () {
-          setTimeout(resize, 250);
-        });
-
-        if (!file) {
-          fail("No document chosen", "Open a Word file from Drive to edit it here.");
+        var id = new URLSearchParams(window.location.search).get("file") || "";
+        if (!id) {
+          window.location.replace("/drive");
           return;
         }
-
-        elDownload.href =
-          "/api/method/suite.drive.api.files.get_file_content?entity_name=" +
-          encodeURIComponent(file) +
-          "&trigger_download=1";
-
-        // The editor API script may still be downloading when the config
-        // arrives. Wait for it instead of failing with "still starting":
-        // on a slow link that error was the most common way an open failed.
-        var apiReady = new Promise(function (resolve) {
-          var ticks = 0;
-          (function wait() {
-            if (window.DocsAPI) return resolve(true);
-            ticks += 1;
-            if (ticks >= 600) return resolve(Boolean(window.DocsAPI)); // 30s
-            setTimeout(wait, 50);
-          })();
-        });
-
-        var configPromise = fetch(
-          "/api/method/suite.drive.api.office.editor_config?file=" +
-            encodeURIComponent(file),
+        fetch(
+          "/api/method/suite.drive.api.office.open_url?file=" +
+            encodeURIComponent(id),
           { credentials: "same-origin", headers: { Accept: "application/json" } }
-        ).then(function (response) {
-          if (response.status === 403 || response.status === 401) {
-            throw new Error("Your session has expired. Open the app again and sign in.");
-          }
-          return response.json().then(function (body) {
-            if (!response.ok || !body || !body.message) {
-              throw new Error(
-                (body && body.exception && body.exception.split("\n")[0]) ||
-                  (body && body._server_messages) ||
-                  "This file could not be opened."
-              );
-            }
-            return body.message;
-          });
-        });
-
-        Promise.all([configPromise, apiReady])
-          .then(function (results) {
-            var payload = results[0];
-            elName.textContent = payload.title || "Document";
-            document.title = (payload.title || "Document") + " \u2013 Home Office";
-            if (!payload.config || !payload.config.document) {
-              throw new Error("This file type cannot be edited here.");
-            }
-            if (!window.DocsAPI) {
-              throw new Error(
-                "The editor is still starting. Try again in a moment."
-              );
-            }
-
-            var config = payload.config;
-            config.token = payload.token;
-            config.events = {
-              onAppReady: function () {
-                opened = true;
-                elState.hidden = true;
-                window.clearInterval(earlyPoll);
-                setTimeout(resize, 50);
-                rebrandFrame();
-                setTimeout(rebrandFrame, 800);
-                setTimeout(rebrandFrame, 2500);
-              },
-              onDocumentReady: function () {
-                opened = true;
-                elState.hidden = true;
-              },
-              onRequestClose: function () {
-                back();
-              },
-              onError: function (event) {
-                var data = (event && event.data) || {};
-                if (opened) {
-                  // The editor is already usable; a transient error here is
-                  // not worth tearing the document down for.
-                  console.warn("Office editor:", data);
-                  return;
-                }
-                fail(
-                  "Cannot open this document",
-                  data["errorDescription"] ||
-                    "The editor could not start. Download the file and try again."
-                );
-              },
-            };
-
-            editor = new DocsAPI.DocEditor("editor", config);
-
-            // Catch the iframe as soon as the API inserts it. The editor's
-            // header is painted long before onAppReady fires, so waiting for
-            // that event is what let ONLYOFFICE's mark flash on the phone.
-            // 20 ms is cheap; onAppReady stops the poll, and the timeout is a
-            // backstop for an editor that never becomes ready.
-            var earlyPoll = window.setInterval(function () {
-              var frame = document.querySelector("iframe");
-              if (frame) armRebrand(frame);
-            }, 20);
-            window.setTimeout(function () {
-              window.clearInterval(earlyPoll);
-            }, 20000);
-
-            // The editor rebuilds its own DOM more than once while it boots
-            // (fonts, theme, layout). The mutation observer already keeps
-            // the logo applied through every rebuild, so no 3-second poll
-            // is needed - on a phone the polling cost showed up as lag.
-            window.addEventListener("beforeunload", function () {
-              window.clearInterval(earlyPoll);
-            });
-
-            setTimeout(function () {
-              if (!opened) {
-                fail(
-                  "The editor did not start",
-                  "Your connection may have dropped, or the document is very large. Try again, or download the file."
-                );
+        )
+          .then(function (response) {
+            return response.json().then(function (body) {
+              if (!response.ok || !body || !body.message) {
+                throw new Error("no destination");
               }
-            }, 45000);
-
-            window.addEventListener("message", function (event) {
-              if (event.origin !== window.location.origin) return;
-              if (event.data && event.data.source === "hackabi-office") {
-                elState.hidden = true;
-              }
+              window.location.replace(body.message);
             });
           })
-          .catch(function (error) {
-            fail("Cannot open this document", error.message || "Something went wrong.");
+          .catch(function () {
+            document.getElementById("title").textContent =
+              "This file cannot be opened here";
+            document.getElementById("hint").innerHTML =
+              'Go back to <a href="/drive">Drive</a> and download it instead.';
           });
       })();
     </script>

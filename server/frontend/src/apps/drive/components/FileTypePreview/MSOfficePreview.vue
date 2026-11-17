@@ -1,10 +1,11 @@
 <template>
-  <!-- Any file the document server can open (Word, Excel, PowerPoint, PDF,
-       Visio) opens here, in place: the file is shown in the editor and every
-       save goes back over the same file. No second app, no external service,
-       and no "copy (1).docx" in the folder. -->
+  <!-- Office files preview inside the app: each format the Suite owns an engine
+       for is mounted here, same origin and same file, so an edit made in this
+       pane saves to the document the reader opened. Formats without an engine
+       are offered as a download, which is honest rather than a pane that never
+       loads. -->
   <iframe
-    v-if="isOfficeDoc"
+    v-if="editorUrl"
     :key="previewEntity.name"
     :src="editorUrl"
     class="absolute inset-0 h-full w-full border-0 bg-surface-base"
@@ -38,35 +39,57 @@
 // servers are not logged in, so the iframe only ever returned "An error
 // occurred".
 //
-// Every format the self-hosted document server understands is now opened in the
-// Suite itself: /office runs on this same origin (same session, same file), so
-// the page loads here and a save rewrites the file the reader opened. Anything
-// left over is offered as a download, which is honest rather than a button that
-// always fails.
+// Every format the Suite owns an engine for is mounted here instead: OpenDoc
+// for Word documents, OpenCalc for spreadsheets, OpenPresent for presentations.
+// The engine page runs on this same origin (same session, same file), so a save
+// rewrites the file the reader opened. Anything left over is offered as a
+// download.
 import { Button } from 'frappe-ui'
 import { computed } from 'vue'
-import { canOpenInOffice } from '@/apps/drive/utils/openInWriter'
 
 const props = defineProps({
   previewEntity: Object,
 })
 
 const fileName = computed(() => props.previewEntity?.file_name || 'File')
-const isOfficeDoc = computed(() => canOpenInOffice(props.previewEntity))
 
-const editorUrl = computed(
-  () =>
-    '/office?file=' +
-    encodeURIComponent(props.previewEntity?.name || '') +
-    '&embed=1'
-)
+const extension = computed(() => {
+  const name = String(props.previewEntity?.file_name || '').toLowerCase()
+  const dot = name.lastIndexOf('.')
+  return dot < 0 ? '' : name.slice(dot + 1)
+})
+
+/**
+ * The engine that owns this format, as a route on this app.
+ *
+ * These are the three owned engines, and nothing else: a file with no engine
+ * here has no editor in the Suite, so it gets the download card below rather
+ * than a link to a page that would fail.
+ */
+const editorUrl = computed(() => {
+  const id = props.previewEntity?.name
+  if (!id) return ''
+  const encoded = encodeURIComponent(id)
+  switch (extension.value) {
+    case 'docx':
+    case 'docm':
+      return `/writer/docx/${encoded}`
+    case 'xlsx':
+    case 'xlsm':
+      return `/sheets/xlsx/${encoded}`
+    case 'pptx':
+    case 'pptm':
+      return `/slides/pptx/${encoded}`
+    default:
+      return ''
+  }
+})
 
 const reason = computed(() => {
-  const name = (props.previewEntity?.file_name || '').toLowerCase()
-  if (name.endsWith('.doc')) {
+  if (extension.value === 'doc') {
     return 'Older Word files (.doc) cannot be edited here. Download it, save it as .docx, then upload it again.'
   }
-  return 'This file type cannot be opened inside the Suite yet. Download it to open it in another app.'
+  return 'This file type has no editor in the Suite yet. Download it to open it in another app.'
 })
 
 // Same URL FileRender's own Download button uses, so it works from the session

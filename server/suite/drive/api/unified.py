@@ -2,7 +2,7 @@
 
 The editors run as separate bundles in the browser and talk to these endpoints
 instead of holding Drive tokens. Every call goes through Drive's own permission
-helpers, and saves are written atomically through the ONLYOFFICE save path so
+helpers, and each saves rewrites the file the editor actually has open, so
 there is one storage writer per file.
 
 One saver per format, on purpose: `save_docx`, `save_xlsx` and `save_pptx` each

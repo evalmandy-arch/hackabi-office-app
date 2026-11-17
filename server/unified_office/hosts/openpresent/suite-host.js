@@ -59,6 +59,8 @@
   /** The edit counter as it stood when the bytes left; Drive confirms later. */
   let pendingSavedEdits = Number.NaN
   let engine = null
+  /** The engine is usable, so `ready` can be answered at any time. */
+  let engineReady = false
 
   const byId = (id) => document.getElementById(id)
   const onScreen = () => (byId('doc-name')?.textContent || '').trim()
@@ -204,6 +206,11 @@
         case 'command':
           if (engine && typeof data.id === 'string') await engine.runCommand(data.id)
           return
+        case 'hello':
+          // Idempotent handshake: a warm engine can post `ready` before the
+          // parent page has a listener, so the parent asks when it is ready.
+          if (engineReady) post({ type: 'ready' })
+          return
         default:
           return
       }
@@ -232,6 +239,11 @@
   waitForEngine()
     .then(async (api) => {
       engine = api
+      engineReady = true
+      // The engine can open a deck now, so say so before anything optional. A
+      // counter import that hangs must not sit between the parent and `open`.
+      post({ type: 'ready' })
+
       // `editsNow()` lives in the same module instance the editor booted (same
       // URL, so the module registry hands back the one already loaded).
       try {
@@ -241,7 +253,6 @@
         console.warn('[suite] no edit counter; unsaved changes will not be tracked', cause)
       }
       adoptBaseline()
-      post({ type: 'ready' })
       // Dirty is "the engine's edit counter moved since the last save". Polled
       // rather than pushed because the counter is only reported on the engine's
       // answers, and there is no event for it upstream.
