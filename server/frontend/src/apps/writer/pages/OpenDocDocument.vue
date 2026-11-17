@@ -11,7 +11,10 @@
       </div>
       <div class="flex items-center gap-2">
         <span v-if="dirty" class="text-xs text-ink-gray-5">Unsaved changes</span>
-        <Button v-if="ready" variant="solid" :loading="saving" :disabled="conflict" @click="save">
+        <EngineShareButton :file="props.id" :file-name="info?.file_name || ''" />
+        <Button variant="subtle" title="Print this document" @click="print">Print</Button>
+        <EngineAiButton :file="props.id" :file-name="info?.file_name || 'document'" />
+        <Button v-if="ready" variant="solid" :loading="saving" :disabled="conflict" title="Save to Drive" @click="save">
           Save
         </Button>
       </div>
@@ -57,6 +60,9 @@
 <script setup lang="ts">
 import { Button, call, toast } from 'frappe-ui'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+
+import EngineAiButton from '@/components/EngineAiButton.vue'
+import EngineShareButton from '@/components/EngineShareButton.vue'
 
 /**
  * DOCX documents opened with OpenDoc (the owned Rust/WASM engine, served as
@@ -433,6 +439,11 @@ async function writeBytes(bytes: Uint8Array, format?: string): Promise<void> {
   dirty.value = false
   conflict.value = false
   await refreshInfo()
+}
+
+/** Browser print, for the document as it is laid out in the engine frame. */
+function print() {
+  window.print()
 }
 
 /** The Suite-side Save button: ask the editor for the bytes, then store them. */

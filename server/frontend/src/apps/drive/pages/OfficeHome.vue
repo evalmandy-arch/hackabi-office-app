@@ -157,19 +157,19 @@ const KINDS = {
     noun: 'document',
     icon: FileText,
     create: 'docx',
-    accept: '.docx,.docm,.dotx,.dotm,.odt,.ott,.rtf,.txt,.md,.html,.epub,.doc',
+    accept: '.docx,.docm,.dotx,.dotm',
   },
   cell: {
     noun: 'spreadsheet',
     icon: Table,
     create: 'xlsx',
-    accept: '.xlsx,.xlsm,.xlsb,.xltx,.xltm,.xls,.ods,.ots,.csv,.tsv',
+    accept: '.xlsx,.xlsm,.xltx,.xltm',
   },
   slide: {
     noun: 'presentation',
     icon: Presentation,
     create: 'pptx',
-    accept: '.pptx,.pptm,.ppsx,.ppsm,.potx,.potm,.odp,.otp,.ppt,.pps',
+    accept: '.pptx,.pptm,.ppsx,.ppsm,.potx,.potm',
   },
   pdf: {
     noun: 'PDF',
@@ -388,6 +388,16 @@ async function uploadPicked(event) {
 
     toast.success(`${file.name} uploaded`)
     files.fetch()
+
+    // Files that can hold VBA never run it here: the engines read the macros,
+    // they never execute them. Say so plainly instead of letting the user
+    // discover it on save.
+    {
+      const name = String(uploaded?.file_name || file.name).toLowerCase()
+      if (/\.(docm|dotm|xlsm|xltm|pptm|ppsm|potm)$/.test(name)) {
+        toast.info('This file contains macros. They cannot run in the document editors.')
+      }
+    }
 
     // A file this app can open goes straight into the editor; anything else
     // stays in Drive and the toast is the whole story.

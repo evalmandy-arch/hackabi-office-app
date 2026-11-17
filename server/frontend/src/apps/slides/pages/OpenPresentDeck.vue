@@ -11,6 +11,9 @@
       </div>
       <div class="flex items-center gap-2">
         <span v-if="dirty" class="text-xs text-ink-gray-5">Unsaved changes</span>
+        <EngineShareButton :file="props.id" :file-name="title || 'presentation'" />
+        <Button variant="subtle" title="Print this presentation" @click="printDeck">Print</Button>
+        <EngineAiButton :file="props.id" :file-name="title || 'presentation'" />
         <Button
           v-if="ready"
           variant="subtle"
@@ -23,6 +26,7 @@
           variant="solid"
           :loading="saving"
           :disabled="conflict || !canWrite"
+          title="Save to Drive"
           @click="save"
         >
           Save
@@ -77,6 +81,8 @@ import { Button } from 'frappe-ui'
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 
 import { useOfficeEngine } from '@/utils/officeEngine'
+import EngineAiButton from '@/components/EngineAiButton.vue'
+import EngineShareButton from '@/components/EngineShareButton.vue'
 
 /**
  * A PPTX deck opened with OpenPresent — CasualOffice's Rust/WASM port of the
@@ -133,6 +139,11 @@ const {
 /** The editor's own slide show: full screen, its keys, its presenter view. */
 function present() {
   void command('slideshow.from-beginning')
+}
+
+/** Browser print, for the slide as it is laid out in the engine frame. */
+function printDeck() {
+  window.print()
 }
 
 onMounted(() => {

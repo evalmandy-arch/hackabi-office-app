@@ -35,7 +35,7 @@ export const routes: RouteRecordRaw[] = [
         path: '',
         name: 'slides-home',
         // The Slides index is the presentation files in Drive, not a separate
-        // list. Opening one goes to /office.
+        // list. Opening one goes to OpenPresent.
         component: () => import('@/apps/drive/pages/OfficeHome.vue'),
         props: { kind: 'slide', title: 'Slides' },
       },

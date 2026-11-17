@@ -11,11 +11,15 @@
       </div>
       <div class="flex items-center gap-2">
         <span v-if="dirty" class="text-xs text-ink-gray-5">Unsaved changes</span>
+        <EngineShareButton :file="props.id" :file-name="title || 'spreadsheet'" />
+        <Button variant="subtle" title="Print this spreadsheet" @click="printSheet">Print</Button>
+        <EngineAiButton :file="props.id" :file-name="title || 'spreadsheet'" />
         <Button
           v-if="ready"
           variant="solid"
           :loading="saving"
           :disabled="conflict || !canWrite"
+          title="Save to Drive"
           @click="save"
         >
           Save
@@ -68,6 +72,8 @@
 import { Button } from 'frappe-ui'
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 
+import EngineAiButton from '@/components/EngineAiButton.vue'
+import EngineShareButton from '@/components/EngineShareButton.vue'
 import { useOfficeEngine } from '@/utils/officeEngine'
 
 /**
@@ -122,6 +128,11 @@ const {
   },
   frameEl,
 )
+
+/** Browser print, for the sheet as it is laid out in the engine frame. */
+function printSheet() {
+  window.print()
+}
 
 onMounted(() => {
   mount()

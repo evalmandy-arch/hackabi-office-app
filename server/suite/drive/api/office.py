@@ -23,7 +23,10 @@ import hashlib
 import json
 import mimetypes
 import os
+import re
+import zipfile
 from pathlib import Path
+from lxml import etree
 
 import frappe
 import requests
@@ -102,13 +105,44 @@ def ai_status():
 	}
 
 
+def _ai_completion(system: str, user: str, config: dict) -> str:
+	base = (config.get("base_url") or "https://api.openai.com/v1").rstrip("/")
+	model = config.get("model") or "gpt-4o-mini"
+	try:
+		response = requests.post(
+			f"{base}/chat/completions",
+			headers={
+				"Authorization": "Bearer " + config["api_key"],
+				"Content-Type": "application/json",
+			},
+			json={
+				"model": model,
+				"messages": [
+					{"role": "system", "content": system},
+					{"role": "user", "content": user[:12000]},
+				],
+			},
+			timeout=90,
+		)
+	except Exception as error:  # noqa: BLE001
+		frappe.throw(f"The AI provider could not be reached: {error}")
+
+	if response.status_code != 200:
+		frappe.throw(f"The AI provider answered {response.status_code}.")
+
+	try:
+		return response.json()["choices"][0]["message"]["content"]
+	except (ValueError, KeyError, IndexError):
+		frappe.throw("The AI provider returned something unexpected.")
+
+
 @frappe.whitelist()
 def ai_assist(text: str, action: str = "rewrite", language: str = "en", file: str = None):
 	"""Send a piece of text to the configured AI provider and return the answer.
 
 	Nothing here runs until ``office_ai`` is in the site config, e.g.
 
-	    bench --site desk.hackabi.com set-config office_ai \
+	    bench --site office.hackabi.com set-config office_ai \
 	      '{"api_key": "sk-...", "base_url": "https://api.openai.com/v1",
 	        "model": "gpt-4o-mini"}'
 	"""
@@ -130,37 +164,159 @@ def ai_assist(text: str, action: str = "rewrite", language: str = "en", file: st
 		"fix-grammar": "Correct the spelling and grammar of the following text, changing nothing else.",
 	}
 	instruction = prompts.get(action) or prompts["rewrite"]
-	base = (config.get("base_url") or "https://api.openai.com/v1").rstrip("/")
-	model = config.get("model") or "gpt-4o-mini"
+	answer = _ai_completion(instruction, text, config)
+	return {"text": answer, "model": config.get("model") or "gpt-4o-mini", "action": action}
 
+
+def _xml_text(data: bytes) -> str:
+	"""Plain text of an OOXML part, with tags removed."""
 	try:
-		response = requests.post(
-			f"{base}/chat/completions",
-			headers={
-				"Authorization": "Bearer " + config["api_key"],
-				"Content-Type": "application/json",
-			},
-			json={
-				"model": model,
-				"messages": [
-					{"role": "system", "content": instruction},
-					{"role": "user", "content": text[:12000]},
-				],
-			},
-			timeout=90,
-		)
+		root = etree.fromstring(data)
+	except Exception as error:  # noqa: BLE001 - a malformed part is skipped, not fatal
+		frappe.log_error(f"office: could not parse OOXML text: {error}", "office.ai_file")
+		return ""
+	parts = [el.text for el in root.iter() if el.text]
+	return " ".join(part.strip() for part in parts if part and part.strip())
+
+
+def _docx_text(path: Path) -> str:
+	try:
+		with zipfile.ZipFile(path) as archive:
+			return _xml_text(archive.read("word/document.xml"))
 	except Exception as error:  # noqa: BLE001
-		frappe.throw(f"The AI provider could not be reached: {error}")
+		frappe.log_error(f"office: could not read docx text: {error}", "office.ai_file")
+		return ""
 
-	if response.status_code != 200:
-		frappe.throw(f"The AI provider answered {response.status_code}.")
 
+def _xn(tag: str) -> str:
+	"""Local name of a tag, whatever namespace prefix it carries."""
+	return tag.split("}", 1)[-1]
+
+
+def _xlsx_text(path: Path) -> str:
+	"""Cell values of a workbook, with shared strings resolved.
+
+	Parsed by hand rather than through openpyxl so a malformed `docProps`
+	(the one thing a generator may write badly without affecting the sheet
+	data) cannot make AI actions fail on an otherwise readable file.
+	"""
 	try:
-		answer = response.json()["choices"][0]["message"]["content"]
-	except (ValueError, KeyError, IndexError):
-		frappe.throw("The AI provider returned something unexpected.")
+		with zipfile.ZipFile(path) as archive:
+			names = archive.namelist()
+			strings = []
+			if "xl/sharedStrings.xml" in names:
+				root = etree.fromstring(archive.read("xl/sharedStrings.xml"))
+				strings = [el.text for el in root.iter() if _xn(el.tag) == "t" and el.text]
 
-	return {"text": answer, "model": model, "action": action}
+			sheets = sorted(
+				(name for name in names if re.fullmatch(r"xl/worksheets/sheet\d+\.xml", name)),
+				key=lambda name: int(re.search(r"\d+", name.rsplit("/", 1)[-1]).group()),
+			)
+
+			lines = []
+			for index, name in enumerate(sheets, 1):
+				root = etree.fromstring(archive.read(name))
+				lines.append(f"# sheet {index}")
+				for row in root.iter():
+					if _xn(row.tag) != "row":
+						continue
+					cells = []
+					for cell in row:
+						if _xn(cell.tag) != "c":
+							continue
+						text_node = next((el for el in cell.iter() if _xn(el.tag) == "t"), None)
+						value_node = next((el for el in cell.iter() if _xn(el.tag) == "v"), None)
+						if (value_node is not None and value_node.text) and cell.get("t") == "s":
+							idx = int(value_node.text)
+							value = strings[idx].strip() if idx < len(strings) else ""
+						elif text_node is not None and text_node.text:
+							value = text_node.text.strip()
+						elif value_node is not None and value_node.text:
+							value = value_node.text.strip()
+						else:
+							value = ""
+						if value:
+							cells.append(value)
+					if cells:
+						lines.append(" | ".join(cells))
+					if len(lines) >= 2000:
+						lines.append("… (truncated)")
+						return "\n".join(lines)
+			return "\n".join(lines)
+	except Exception as error:  # noqa: BLE001
+		frappe.log_error(f"office: could not read xlsx text: {error}", "office.ai_file")
+		return ""
+
+
+def _pptx_text(path: Path) -> str:
+	try:
+		with zipfile.ZipFile(path) as archive:
+			slide_names = sorted(
+				(name for name in archive.namelist() if re.fullmatch(r"ppt/slides/slide\d+\.xml", name)),
+				key=lambda name: int(re.search(r"\d+", name.rsplit("/", 1)[-1]).group()),
+			)
+			return "\n".join(
+				_xml_text(archive.read(name)) for name in slide_names if _xml_text(archive.read(name))
+			)
+	except Exception as error:  # noqa: BLE001
+		frappe.log_error(f"office: could not read pptx text: {error}", "office.ai_file")
+		return ""
+
+
+def _file_text(doc) -> str:
+	extension = _file_type(doc).lower()
+	if extension in ("docx", "docm", "dotx", "dotm"):
+		return _docx_text(_abs_path(doc))
+	if extension in ("xlsx", "xlsm"):
+		return _xlsx_text(_abs_path(doc))
+	if extension in ("pptx", "pptm"):
+		return _pptx_text(_abs_path(doc))
+	return ""
+
+
+_AI_SYSTEM = {
+	"summarise": "You are summarising an Office document for the person who opened it. Be brief and factual.",
+	"key-points": "List the key points of this Office document as a short bullet list.",
+	"ask": "Answer the question about this Office document. If the answer is not in the document, say so plainly.",
+	"todos": "Extract a checklist of action items and open questions from this Office document.",
+	"review": "Review this Office document: what is wrong, unclear or missing? Be concrete and short.",
+	"translate": "Translate this Office document into {language}. Keep names, numbers and layout cues intact.",
+}
+
+
+@frappe.whitelist()
+def ai_file(file: str, action: str = "summarise", question: str = "", language: str = "en"):
+	"""Ask the configured AI provider about a Drive file.
+
+	The file's text is extracted server-side (DOCX paragraph text, XLSX cell
+	values, PPTX slide text) and only that text goes to the provider — never
+	the file bytes and never anything outside the readable part of the
+	document. The caller needs read permission on the file.
+	"""
+	config = _ai_config()
+	if not config.get("api_key"):
+		frappe.throw(
+			"AI is not set up yet. Add the provider key in the site config first.",
+			frappe.ValidationError,
+		)
+	doc = _readable(file)
+	text = _file_text(doc)
+	if not text.strip():
+		frappe.throw(
+			"This file has no readable text for the AI to use.",
+			frappe.ValidationError,
+		)
+	system = (_AI_SYSTEM.get(action) or _AI_SYSTEM["summarise"]).replace("{language}", language)
+	if action == "ask":
+		system = f"{system}\n\nQuestion: {(question or '').strip() or 'What is this document about?'}"
+	prompt = f"<{doc.file_name}>\n{text[:12000]}"
+	answer = _ai_completion(system, prompt, config)
+	return {
+		"text": answer,
+		"model": config.get("model") or "gpt-4o-mini",
+		"action": action,
+		"file_name": doc.file_name,
+	}
 
 
 @frappe.whitelist()
