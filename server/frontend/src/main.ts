@@ -10,6 +10,7 @@ import { configureFrappeUI } from '@/boot/config'
 import { translationPlugin } from '@/boot/translation'
 import { userResource, getSessionUser } from '@/boot/session'
 import { initSentry } from '@/boot/sentry'
+import { initNativeApp } from '@/utils/native'
 import { startQueueFlush } from '@/utils/offline'
 
 // One frappe-ui resource/session configuration for the whole suite.
@@ -33,6 +34,10 @@ router.isReady().then(() => {
   // server, whichever app the user opens first. The Forms runtime calls this
   // too; it only ever installs one listener per page.
   startQueueFlush()
+
+  // Inside the installed app only: deep links, the back button, and files
+  // opened via "Open with"/Share. A no-op in a browser.
+  void initNativeApp(router)
 
   // Offline support for the whole suite: the service worker caches the app
   // shell, the JS/CSS bundles and opened files, so the app opens and files

@@ -1,0 +1,184 @@
+/**
+ * The native shell's side of the web layer.
+ *
+ * The app is the same Suite SPA the browser loads; this module only wires the
+ * handful of capabilities that exist solely inside the Android/iOS shell:
+ *
+ *   - deep links and tenant universal links  -> vue-router navigation
+ *   - the hardware back button               -> router.back() or "to tray"
+ *   - files that arrived via "Open with" /
+ *     the Share sheet                        -> Drive upload, then open it
+ *
+ * Everything is guarded. In a normal browser `window.Capacitor` is absent (or
+ * `isNativePlatform()` is false), so every function here is a no-op and the
+ * web build behaves exactly as before. Nothing is bundled from Capacitor:
+ * the native runtime injects its bridge into this page, and we talk to it
+ * through the public `window.Capacitor` shape.
+ *
+ * Native contract (mobile/android/…/SuiteNativePlugin.java):
+ *   pendingShare()        -> { items: [{ name, uri }] }
+ *   uploadPending({csrf}) -> { uploaded, failed, files: [{ name, fileName }] }
+ *   event "shareReceived" -> { items: [...] }   (share while app is running)
+ */
+import { toast } from 'frappe-ui'
+import type { Router } from 'vue-router'
+
+import { getSessionUser } from '@/boot/session'
+import { parseDeepLink } from '@/utils/deepLink'
+
+type SharedItem = { name?: string; uri?: string }
+type UploadedFile = { name?: string; fileName?: string }
+type UploadResult = { uploaded?: number; failed?: number; files?: UploadedFile[]; error?: string }
+type ListenerHandle = { remove: () => void | Promise<void> }
+
+type NativePlugin = {
+  addListener?: (
+    event: string,
+    handler: (data: unknown) => void,
+  ) => Promise<ListenerHandle> | ListenerHandle
+  minimizeApp?: () => Promise<void> | void
+  getLaunchUrl?: () => Promise<{ url?: string } | null | undefined>
+  pendingShare?: () => Promise<{ items?: SharedItem[] } | null | undefined>
+  uploadPending?: (options: { csrfToken: string }) => Promise<UploadResult>
+}
+
+type CapacitorGlobal = {
+  isNativePlatform?: () => boolean
+  Plugins?: Record<string, NativePlugin>
+}
+
+function capacitor(): CapacitorGlobal | null {
+  const cap = (window as unknown as { Capacitor?: CapacitorGlobal }).Capacitor
+  if (!cap || typeof cap.isNativePlatform !== 'function' || !cap.isNativePlatform()) return null
+  return cap
+}
+
+/** True only inside the installed app, never in a browser tab. */
+export function isNativeApp(): boolean {
+  return capacitor() !== null
+}
+
+function plugin(name: string): NativePlugin | null {
+  return capacitor()?.Plugins?.[name] ?? null
+}
+
+/** Register a native listener, tolerating a bridge that has none. */
+function listen(
+  target: NativePlugin | null,
+  event: string,
+  handler: (data: unknown) => void,
+) {
+  try {
+    const handle = target?.addListener?.(event, handler)
+    if (handle && typeof (handle as Promise<ListenerHandle>).catch === 'function') {
+      void (handle as Promise<ListenerHandle>).catch(() => {})
+    }
+  } catch {
+    /* older bridge: the listener is simply absent */
+  }
+}
+
+/** Navigate to a parsed deep link, without breaking an in-page editor. */
+function followDeepLink(router: Router, url: string | null | undefined) {
+  const link = parseDeepLink(url)
+  if (!link) return
+  if (router.currentRoute.value.fullPath === link.path) return
+  void router.push(link.path).catch(() => {})
+}
+
+/**
+ * Upload whatever arrived from "Open with"/Share, then open it.
+ * The intent is only consumed once an upload can actually run, so a
+ * signed-out launch goes to the login page with the file still pending.
+ */
+async function uploadShared(suite: NativePlugin, router: Router) {
+  if (!getSessionUser()) {
+    window.location.href = `/login?redirect-to=${encodeURIComponent('/drive')}`
+    return
+  }
+  if (typeof suite.uploadPending !== 'function') return
+
+  let result: UploadResult
+  try {
+    result = await suite.uploadPending({ csrfToken: window.csrf_token ?? '' })
+  } catch {
+    toast.error('Could not add that file to Drive.')
+    return
+  }
+
+  const files = result?.files ?? []
+  if (result?.failed || !files.length) {
+    toast.error(result?.error ? `Upload failed: ${result.error}` : 'Could not add that file to Drive.')
+    return
+  }
+
+  toast.success(files.length === 1 ? 'Added to Drive.' : `Added ${files.length} files to Drive.`)
+
+  // One file: open it, which is what "Open with" promised. Several: show them.
+  const only = files.length === 1 ? files[0]?.name : null
+  void router
+    .push(only ? `/drive/f/${encodeURIComponent(only)}` : '/drive/recents')
+    .catch(() => {})
+}
+
+async function takePendingShare(suite: NativePlugin, router: Router) {
+  if (typeof suite.pendingShare !== 'function') return
+  try {
+    const pending = await suite.pendingShare()
+    if (!pending?.items?.length) return
+  } catch {
+    return
+  }
+  await uploadShared(suite, router)
+}
+
+/**
+ * Install the native listeners. Call once, after the router is ready.
+ * Resolves immediately in a browser.
+ */
+export async function initNativeApp(router: Router): Promise<void> {
+  if (!isNativeApp()) return
+
+  const app = plugin('App')
+  const suite = plugin('SuiteNative')
+
+  // Deep links arrive while the app is running.
+  listen(app, 'appUrlOpen', (data) => {
+    followDeepLink(router, (data as { url?: string } | null)?.url)
+  })
+
+  // Android hardware/task back: step back through the SPA, and at the root go
+  // to the tray instead of closing the app (the promise the old shell made; a
+  // user never loses their place by tapping Back once too often).
+  listen(app, 'backButton', () => {
+    if (router.options.history.state.back != null) {
+      router.back()
+      return
+    }
+    try {
+      void Promise.resolve(app?.minimizeApp?.()).catch(() => {})
+    } catch {
+      /* nothing else we can do */
+    }
+  })
+
+  // Cold start from a link (the listener above only sees later intents).
+  try {
+    const launch = await app?.getLaunchUrl?.()
+    followDeepLink(router, launch?.url)
+  } catch {
+    /* no launch URL */
+  }
+
+  // A share that arrives while the app is already open.
+  listen(suite, 'shareReceived', () => {
+    if (suite) void uploadShared(suite, router)
+  })
+
+  // A file opened from another app before the SPA booted.
+  if (suite) await takePendingShare(suite, router)
+
+  // Push notifications are scaffolded but not wired: that needs a Firebase
+  // project (google-services.json) plus a Frappe endpoint mapping FCM tokens to
+  // users. Documented in mobile/README.md — do not fake a token here.
+}

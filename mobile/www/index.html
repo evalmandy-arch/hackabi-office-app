@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Home Office</title>
+    <style>
+      :root { color-scheme: light dark; }
+      html, body { height: 100%; margin: 0; }
+      body {
+        display: grid;
+        place-items: center;
+        background: #001f54;
+        color: #fff;
+        font: 16px/1.5 system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+        text-align: center;
+        padding: 24px;
+      }
+      h1 { font-size: 1.1rem; font-weight: 600; margin: 0 0 8px; }
+      p { margin: 0; opacity: 0.75; max-width: 22rem; }
+      button {
+        margin-top: 20px;
+        border: 0;
+        border-radius: 999px;
+        padding: 12px 22px;
+        font: inherit;
+        font-weight: 600;
+        color: #001f54;
+        background: #fff;
+      }
+    </style>
+  </head>
+  <body>
+    <!--
+      With server.url set, Capacitor opens the tenant directly and this page is
+      only the fallback shell: it is shown when the web layer cannot be reached
+      at all (first launch offline, tenant down). It deliberately does nothing
+      but explain and retry — no cached document data lives here.
+    -->
+    <main>
+      <h1>Home Office</h1>
+      <p id="msg">Connecting to your workspace…</p>
+      <button id="retry" type="button">Try again</button>
+    </main>
+    <script>
+      document.getElementById('retry').addEventListener('click', function () {
+        location.replace('https://office.hackabi.com/suite');
+      });
+      if (!navigator.onLine) {
+        document.getElementById('msg').textContent =
+          'No internet connection. Reconnect and try again.';
+      }
+    </script>
+  </body>
+</html>

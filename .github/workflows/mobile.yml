@@ -1,0 +1,77 @@
+name: Build mobile APK
+
+# The Capacitor app in `mobile/`. It packages no web assets of its own — the
+# shell loads the deployed Suite SPA from the tenant — so this workflow only
+# needs Node (for `cap sync`), a JDK and the Android SDK.
+#
+# The legacy `android.yml` still builds `app/`; keep both green until the
+# Capacitor build replaces the old shell on /app-download.
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'mobile/**'
+      - '.github/workflows/mobile.yml'
+  pull_request:
+    paths:
+      - 'mobile/**'
+      - '.github/workflows/mobile.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mobile-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: 'platforms;android-36 build-tools;36.0.0'
+
+      # `npm ci` needs the lockfile; it is committed next to package.json.
+      - name: Install shell dependencies
+        working-directory: mobile
+        run: npm ci --no-audit --no-fund
+
+      # Copies www/ + capacitor.config.json into the Android project and applies
+      # the plugin list (the 11 Capacitor plugins declared in package.json).
+      - name: Sync Android project
+        working-directory: mobile
+        run: npx cap sync android
+
+      - name: Build debug APK
+        working-directory: mobile/android
+        run: ./gradlew assembleDebug --no-daemon --stacktrace
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: home-office-mobile-debug
+          path: mobile/android/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 90

@@ -61,6 +61,13 @@ jobs:
           YARN_NETWORK_TIMEOUT: 600000
         run: yarn install --frozen-lockfile
 
+      # The native shell's deep-link table is the one piece of the app that can
+      # be tested without a device. Run it here so a bad route mapping fails the
+      # SPA build rather than the APK user's first tap.
+      - name: Test deep-link parser
+        working-directory: server/frontend
+        run: yarn test src/utils/deepLink.test.ts
+
       # `yarn build` here is `vite build && vite build --config vite.sw.config.ts`:
       # the app shell, then the mail/FCM service worker. Both are served from
       # /assets/suite/frontend/, so both belong in the artifact.

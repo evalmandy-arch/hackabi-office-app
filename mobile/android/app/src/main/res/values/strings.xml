@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Home Office</string>
+    <string name="title_activity_main">Home Office</string>
+    <string name="package_name">com.hackabi.office</string>
+    <string name="custom_url_scheme">com.hackabi.office</string>
+</resources>

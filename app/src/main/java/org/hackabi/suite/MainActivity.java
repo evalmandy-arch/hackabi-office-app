@@ -50,7 +50,7 @@ import java.util.concurrent.Executors;
  */
 public class MainActivity extends Activity {
 
-    private static final String HOST = "desk.hackabi.com";
+    private static final String HOST = "office.hackabi.com";
     private static final String BASE = "https://" + HOST;
     private static final String HOME = BASE + "/suite";
     private static final String DRIVE = BASE + "/drive";

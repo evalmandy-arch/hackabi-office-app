@@ -52,6 +52,6 @@ jobs:
         with:
           tag_name: android-latest
           name: Home Office for Android (latest)
-          body: Home Office Android app. Download from https://desk.hackabi.com/app-download
+          body: Home Office Android app. Download from https://office.hackabi.com/app-download
           files: app/build/outputs/apk/debug/*.apk
           fail_on_unmatched_files: true
