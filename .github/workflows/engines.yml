@@ -1,0 +1,144 @@
+name: Build office engines
+
+# The Rust/WASM engines behind Writer, Sheets and Slides — OpenDoc, OpenCalc and
+# OpenPresent — built from the exact pinned commits in
+# server/unified_office/upstreams/upstreams.lock.json.
+#
+# Why this is its own workflow: each build is a Rust release compile plus
+# `wasm-pack`, which needs a toolchain the app image does not have. The bundle is
+# static files, so a new engine never needs a new container image: build here,
+# download the tarball, and run `scripts/deploy-engine.sh` on the server.
+#
+# Local use:
+#   gh workflow run engines.yml -f engine=xlsx
+#   gh run download <run-id> -n opencalc   # dist-engines layout: ./opencalc/
+#   tar czf opencalc.tgz opencalc
+#   scp opencalc.tgz <server>:/tmp/
+#   ssh <server> 'sudo -n bash /tmp/deploy-engine.sh xlsx /tmp/opencalc.tgz'
+#
+# The scripts refuse to build a checkout that does not match its pin, so a
+# bundle hash always maps to a commit.
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'server/unified_office/hosts/**'
+      - 'server/unified_office/scripts/build-opencalc.sh'
+      - 'server/unified_office/scripts/build-openpresent.sh'
+      - 'server/unified_office/upstreams/upstreams.lock.json'
+      - '.github/workflows/engines.yml'
+  pull_request:
+    paths:
+      - 'server/unified_office/hosts/**'
+      - 'server/unified_office/scripts/build-opencalc.sh'
+      - 'server/unified_office/scripts/build-openpresent.sh'
+      - 'server/unified_office/upstreams/upstreams.lock.json'
+      - '.github/workflows/engines.yml'
+  workflow_dispatch:
+    inputs:
+      engine:
+        description: Which engine to build
+        type: choice
+        required: true
+        default: both
+        options: [both, xlsx, pptx]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: engines-${{ github.ref }}-${{ github.event.inputs.engine || 'both' }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: ${{ github.event.inputs.engine == 'xlsx' && fromJSON('["xlsx"]') || github.event.inputs.engine == 'pptx' && fromJSON('["pptx"]') || fromJSON('["xlsx","pptx"]') }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # Nothing to verify about the upstreams here: a clean checkout has no
+      # clones, and the build scripts fetch the exact locked commit themselves.
+
+      # The channel comes from each repository's own `rust-toolchain.toml`
+      # (1.96.0 with the wasm32 target), so the toolchain is read from the
+      # checkout rather than pinned a second time here.
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+
+      - name: Install wasm-pack
+        uses: jetli/wasm-pack-action@v0.4.0
+        with:
+          version: latest
+
+      - name: Cache cargo
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            /tmp/opencalc-build/target
+            /tmp/openpresent-build/target
+          key: ${{ runner.os }}-cargo-${{ matrix.engine }}-${{ hashFiles('server/unified_office/upstreams/upstreams.lock.json') }}
+          restore-keys: |
+            ${{ runner.os }}-cargo-${{ matrix.engine }}-
+
+      - name: Build ${{ matrix.engine }}
+        working-directory: server/unified_office
+        run: |
+          set -e
+          if [ "${{ matrix.engine }}" = "xlsx" ]; then
+            bash scripts/build-opencalc.sh
+          else
+            bash scripts/build-openpresent.sh
+          fi
+
+      # The gates inside the build scripts already checked the engine's own
+      # entry points; this checks what the deploy script will insist on, from
+      # outside, so a green run means a tarball that installs.
+      - name: Check the deployable layout
+        working-directory: server
+        run: |
+          set -e
+          if [ "${{ matrix.engine }}" = "xlsx" ]; then
+            dir=suite/public/unified/xlsx; page=suite.html; wasm=pkg/casual_calc_wasm_bg.wasm
+          else
+            dir=suite/public/unified/pptx; page=editor.html; wasm=pkg/casual_slide_wasm_bg.wasm
+          fi
+          test -f "$dir/$page" || { echo "no $page"; exit 1; }
+          test -f "$dir/$wasm" || { echo "no $wasm"; exit 1; }
+          test -f "$dir/build-info.txt" || { echo "no build-info.txt"; exit 1; }
+          # A `.wasm` served as octet-stream will not stream into the engine.
+          grep -q 'suite-host.js' "$dir/$page" || { echo "$page does not load suite-host.js"; exit 1; }
+          echo "$dir: $(find "$dir" -type f | wc -l) files"
+          du -sh "$dir"
+
+      - name: Stage the deployable tarball layout
+        working-directory: server
+        run: |
+          set -e
+          if [ "${{ matrix.engine }}" = "xlsx" ]; then
+            src=suite/public/unified/xlsx; out=dist-engines/opencalc
+          else
+            src=suite/public/unified/pptx; out=dist-engines/openpresent
+          fi
+          mkdir -p "$out"
+          cp -r "$src/." "$out/"
+          cat "$out/build-info.txt"
+
+      - name: Upload ${{ matrix.engine }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.engine == 'xlsx' && 'opencalc' || 'openpresent' }}
+          path: server/dist-engines
+          retention-days: 14
+          if-no-files-found: error

@@ -102,14 +102,14 @@
               </span>
             </button>
             <button
-              v-if="!isPdf(row) && isDocx(row)"
+              v-if="engine(row)"
               type="button"
               class="mr-2 shrink-0 rounded-3 border border-outline-gray-2 px-2 py-1 text-p-sm text-ink-gray-7 hover:bg-surface-gray-2 disabled:opacity-60"
               :disabled="isOffline()"
-              title="Open with the new Word engine"
-              @click="openInWriter(row)"
+              :title="engine(row).hint"
+              @click="openInEngine(row)"
             >
-              Edit in Writer
+              {{ engine(row).label }}
             </button>
             <button
               v-if="!isPdf(row)"
@@ -230,23 +230,44 @@ function isPdf(row) {
   return String(row?.file_name || '').toLowerCase().endsWith('.pdf')
 }
 
-function isDocx(row) {
-  return (
-    props.kind === 'word' &&
-    String(row?.file_name || '').toLowerCase().endsWith('.docx')
-  )
+// The owned engines are opt-in per file while they prove themselves against
+// real documents; `/office` stays the default open action. One entry per app
+// kind, and only engines that are actually deployed are offered — an engine
+// that is not on the server must not put a button in front of the visitor
+// (OpenDoc, the Word engine, is not deployed yet, so Writer is absent here on
+// purpose). The extension decides whether the button is there at all.
+const ENGINES = {
+  cell: {
+    endings: ['.xlsx', '.xlsm'],
+    route: 'sheets-open-calc',
+    label: 'Edit in OpenCalc',
+    hint: 'Open with the new spreadsheet engine',
+  },
+  slide: {
+    endings: ['.pptx', '.pptm'],
+    route: 'slides-open-present',
+    label: 'Edit in OpenPresent',
+    hint: 'Open with the new presentation engine',
+  },
 }
 
-// The new Word engine (Casual Docs) is opt-in per file while it proves itself
-// against real documents; `/office` stays the default open action.
-async function openInWriter(row) {
+function engine(row) {
+  if (isPdf(row)) return null
+  const name = String(row?.file_name || '').toLowerCase()
+  const found = ENGINES[props.kind]
+  return found && found.endings.some((ending) => name.endsWith(ending)) ? found : null
+}
+
+async function openInEngine(row) {
   if (!row?.name) return
+  const found = engine(row)
+  if (!found) return
   if (isOffline()) {
     toast.info(PENDING_LABEL)
     return
   }
   await router.push({
-    name: 'writer-docx',
+    name: found.route,
     params: { id: row.name, slug: slugFor(row.file_name) },
   })
 }
@@ -254,7 +275,7 @@ async function openInWriter(row) {
 /** Route slug only: readable, and never able to add path segments. */
 function slugFor(name) {
   return String(name || '')
-    .replace(/\.docx$/i, '')
+    .replace(/\.[^.]+$/, '')
     .replace(/[^a-zA-Z0-9._-]+/g, '-')
     .replace(/^-+|-+$/g, '')
     .slice(0, 60)

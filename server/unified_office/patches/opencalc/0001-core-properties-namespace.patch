@@ -1,0 +1,221 @@
+diff --git a/crates/casual-calc-export/src/lib.rs b/crates/casual-calc-export/src/lib.rs
+index 45e6890..e13758d 100644
+--- a/crates/casual-calc-export/src/lib.rs
++++ b/crates/casual-calc-export/src/lib.rs
+@@ -1335,34 +1335,102 @@ fn core_properties_part(workbook: &Workbook) -> String {
+     out
+ }
+ 
++/// The namespace for a prefix this writer emits, so an inserted element can
++/// bind its own prefix instead of assuming the root does. A producer that
++/// binds `xmlns:dc` on the `<dc:creator>` element itself (openpyxl does)
++/// leaves `dc:` unbound everywhere else in the part — which made every element
++/// this writer inserted afterwards an unbound prefix, i.e. not XML at all.
++fn xml_ns_of(prefix: &str) -> Option<&'static str> {
++    Some(match prefix {
++        "cp" => "http://schemas.openxmlformats.org/package/2006/metadata/core-properties",
++        "dc" => "http://purl.org/dc/elements/1.1/",
++        "dcterms" => "http://purl.org/dc/terms/",
++        "xsi" => "http://www.w3.org/2001/XMLSchema-instance",
++        _ => return None,
++    })
++}
++
+ /// Replace one element's text, add it before the closing tag if it is absent,
+ /// or remove it when the model has cleared it.
+ ///
+ /// Prefix-agnostic on the local name, for the reason `FID-31` records: matching
+ /// `title` as a prefix would also match a longer name, and OOXML orders these
+-/// however the producer liked.
++/// however the producer liked. An element found with attributes of its own
++/// (an inline namespace, for instance) keeps those attributes: replacing its
++/// text does not relocate its declarations.
+ fn put_element(xml: &str, qname: &str, value: &str) -> String {
+     let local = qname.rsplit(':').next().unwrap_or(qname);
+-    let open = format!("<{qname}>");
+     let close = format!("</{qname}>");
+-    if let (Some(a), Some(b)) = (xml.find(&open), xml.find(&close))
+-        && a < b
+-    {
+-        let (head, tail) = (&xml[..a], &xml[b + close.len()..]);
++    let bytes = xml.as_bytes();
++    let mut cursor = 0;
++    loop {
++        let found = match xml[cursor..].find(&format!("<{qname}")) {
++            Some(at) => cursor + at,
++            None => break,
++        };
++        let after_name = found + qname.len() + 1; // skip the leading '<' too
++        // Only `>`, whitespace or the end of the name itself continues this tag:
++        // anything else is a longer element that merely starts with the same name.
++        let continues = matches!(
++            bytes.get(after_name),
++            Some(b'>') | Some(b' ') | Some(b'\t') | Some(b'\n') | Some(b'\r')
++        );
++        if !continues {
++            cursor = after_name;
++            continue;
++        }
++        // Scan the start tag to its '>', honoring quoted attribute values.
++        let mut end = after_name;
++        let mut quote = None;
++        while let Some(&ch) = bytes.get(end) {
++            match quote {
++                Some(q) => {
++                    if ch == q {
++                        quote = None;
++                    }
++                    end += 1;
++                }
++                None => match ch {
++                    b'"' | b'\'' => {
++                        quote = Some(ch);
++                        end += 1;
++                    }
++                    b'>' => {
++                        end += 1;
++                        break;
++                    }
++                    _ => end += 1,
++                },
++            }
++        }
++        let head = &xml[..end];
++        let rest = &xml[end..];
++        let Some(b) = rest.find(&close) else {
++            break;
++        };
+         if value.trim().is_empty() {
+-            return format!("{head}{tail}");
++            return format!("{}{}", &xml[..found], &rest[b + close.len()..]);
+         }
+-        return format!("{head}{open}{}{close}{tail}", escape_text(value));
++        return format!(
++            "{head}{}{close}{}",
++            escape_text(value),
++            &rest[b + close.len()..]
++        );
+     }
+     if value.trim().is_empty() {
+         return xml.to_owned();
+     }
+-    // Absent: insert before the root's closing tag, which is the only place a
+-    // child of `coreProperties` can legally go.
+     let _ = local;
++    // Absent: insert before the root's closing tag, which is the only place a
++    // child of `coreProperties` can legally go — and bind the prefix inline,
++    // because this part may not declare it anywhere we can see.
++    let prefix = qname.split(':').next().unwrap_or(qname);
++    let inline_ns = xml_ns_of(prefix)
++        .map(|ns| format!(" xmlns:{prefix}=\"{ns}\""))
++        .unwrap_or_default();
+     match xml.rfind("</cp:coreProperties>") {
+         Some(at) => format!(
+-            "{}{open}{}{close}{}",
++            "{}<{qname}{inline_ns}>{}</{qname}>{}",
+             &xml[..at],
+             escape_text(value),
+             &xml[at..]
+diff --git a/crates/casual-calc-export/src/tests.rs b/crates/casual-calc-export/src/tests.rs
+index 0392fe3..c704b34 100644
+--- a/crates/casual-calc-export/src/tests.rs
++++ b/crates/casual-calc-export/src/tests.rs
+@@ -3422,8 +3422,11 @@ fn deleting_an_imported_chart_takes_its_anchor_with_it() {
+ }
+ 
+ /// An ordinary Excel package: the four relationships Excel always writes at the
+-/// package root, and the parts they reach.
+-fn package_with_root_parts() -> Vec<u8> {
++/// package root, and the parts they reach, with `core` as the core-properties
++/// part. A producer may bind `xmlns:dc` on the `<dc:creator>` element itself
++/// rather than on the root (openpyxl does exactly that); this fixture is where
++/// that variant comes from.
++fn package_with_core_properties(core: &[u8]) -> Vec<u8> {
+     const CONTENT_TYPES: &[u8] = br#"<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
+       <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
+       <Default Extension="xml" ContentType="application/xml"/>
+@@ -3438,7 +3441,6 @@ fn package_with_root_parts() -> Vec<u8> {
+       <Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/extended-properties" Target="docProps/app.xml"/>
+       <Relationship Id="rId4" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/customXml" Target="customXml/item1.xml"/>
+     </Relationships>"#;
+-    const CORE: &[u8] = br#"<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:creator>Ada Lovelace</dc:creator><dc:title>Q3 Ledger</dc:title></cp:coreProperties>"#;
+     const APP: &[u8] = br#"<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties"><Company>Analytical Engines</Company></Properties>"#;
+     const ITEM: &[u8] = br#"<invoice xmlns="urn:example:invoice"><number>4711</number></invoice>"#;
+     const ITEM_RELS: &[u8] = br#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/customXmlProps" Target="itemProps1.xml"/></Relationships>"#;
+@@ -3447,7 +3449,7 @@ fn package_with_root_parts() -> Vec<u8> {
+     zip_parts(&[
+         ("[Content_Types].xml", CONTENT_TYPES),
+         ("_rels/.rels", ROOT_RELS),
+-        ("docProps/core.xml", CORE),
++        ("docProps/core.xml", core),
+         ("docProps/app.xml", APP),
+         ("customXml/item1.xml", ITEM),
+         ("customXml/_rels/item1.xml.rels", ITEM_RELS),
+@@ -3458,6 +3460,14 @@ fn package_with_root_parts() -> Vec<u8> {
+     ])
+ }
+ 
++/// An ordinary Excel package: `package_with_core_properties`, with a `dc:`
++/// prefix declared on the root, as Excel writes it.
++fn package_with_root_parts() -> Vec<u8> {
++    package_with_core_properties(
++        br#"<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:creator>Ada Lovelace</dc:creator><dc:title>Q3 Ledger</dc:title></cp:coreProperties>"#,
++    )
++}
++
+ /// Every path in a written package, in archive order.
+ fn entry_names(package: &[u8]) -> Vec<String> {
+     zip::ZipArchive::new(Cursor::new(package))
+@@ -5914,3 +5924,52 @@ fn a_note_is_written_with_excel_s_author_line() {
+     assert_eq!(back.sheets[0].comments[0].text, "check the total");
+     assert_eq!(back.sheets[0].comments[1].text, "unsigned");
+ }
++
++/// Every `<{prefix}:` in the part is in scope of a binding for `{prefix}` —
++/// on the element itself or on anything before it. A part this writer emits
++/// must not need a parser with special tolerance; Excel and openpyxl disagree
++/// about exactly this, and the file must be valid for both.
++fn assert_prefix_bound(part: &str, prefix: &str) {
++    let needle = format!("<{prefix}:");
++    let decl = format!("xmlns:{prefix}=");
++    let mut rest = part;
++    while let Some(at) = rest.find(&needle) {
++        let end = rest[at..].find('>').map(|off| at + off).unwrap_or(rest.len());
++        let head = &rest[..at];
++        let element = &rest[at..end];
++        assert!(
++            element.contains(&decl) || head.contains(&decl),
++            "`{prefix}` used without a binding at offset {at} in:\n{part}"
++        );
++        rest = &rest[end.max(at + 1)..];
++    }
++}
++
++/// A producer that binds `xmlns:dc` on the `<dc:creator>` element itself —
++/// openpyxl does exactly that — used to make a save append a second,
++/// prefix-less `<dc:creator>` to the part, which is not XML at all and is
++/// refused by strict parsers outright.
++#[test]
++fn inline_bound_namespace_on_core_properties_survives_a_save() {
++    let package = package_with_core_properties(
++        br#"<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties"><dc:creator xmlns:dc="http://purl.org/dc/elements/1.1/">Ada Lovelace</dc:creator><dc:title xmlns:dc="http://purl.org/dc/elements/1.1/">Q3 Ledger</dc:title><dcterms:created xmlns:dcterms="http://purl.org/dc/terms/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:type="dcterms:W3CDTF">2020-01-01T00:00:00Z</dcterms:created></cp:coreProperties>"#,
++    );
++    let wb = import_package(package).unwrap().workbook;
++    let written = write_workbook(&wb).unwrap();
++    let core = xml_of(&written, "docProps/core.xml");
++
++    assert_eq!(
++        core.matches("<dc:creator").count(),
++        1,
++        "the attributed element is edited in place, not duplicated: {core}"
++    );
++    assert!(
++        core.contains("<dc:creator xmlns:dc="),
++        "the inline binding survives the replacement: {core}"
++    );
++    assert!(core.contains("Q3 Ledger"), "title preserved: {core}");
++    assert_prefix_bound(&core, "dc");
++    assert_prefix_bound(&core, "dcterms");
++    assert_prefix_bound(&core, "cp");
++}
++

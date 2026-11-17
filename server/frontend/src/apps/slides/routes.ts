@@ -75,4 +75,14 @@ export const routes: RouteRecordRaw[] = [
       },
     ],
   },
+  {
+    // PPTX decks opened with the OpenPresent engine (owned Rust/WASM static
+    // site at /assets/suite/unified/pptx/). A sibling of the presentation
+    // shell, not a child: the engine draws PowerPoint's whole shell itself, and
+    // nesting it under SlidesShell would put two of them on screen.
+    path: 'pptx/:id/:slug?',
+    name: 'slides-open-present',
+    component: () => import('@/apps/slides/pages/OpenPresentDeck.vue'),
+    props: true,
+  },
 ]

@@ -8,9 +8,9 @@ in the shell. Every engine below runs inside the site today unless marked "plann
 
 | App | Engine | License | Where it lives | Mobile impact |
 |---|---|---|---|---|
-| **Writer** (.docx) | **OpenDoc** — `CasualOffice/opendoc`, Rust → WASM, pinned commit `5ac261ce…`, with a byte-I/O patch (`host.io.open` / `host.io.export`, `?hostIo=1`, `export-bytes` event). Served as static assets at `/assets/suite/unified/docx/`; loaded by `apps/writer/components/...` / route `/writer/docx/:id` via the `editorHost` bridge in a sandboxed same-origin sandbox | Apache-2.0 (patch preserved in `patches/opendoc/0001-host-io-contract.patch`) | Deployed, verified in production (round-trip byte check on real `.docx`, 21/21 API checks) | Same origin requirement as web: the editor must be opened at `/writer/docx/:id` on the site, inside the shell's WebView. Works; no touch support yet inside the engine |
-| **Sheets** (.xlsx) | **In-house canvas engine** — `apps/sheets/engine`, painters in `apps/sheets/canvas/`, formula engine, pivot, chart overlay, Yjs/Hocuspocus collab (`apps/sheets/collab/*`). Not Univer, not Umo | proprietary (theirs) | Deployed; canvas-painted; **no touch gestures** — below 720px the editor hides behind an "Open on desktop" overlay (`apps/sheets/pages/SheetEditor.vue`) | Real blocker for phone editing. Read/review on phone is feasible but not designed; the blocker must stay until touch selection/vitems land |
-| **Slides** (.pptx) | **Adapted Frappe Slides** — `suite.slides.doctype.presentation`, offline copy in IndexedDB via `apps/slides/stores/offlineCopy.js`, service worker (`service-worker.js`) | Frappe Slides licence (check MANIFEST/packages; Frappe Slides is AGPL-3.0) | Deployed | Review/present is the phone-shaped case; editing is a tablet-first job |
+| **Writer** (.docx) | **Casual Docs DOCX editor** — `CasualOffice/docs`, React 19 bundle, served at `/assets/suite/unified/docx/`, loaded by `apps/writer/pages/CasualDocument.vue` via the `editorHost` bridge in a sandboxed same-origin frame. The owned **OpenDoc** engine (`CasualOffice/opendoc`, Rust → WASM, pinned commit `5ac261ce…`, byte-I/O patch `patches/opendoc/0001-host-io-contract.patch`) exists but is **not deployed**: `/assets/suite/unified/opendoc/current.json` is 404 and the `writer-docx` route would show its error page. OpenDoc ships once its compatibility corpus passes | Casual Docs bundle (see `upstreams.lock.json`); OpenDoc Apache-2.0 | Deployed (Casual Docs). OpenDoc: built only in CI (`engines.yml`), verified round-trip in tests, not in production | Same origin requirement as web: the editor must open inside the site, in the shell's WebView. Works on phone; no touch support yet inside either engine |
+| **Sheets** (.xlsx) | **In-house canvas engine** — `apps/sheets/engine`, painters in `apps/sheets/canvas/`, formula engine, pivot, chart overlay, Yjs/Hocuspocus collab (`apps/sheets/collab/*`). Not Univer, not Umo. **Opt-in**: workbooks also open with **OpenCalc** (`CasualOffice/opencalc`, Rust → WASM, pinned commit `88a25229…`, embeddable `<opencalc-sheet>` element) at `/assets/suite/unified/xlsx/` via `/sheets/xlsx/:id` (the `Edit in OpenCalc` button in the Drive list) | proprietary (in-house); OpenCalc Apache-2.0 | In-house: deployed; canvas-painted; **no touch gestures** — below 720px the editor hides behind an "Open on desktop" overlay (`apps/sheets/pages/SheetEditor.vue`), which must stay. OpenCalc: deployed 2026-11-17, build `404ee25e8ba7`, verified `application/wasm` over HTTPS | Real blocker for phone editing. Read/review on phone is feasible but not designed; the blocker must stay until touch selection/vitems land. The OpenCalc route is desktop-first and unverified on phone; do not treat it as a phone editor yet |
+| **Slides** (.pptx) | **Adapted Frappe Slides** — `suite.slides.doctype.presentation`, offline copy in IndexedDB via `apps/slides/stores/offlineCopy.js`, service worker (`service-worker.js`). **Opt-in**: decks also open with **OpenPresent** (`CasualOffice/openpresent`, Rust → WASM, pinned commit `e61277d0…`, desktop-shell hooks `window.__openpresentNative`) at `/assets/suite/unified/pptx/` via `/slides/pptx/:id` (the `Edit in OpenPresent` button) | Frappe Slides licence (check MANIFEST/packages; Frappe Slides is AGPL-3.0); OpenPresent Apache-2.0 | Frappe Slides: deployed. OpenPresent: deployed 2026-11-17, build `1cce19b621ae`, verified `application/wasm` over HTTPS | Review/present is the phone-shaped case; editing is a tablet-first job. The OpenPresent presenter is the phone-shaped open path (full-screen slide show via its own UI); unverified on phone |
 | **PDF** | `pdfjs-dist@5.7.284` (Mozilla, Apache-2.0) for in-app preview; Office→PDF conversion server-side through the Converter app | Apache-2.0 / server-side | Deployed | View works on a phone; annotate/fill/sign is not built |
 | **Unified Office standalone client** | `unified_office/frontend` — Vue 3 + `@umoteam/editor@11.1.1` (Umo Editor) + `@univerjs/presets@1.4.0`, Capacitor 8 deps already present (`BUILD_TARGET=frappe\|native`) | Umo Editor licence unverified for redistribution — treat as evaluation-only; `@univerjs/*` Apache-2.0 | **Not deployed** — a separate next-gen workspace app in development, not what office.hackabi.com serves | Do not base the mobile shell on it; Umo's mobile product is separate and closed. Reuse its Capacitor ideas only |
 
@@ -54,6 +54,33 @@ in the shell. Every engine below runs inside the site today unless marked "plann
 - Sheets on phone: no fling/pinch/selection today.
 - OpenDoc pin/patch is ours to maintain; bumps must re-apply
   `patches/opendoc/0001-host-io-contract.patch` and re-run the corpus gate.
+
+## 4a. The three office engines, deployed as static bundles
+
+The owned engines are served from build-addressed directories under
+`/assets/suite/unified/<engine>/<build>/`, with `current.json` naming the live
+build. The host page reads `current.json` with `no-store` and mounts that build,
+so a new build is a new URL and cannot be served from a stale cache.
+
+| Engine | Assets root | Frame entry | Host bridge | In production? |
+|---|---|---|---|---|
+| OpenDoc (.docx) | `/assets/suite/unified/opendoc/` | — | `patches/opendoc/0001-host-io-contract.patch` (frame talks `export-bytes`) | **No** (404) |
+| OpenCalc (.xlsx) | `/assets/suite/unified/xlsx/` | `suite.html` (`<opencalc-sheet>` element) | `hosts/opencalc/` + `frontend/src/utils/officeEngine.ts` | Yes — build `404ee25e8ba7` |
+| OpenPresent (.pptx) | `/assets/suite/unified/pptx/` | `editor.html` (injected `suite-host.js`) | `hosts/openpresent/suite-host.js` + `frontend/src/utils/officeEngine.ts` | Yes — build `1cce19b621ae` |
+
+The built trees are not committed; they are produced by `scripts/build-opencalc.sh`
+/ `scripts/build-openpresent.sh` (pinned commits from `upstreams/upstreams.lock.json`; OpenCalc takes a
+single correctness patch at `patches/opencalc/`, no host-I/O patch) and copied into `server/suite/public/unified/`
+in CI (`engines.yml` for standalone verification, `container.yml` for the image),
+so image rebuilds keep them. `scripts/deploy-engine.sh` installs a tarball into
+the running containers directly (used for the 2026-11-17 rollout); everything it
+places is wiped on container recreation, unlike what the image bakes.
+
+The frame contract (`server/unified_office/hosts/README.md`) is byte-only in both
+directions: the engine never sees a token, URL or permission. Saves go through
+opt-in routes (`/sheets/xlsx/:id`, `/slides/pptx/:id`), are optimistic-concurrency
+checked with `document_info`'s opaque `content_hash`, and are written only by
+`save_xlsx`/`save_pptx`, which refuse a file that is not their own.
 
 ## 5. What this mobile build is (and is not)
 

@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>OpenCalc</title>
+    <!--
+      The frame Suite mounts for a spreadsheet (see `suite-host.js`).
+
+      It is deliberately its own document rather than the engine's own
+      `editor.html`: Suite composes the chrome, the title bar and the Save
+      button in the parent page, so what belongs in here is the grid and its
+      ribbon, and nothing that would offer a second way to store the file.
+
+      CSP: everything the element needs is same-origin — its ES modules, its
+      WebAssembly, its worker, its bundled fonts. `'unsafe-inline'` for styles
+      is required because the element builds its shadow root's stylesheet from
+      script; it is not a hole in anything user-supplied, since this document
+      renders no user HTML.
+    -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; connect-src 'self'; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; font-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'"
+    />
+    <style>
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        overflow: hidden;
+        background: #ffffff;
+      }
+      opencalc-sheet {
+        display: block;
+        height: 100%;
+      }
+    </style>
+  </head>
+  <body>
+    <opencalc-sheet id="sheet"></opencalc-sheet>
+    <script type="module" src="./suite-host.js"></script>
+  </body>
+</html>

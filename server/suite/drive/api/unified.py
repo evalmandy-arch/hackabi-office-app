@@ -1,9 +1,13 @@
-"""File endpoints for the isolated Office editors (Casual Docs, Sheets, Slides).
+"""File endpoints for the isolated Office editors (OpenDoc, OpenCalc, OpenPresent).
 
 The editors run as separate bundles in the browser and talk to these endpoints
 instead of holding Drive tokens. Every call goes through Drive's own permission
 helpers, and saves are written atomically through the ONLYOFFICE save path so
 there is one storage writer per file.
+
+One saver per format, on purpose: `save_docx`, `save_xlsx` and `save_pptx` each
+refuse a file that is not theirs, so a Sheets tab cannot write a DOCX no matter
+what it posts. They share `_save_office`.
 """
 
 import hashlib
@@ -21,6 +25,12 @@ MAX_EDITOR_FILE_SIZE = 100 * 1024 * 1024
 
 ZIP_MAGIC = b"PK\x03\x04"
 
+XLSX_ENDINGS = (".xlsx", ".xlsm")
+PPTX_ENDINGS = (".pptx", ".pptm")
+# Everything `document_info` will describe. The savers are narrower on purpose:
+# a Sheets tab holds workbook bytes and must never be able to write a DOCX.
+EDITOR_ENDINGS = (".docx", ".xlsx", ".xlsm", ".pptx", ".pptm")
+
 
 def _get_file(file: str, permission: str):
 	doc = frappe.get_doc("File", file)
@@ -32,6 +42,11 @@ def _get_file(file: str, permission: str):
 def _check_docx(doc):
 	if not (doc.file_name or "").lower().endswith(".docx"):
 		frappe.throw(_("This editor only opens DOCX documents."), frappe.ValidationError)
+
+
+def _check_extension(doc, extensions: tuple[str, ...], message: str):
+	if not (doc.file_name or "").lower().endswith(extensions):
+		frappe.throw(message, frappe.ValidationError)
 
 
 def _request_bytes() -> bytes:
@@ -77,19 +92,25 @@ def document_info(file: str):
 	but a caller must never assume which one it is holding.
 	"""
 	doc = _get_file(file, "read")
-	_check_docx(doc)
+	_check_extension(
+		doc,
+		EDITOR_ENDINGS,
+		_("This editor cannot open that file type."),
+	)
 	return {
 		"name": doc.name,
 		"file_name": doc.file_name,
 		"file_size": doc.file_size,
 		"content_hash": doc.content_hash,
 		"modified": str(doc.modified),
+		# The editors need to know before they let somebody type: a view-only
+		# visitor gets a read-only surface rather than a Save that fails.
+		"can_write": bool(user_has_permission(doc, "write")),
 	}
 
 
-@frappe.whitelist()
-def save_docx(file: str, expected_content_hash: str | None = None):
-	"""Replace a DOCX in place from the request body.
+def _save_office(file: str, expected_content_hash: str | None, extensions: tuple[str, ...], message: str):
+	"""Replace an Office file in place from the request body.
 
 	``expected_content_hash`` implements optimistic concurrency: if the stored
 	revision token moved since the editor opened the file, the save is refused
@@ -97,7 +118,7 @@ def save_docx(file: str, expected_content_hash: str | None = None):
 	token is compared for equality only (see ``document_info``).
 	"""
 	doc = _get_file(file, "write")
-	_check_docx(doc)
+	_check_extension(doc, extensions, message)
 
 	if expected_content_hash and doc.content_hash and expected_content_hash != doc.content_hash:
 		frappe.throw(
@@ -111,7 +132,7 @@ def save_docx(file: str, expected_content_hash: str | None = None):
 	if len(data) > MAX_EDITOR_FILE_SIZE:
 		frappe.throw(_("This document is too large to save."), frappe.ValidationError)
 	if not data.startswith(ZIP_MAGIC):
-		frappe.throw(_("The uploaded document is not a valid DOCX package."), frappe.ValidationError)
+		frappe.throw(_("The uploaded document is not a valid OOXML package."), frappe.ValidationError)
 
 	_save(file, data)
 
@@ -125,3 +146,37 @@ def save_docx(file: str, expected_content_hash: str | None = None):
 		"sha256": hashlib.sha256(data).hexdigest(),
 		"saved_at": now_datetime().isoformat(),
 	}
+
+
+@frappe.whitelist()
+def save_docx(file: str, expected_content_hash: str | None = None):
+	"""Replace a DOCX in place from the request body."""
+	return _save_office(
+		file,
+		expected_content_hash,
+		(".docx",),
+		_("This editor only saves DOCX documents."),
+	)
+
+
+@frappe.whitelist()
+def save_xlsx(file: str, expected_content_hash: str | None = None):
+	"""Replace an XLSX/XLSM in place from the request body (OpenCalc's Save)."""
+	return _save_office(
+		file,
+		expected_content_hash,
+		XLSX_ENDINGS,
+		_("This editor only saves XLSX workbooks."),
+	)
+
+
+@frappe.whitelist()
+def save_pptx(file: str, expected_content_hash: str | None = None):
+	"""Replace a PPTX/PPTM in place from the request body (OpenPresent's Save)."""
+	return _save_office(
+		file,
+		expected_content_hash,
+		PPTX_ENDINGS,
+		_("This editor only saves PPTX presentations."),
+	)
+

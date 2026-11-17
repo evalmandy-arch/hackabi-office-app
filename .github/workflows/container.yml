@@ -93,6 +93,29 @@ jobs:
           NODE_OPTIONS: --max-old-space-size=6144
         run: bash scripts/build-editor-bundles.sh docx
 
+      # The owned Rust/WASM engines behind Sheets and Slides. Same pattern as
+      # the editor bundles, only the toolchain is Rust instead of Bun: build
+      # here, and the image picks the outputs up out of server/suite/public via
+      # the COPY in the build job. A bundle never has to live in git.
+      - name: Set up Rust for the engines
+        run: |
+          rustup toolchain install 1.96.0 --profile minimal --target wasm32-unknown-unknown
+          rustup run 1.96.0 rustc --version
+
+      - name: Install wasm-pack
+        run: |
+          curl -sSfL https://github.com/rustwasm/wasm-pack/releases/download/v0.13.1/wasm-pack-v0.13.1-x86_64-unknown-linux-musl.tar.gz -o /tmp/wasm-pack.tar.gz
+          tar -xzf /tmp/wasm-pack.tar.gz -C /tmp
+          install -m 755 /tmp/wasm-pack-v0.13.1-x86_64-unknown-linux-musl/wasm-pack "$HOME/.cargo/bin/wasm-pack"
+          "$HOME/.cargo/bin/wasm-pack" --version
+
+      - name: Build OpenCalc and OpenPresent
+        working-directory: server/unified_office
+        run: |
+          set -e
+          bash scripts/build-opencalc.sh
+          bash scripts/build-openpresent.sh
+
       # The image job drops these next to the Python packages so the Dockerfile
       # COPY picks them up; the served paths are /assets/suite/frontend/* and
       # /assets/unified_office/frontend/*.

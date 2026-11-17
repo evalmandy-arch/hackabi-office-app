@@ -1,0 +1,409 @@
+import { call, toast } from 'frappe-ui'
+import { computed, ref, type Ref } from 'vue'
+
+/**
+ * The host half of a Suite Office engine frame.
+ *
+ * OpenDoc, OpenCalc and OpenPresent are separate bundles served as static
+ * assets under `/assets/suite/unified/<engine>/<build>/`. Each runs in an
+ * iframe and speaks one small `postMessage` contract to this page (see
+ * `server/unified_office/hosts/<engine>/suite-host.js`). Everything that decides where
+ * bytes live stays here: this page reads the file out of Drive, pushes the
+ * bytes in, and POSTs whatever comes back to the one saver for its format.
+ *
+ * The engine frame never sees a token, a URL or a permission — only bytes and a
+ * name. That is the whole reason the contract is this small.
+ */
+
+export interface OfficeFileInfo {
+  name: string
+  file_name: string
+  file_size: number
+  content_hash: string
+  modified: string
+  can_write: boolean
+}
+
+export interface OfficeEngineOptions {
+  /** Drive File name (the route param). */
+  id: string
+  /** e.g. `/assets/suite/unified/xlsx`. */
+  engineRoot: string
+  /** Page inside the build, e.g. `suite.html`. */
+  framePage: string
+  /** Query the frame needs, e.g. `?suite=1`. */
+  frameQuery?: string
+  /** Whitelisted API method that stores this format. */
+  saveEndpoint: string
+  /** What the bytes are, as the frame reports them. Only these may be written. */
+  formats: readonly string[]
+  /** MIME for the multipart part, and the label in the header. */
+  mime: string
+  label: string
+  /** Human name for messages: 'spreadsheet', 'presentation'. */
+  noun: string
+}
+
+interface EngineMessage {
+  suite?: string
+  type?: string
+  bytes?: ArrayBuffer
+  name?: string
+  format?: string
+  dirty?: boolean
+  message?: string
+}
+
+const CHANNEL = 'suiteOffice'
+
+/** Frappe wraps thrown messages in `_server_messages` (a JSON string of JSON strings). */
+function saveErrorMessage(payload: Record<string, unknown>, status: number): string {
+  const raw = payload._server_messages || payload.exception
+  if (typeof raw === 'string' && raw.trim().startsWith('[')) {
+    try {
+      const [first] = JSON.parse(raw) as string[]
+      const parsed = JSON.parse(first) as { message?: string }
+      if (parsed.message) return parsed.message.replace(/<[^>]+>/g, '')
+    } catch {
+      // fall through to the generic message
+    }
+  }
+  if (payload.exc_type === 'PermissionError') {
+    return 'You do not have permission to change this file.'
+  }
+  return `The file could not be saved (${status}).`
+}
+
+export function useOfficeEngine(options: OfficeEngineOptions, frameEl: Ref<HTMLIFrameElement | null>) {
+  const info = ref<OfficeFileInfo | null>(null)
+  const loading = ref(true)
+  const saving = ref(false)
+  const dirty = ref(false)
+  const ready = ref(false)
+  const error = ref('')
+  const notice = ref('')
+  /** The file moved on the server; nothing may be written until it is reloaded. */
+  const conflict = ref(false)
+
+  const frameSrc = ref('')
+  const frameReady = ref(false)
+  /** The frame has parsed and painted the bytes this page pushed in. */
+  const frameOpened = ref(false)
+  /** The revision token the next save is conditional on. */
+  let revision = ''
+
+  let pendingBytes: {
+    resolve: (value: { bytes: ArrayBuffer; format: string; name: string }) => void
+    reject: (reason: Error) => void
+    timer: number
+  } | null = null
+
+  /** Set while a reload is intentional, so the unload guard does not fight it. */
+  let reloading = false
+
+  const title = computed(() => info.value?.file_name?.replace(/\.[^.]+$/, '') || '')
+  const canWrite = computed(() => info.value?.can_write !== false)
+
+  const statusText = computed(() => {
+    if (error.value) return 'Not available'
+    if (loading.value) return 'Loading'
+    const size = Math.round((info.value?.file_size || 0) / 1024)
+    const access = canWrite.value ? '' : ' · view only'
+    return `${options.label} · ${size} KB${access}`
+  })
+
+  const loadingLabel = computed(() =>
+    frameReady.value ? `Opening ${options.noun}…` : 'Starting the editor…',
+  )
+
+  /** A frame build is a URL, so a new build can never be served from cache. */
+  async function resolveFrameSrc(): Promise<string> {
+    const query = options.frameQuery || ''
+    try {
+      const response = await fetch(`${options.engineRoot}/current.json`, { cache: 'no-store' })
+      if (response.ok) {
+        const manifest = (await response.json()) as { build?: unknown }
+        const build = typeof manifest.build === 'string' ? manifest.build : ''
+        if (/^[0-9a-z]{6,64}$/i.test(build)) {
+          return `${options.engineRoot}/${build}/${options.framePage}${query}`
+        }
+      }
+    } catch {
+      // A missing manifest must not block the editor: fall through to the
+      // unversioned path, which is what an older deploy served.
+    }
+    return `${options.engineRoot}/${options.framePage}${query}`
+  }
+
+  function post(message: Record<string, unknown>, transfer?: Transferable[]): void {
+    const target = frameEl.value?.contentWindow
+    if (!target) throw new Error('The editor is not on screen.')
+    target.postMessage({ suite: CHANNEL, ...message }, window.location.origin, transfer)
+  }
+
+  /** Poll a condition, because a frame's messages are not a request/response. */
+  async function until(predicate: () => boolean, timeoutMs: number, what: string): Promise<void> {
+    const started = Date.now()
+    for (;;) {
+      if (error.value) throw new Error(error.value)
+      if (predicate()) return
+      if (Date.now() - started > timeoutMs) throw new Error(what)
+      await new Promise((resolve) => setTimeout(resolve, 150))
+    }
+  }
+
+  function onMessage(event: MessageEvent): void {
+    if (event.source !== frameEl.value?.contentWindow) return
+    if (event.origin !== window.location.origin) return
+    const data = (event.data || {}) as EngineMessage
+    if (data.suite !== CHANNEL) return
+
+    switch (data.type) {
+      case 'ready':
+        frameReady.value = true
+        notice.value = ''
+        return
+      case 'opened':
+        frameOpened.value = true
+        return
+      case 'dirty':
+        dirty.value = Boolean(data.dirty)
+        return
+      case 'notice':
+        notice.value = data.message || ''
+        if (data.message) toast.info(data.message)
+        return
+      case 'error':
+        if (pendingBytes) {
+          pendingBytes.reject(new Error(data.message || 'The editor failed.'))
+          pendingBytes = null
+        }
+        // Before the engine is up this is a boot failure; after it, the frame
+        // reports a failed command and the page stays usable.
+        if (!ready.value) error.value = data.message || 'The editor could not start.'
+        else if (data.message) toast.error(data.message)
+        return
+      case 'bytes': {
+        const waiting = pendingBytes
+        pendingBytes = null
+        if (!waiting || !data.bytes) return
+        waiting.resolve({
+          bytes: data.bytes,
+          format: String(data.format || ''),
+          name: String(data.name || ''),
+        })
+        return
+      }
+      default:
+        return
+    }
+  }
+
+  /** Read the file out of Drive without a cached copy. */
+  async function readFile(): Promise<ArrayBuffer> {
+    const response = await fetch(
+      `/api/method/suite.drive.api.files.get_file_content?entity_name=${encodeURIComponent(options.id)}&trigger_download=0`,
+      { credentials: 'include', headers: { Accept: 'application/octet-stream' }, cache: 'no-store' },
+    )
+    if (!response.ok) throw new Error(`Could not fetch the file (${response.status})`)
+    return response.arrayBuffer()
+  }
+
+  /** POST the bytes to Drive. The one write path; both Save buttons route here. */
+  async function writeBytes(bytes: ArrayBuffer, format: string): Promise<void> {
+    if (format && !options.formats.includes(format)) {
+      throw new Error(
+        `The editor produced ${format.toUpperCase()} bytes rather than ${options.label}, so nothing was saved.`,
+      )
+    }
+    const form = new FormData()
+    form.append(
+      'document',
+      new Blob([bytes], { type: options.mime }),
+      info.value?.file_name || `${options.noun}.${options.label.toLowerCase()}`,
+    )
+
+    const params = new URLSearchParams({ file: options.id })
+    if (revision) params.set('expected_content_hash', revision)
+
+    const response = await fetch(`/api/method/${options.saveEndpoint}?${params}`, {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'X-Frappe-CSRF-Token': (window as Window & { csrf_token?: string }).csrf_token || '' },
+      body: form,
+    })
+
+    const payload = (await response.json().catch(() => ({}))) as Record<string, unknown>
+    if (!response.ok || payload.exc) throw new Error(saveErrorMessage(payload, response.status))
+
+    const result = (payload.message || {}) as { content_hash?: string }
+    revision = result.content_hash || ''
+    dirty.value = false
+    conflict.value = false
+    await refreshInfo()
+  }
+
+  /** Re-read size/hash after a save so the header is not stale. Never fatal. */
+  async function refreshInfo(): Promise<void> {
+    try {
+      info.value = (await call('suite.drive.api.unified.document_info', {
+        file: options.id,
+      })) as OfficeFileInfo
+    } catch {
+      // The save already succeeded; a stale header is not worth an error banner.
+    }
+  }
+
+  /** The Suite-side Save button: ask the frame for the bytes, then store them. */
+  async function save(): Promise<void> {
+    if (!ready.value || saving.value || conflict.value || !canWrite.value) return
+    saving.value = true
+    try {
+      const bytes = await new Promise<{ bytes: ArrayBuffer; format: string; name: string }>(
+        (resolve, reject) => {
+          const timer = window.setTimeout(() => {
+            pendingBytes = null
+            reject(new Error(`The ${options.noun} engine did not return its bytes.`))
+          }, 180000)
+          pendingBytes = { resolve, reject, timer }
+          try {
+            post({ type: 'save' })
+          } catch (cause) {
+            window.clearTimeout(timer)
+            pendingBytes = null
+            reject(cause instanceof Error ? cause : new Error('The editor is not on screen.'))
+          }
+        },
+      )
+      await writeBytes(bytes.bytes, bytes.format)
+      // Tell the frame the write landed: it holds "unsaved changes" until Drive
+      // has the bytes, not until the bytes left it.
+      try {
+        post({ type: 'saved', ok: true })
+      } catch {
+        // The frame left; nothing to tell.
+      }
+    } catch (cause) {
+      const message = cause instanceof Error ? cause.message : `The ${options.noun} could not be saved.`
+      if (/changed on the server/i.test(message)) {
+        conflict.value = true
+        return
+      }
+      try {
+        post({ type: 'saved', ok: false })
+      } catch {
+        // The frame left; nothing to tell.
+      }
+      toast.error(message)
+    } finally {
+      saving.value = false
+    }
+  }
+
+  async function open(): Promise<void> {
+    loading.value = true
+    error.value = ''
+    dirty.value = false
+    ready.value = false
+    frameReady.value = false
+    frameOpened.value = false
+    conflict.value = false
+    notice.value = ''
+    revision = ''
+
+    try {
+      const found = (await call('suite.drive.api.unified.document_info', {
+        file: options.id,
+      })) as OfficeFileInfo
+      info.value = found
+      revision = found.content_hash || ''
+
+      const [bytes, src] = await Promise.all([readFile(), resolveFrameSrc()])
+      // Mount the frame; Vue owns its lifetime from here.
+      frameSrc.value = src
+      await until(() => frameReady.value, 240000, 'The editor engine did not finish starting. The first load downloads several megabytes, so check the connection and try again.')
+
+      post({ type: 'access', access: found.can_write ? 'edit' : 'view' })
+      // The buffer is handed over, not copied: a workbook is the one thing
+      // worth not duplicating on the way into the engine.
+      post({ type: 'open', bytes, name: found.file_name }, [bytes])
+
+      // `open` hands the bytes over; the parse is the frame's own async work,
+      // so it says `opened` only once the document is on screen.
+      await until(
+        () => frameOpened.value,
+        180000,
+        `The ${options.noun} reached the editor but it did not finish opening.`,
+      )
+
+      ready.value = true
+    } catch (cause) {
+      error.value = cause instanceof Error ? cause.message : `Unable to open this ${options.noun}`
+    } finally {
+      loading.value = false
+    }
+  }
+
+  /** Run one of the engine's own commands (a slide show, for instance). */
+  function command(id: string): void {
+    if (!ready.value) return
+    try {
+      post({ type: 'command', id })
+    } catch (cause) {
+      toast.error(cause instanceof Error ? cause.message : 'The editor is not on screen.')
+    }
+  }
+
+  function reload(): void {
+    // A full reload is the honest "reload latest" path: the freshest bytes are
+    // fetched with no-store, the frame reboots cleanly, and the stale editor
+    // state is never reused. It is also an explicit discard — the visitor has
+    // just been told their edits cannot be written over someone else's — so the
+    // unload guard must not ask them to confirm the thing they asked for.
+    reloading = true
+    window.location.reload()
+  }
+
+  function warnBeforeUnload(event: BeforeUnloadEvent): void {
+    if (!dirty.value || reloading) return
+    event.preventDefault()
+    event.returnValue = ''
+  }
+
+  function mount(): void {
+    window.addEventListener('message', onMessage)
+    window.addEventListener('beforeunload', warnBeforeUnload)
+  }
+
+  function unmount(): void {
+    window.removeEventListener('message', onMessage)
+    window.removeEventListener('beforeunload', warnBeforeUnload)
+    if (pendingBytes) {
+      window.clearTimeout(pendingBytes.timer)
+      pendingBytes = null
+    }
+  }
+
+  return {
+    info,
+    loading,
+    saving,
+    dirty,
+    ready,
+    error,
+    conflict,
+    notice,
+    frameSrc,
+    frameReady,
+    title,
+    statusText,
+    loadingLabel,
+    canWrite,
+    open,
+    save,
+    command,
+    reload,
+    mount,
+    unmount,
+  }
+}

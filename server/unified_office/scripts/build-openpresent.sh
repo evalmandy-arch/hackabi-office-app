@@ -1,0 +1,121 @@
+#!/usr/bin/env bash
+# Builds the OpenPresent deck engine (pinned commit, no source patch) into the
+# Suite's unified static assets: server/suite/public/unified/pptx/.
+#
+# OpenPresent is an editor page, not an element, but it already has the seam its
+# own desktop shell uses (webapp/README.md §"In the desktop app"):
+#
+#   window.__openpresentNative.open() / .save(bytes, ext, name)
+#   globalThis.openpresentEditor { openDeck, newDeck, runCommand }
+#
+# So the bridge is a script injected into its `editor.html` at build time
+# (`hosts/openpresent/suite-host.js`), exactly as `build-opendoc.sh` injects a
+# share provider. Nothing in the upstream tree is edited: the hooks were built
+# to be filled by a host.
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+OUT="$ROOT/../suite/public/unified/pptx"
+WORK="${WORK_DIR:-/tmp/openpresent-build}"
+export PATH="$HOME/.cargo/bin:$HOME/.wasm-pack:/usr/local/bin:$PATH"
+
+PIN="$(python3 - "$ROOT/upstreams/upstreams.lock.json" <<'PY'
+import json, sys
+print(json.load(open(sys.argv[1]))["sources"]["openpresent"]["commit"])
+PY
+)"
+
+echo "== pin =="
+echo "openpresent @ $PIN"
+
+echo "== source =="
+if [ -n "${SOURCE_DIR:-}" ]; then
+  # A tree already fetched. With a `.git` directory the pin is verified exactly;
+  # without one (a codeload tarball) the pin is verified by the tree's provenance
+  # having been checked by the caller, and the basename is checked as a sanity
+  # net. The tree is copied rather than built in place so the source stays
+  # read-only for the caller.
+  echo "using SOURCE_DIR=$SOURCE_DIR"
+  if [ -d "$SOURCE_DIR/.git" ]; then
+    ACTUAL="$(git -C "$SOURCE_DIR" rev-parse HEAD)"
+    [ "$ACTUAL" = "$PIN" ] || { echo "pin mismatch: $ACTUAL != $PIN" >&2; exit 1; }
+  else
+    case "$(basename "$SOURCE_DIR")" in
+      *"${PIN:0:12}"*) ;;
+      *) echo "SOURCE_DIR basename does not contain the pin $PIN" >&2; exit 1 ;;
+    esac
+  fi
+  rm -rf "$WORK"
+  mkdir -p "$WORK"
+  cp -a "$SOURCE_DIR/." "$WORK/"
+else
+  # Fetch the exact commit, not the branch tip: `--depth 1` of HEAD is whatever
+  # the default branch is today, which is not the pin.
+  rm -rf "$WORK"
+  mkdir -p "$WORK"
+  git -C "$WORK" init --quiet
+  git -C "$WORK" remote add origin https://github.com/CasualOffice/openpresent.git
+  git -C "$WORK" fetch --quiet --depth 1 origin "$PIN"
+  git -C "$WORK" checkout --quiet FETCH_HEAD
+  ACTUAL="$(git -C "$WORK" rev-parse HEAD)"
+  [ "$ACTUAL" = "$PIN" ] || { echo "pin mismatch: $ACTUAL != $PIN" >&2; exit 1; }
+fi
+
+echo "== build wasm engine (release, target web) =="
+cd "$WORK"
+wasm-pack build crates/casual-slide-wasm \
+  --release \
+  --target web \
+  --out-dir "$WORK/webapp/pkg"
+
+echo "== assemble served tree =="
+rm -rf "$OUT"
+mkdir -p "$OUT"
+cp -r "$WORK/webapp/." "$OUT/"
+# The editor, its presenter window and the open button stay. The site around
+# them does not: a marketing page on the product origin is one more thing to
+# keep safe, and `index.html` would shadow the Suite route.
+rm -f "$OUT"/index.html "$OUT"/docs.html "$OUT"/deploy.html \
+      "$OUT"/download.html "$OUT"/site.js "$OUT"/style.css
+
+echo "== host bridge =="
+cp "$ROOT/hosts/openpresent/suite-host.js" "$OUT/suite-host.js"
+python3 - "$OUT/editor.html" <<'PY'
+import sys
+from pathlib import Path
+
+path = Path(sys.argv[1])
+tag = '<script src="./suite-host.js" defer></script>'
+text = path.read_text(encoding="utf-8")
+if tag not in text:
+    if "</head>" not in text:
+        raise SystemExit("editor.html has no </head>")
+    # After the stylesheets and before the module entry: a deferred classic
+    # script, so it runs after the module graph has had its turn and can only
+    # ever see the hooks the editor installed.
+    text = text.replace("</head>", f"    {tag}\n</head>", 1)
+    path.write_text(text, encoding="utf-8")
+print("   suite-host.js injected into editor.html")
+PY
+
+echo "== gates =="
+for required in \
+  editor.html editor.js editor.core.js suite-host.js presenter.html \
+  editor.css ribbon.css pkg/casual_slide_wasm.js pkg/casual_slide_wasm_bg.wasm fonts
+do
+  [ -e "$OUT/$required" ] || { echo "missing build output: $required" >&2; exit 1; }
+done
+grep -q 'suite-host.js' "$OUT/editor.html" || { echo "editor.html does not load suite-host.js" >&2; exit 1; }
+
+{
+  echo "source: https://github.com/CasualOffice/openpresent"
+  echo "commit: $PIN"
+  echo "patches: none (desktop hook, hosts/openpresent)"
+  echo "built: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+} > "$OUT/build-info.txt"
+cat "$OUT/build-info.txt"
+
+echo "== result =="
+du -sh "$OUT"
+find "$OUT" -type f | wc -l
+echo "OPENPRESENT BUILD OK"

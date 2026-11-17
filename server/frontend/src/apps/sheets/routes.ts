@@ -30,4 +30,14 @@ export const routes: RouteRecordRaw[] = [
     component: () => import('@/apps/sheets/pages/SheetEditor.vue'),
     props: true,
   },
+  {
+    // XLSX workbooks opened with the OpenCalc engine (owned Rust/WASM static
+    // site at /assets/suite/unified/xlsx/). Kept as its own route, next to
+    // `/office`, while the engine proves itself against real workbooks — the
+    // same arrangement Writer has with OpenDoc.
+    path: 'xlsx/:id/:slug?',
+    name: 'sheets-open-calc',
+    component: () => import('@/apps/sheets/pages/OpenCalcSheet.vue'),
+    props: true,
+  },
 ]
