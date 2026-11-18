@@ -56,7 +56,7 @@ index 4b37e9f..9e784e2 100644
  }
  
 diff --git a/webapp/editor.presence.js b/webapp/editor.presence.js
-index 309ce6c..87e4edc 100644
+index 309ce6c..b337ef3 100644
 --- a/webapp/editor.presence.js
 +++ b/webapp/editor.presence.js
 @@ -651,6 +651,34 @@ function shareLive(close) {
@@ -169,15 +169,7 @@ index 309ce6c..87e4edc 100644
        // what is needed in order to try again.
        start.disabled = false;
        start.textContent = "Start sharing";
-@@ -738,10 +778,29 @@ function shareStart(close) {
-       const failed = el("p", "share-error", String(err && err.message ? err.message : err));
-       failed.id = "share-error";
-       box.appendChild(failed);
--      statusError(`could not start sharing: ${failed.textContent}`);
-+      statusError(could not start sharing: );
-     }
-   });
-   row.append(start, cancel);
+@@ -745,3 +785,22 @@ function shareStart(close) {
    box.appendChild(row);
    return box;
  }
