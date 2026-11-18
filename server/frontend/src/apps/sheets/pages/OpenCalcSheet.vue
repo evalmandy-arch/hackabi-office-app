@@ -80,11 +80,16 @@ import { useOfficeEngine } from '@/utils/officeEngine'
  * An XLSX workbook opened with OpenCalc — CasualOffice's Rust/WASM engine,
  * served as static assets at /assets/suite/unified/xlsx/.
  *
- * OpenCalc ships an embeddable custom element with a real API (`open`, `save`,
- * `on`, `configure`, `commands`), so unlike OpenDoc there is no host-I/O patch:
- * `server/unified_office/hosts/opencalc/` is the entire bridge, and it talks to
- * this page over one small postMessage contract. Drive, permissions and the
- * conflict check are unchanged and live here.
+ * The frame is OpenCalc's own `editor.html`, the same arrangement Slides uses
+ * for OpenPresent: its header, ribbon, status bar, presence rail and the
+ * engine-side AI dock are the page, and `hosts/opencalc/editor-host.js`
+ * implements the `suiteOffice` contract over `window.opencalcEditor`. The
+ * element page (`suite.html`) is still built and still speaks the same
+ * contract; `?mode=wopi` is what tells the engine the host owns this document,
+ * so it withdraws its own New/Open/Save/Download commands.
+ *
+ * Drive, permissions and the conflict check are unchanged and live here. Every
+ * save still goes through `useOfficeEngine`'s one `writeBytes` path.
  *
  * This is opt-in per file (`Sheets → Edit in Sheets`), exactly as the Writer
  * engine is: the default open action stays `/office`, and the mobile guard in
@@ -119,7 +124,11 @@ const {
   {
     id: props.id,
     engineRoot: '/assets/suite/unified/xlsx',
-    framePage: 'suite.html',
+    framePage: 'editor.html',
+    // The engine's own preset for "a host owns the document and the editor is
+    // the frame": branded chrome stays, New/Open/Save/Download go. Passed on the
+    // URL so the page is never briefly standalone before the bridge speaks.
+    frameQuery: '?mode=wopi',
     saveEndpoint: 'suite.drive.api.unified.save_xlsx',
     formats: ['xlsx'],
     mime: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',

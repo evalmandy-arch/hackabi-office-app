@@ -12,6 +12,7 @@ EXPECTED = [
     "drive/api/office.py",
     "drive/utils/overrides.py",
     "writer/api/links.py",
+    "sheets/boot.py",
     "suite_core/api/__init__.py",
     "suite_core/api/app_release.py",
     "suite_core/api/forms.py",
@@ -53,6 +54,21 @@ for engine in ("xlsx", "pptx"):
     page = tree / "editor.html"
     if "ai/ai_init.mjs" not in page.read_text(encoding="utf-8"):
         sys.exit(f"engine AI not mounted in public/unified/{engine}/editor.html")
+
+# The Sheets frame is OpenCalc's own page, not the element wrapper: the page is
+# what carries the AI dock, presence rail and ribbon. Its half of the host
+# contract is injected at build time; losing either leaves the route with a
+# frame that never says `ready`, which is exactly the silent hang this checks
+# for. The source overlay also has to keep the boot flags the frontend reads.
+sheets_page = ROOT / "public" / "unified" / "xlsx" / "editor.html"
+if "editor-host.js" not in sheets_page.read_text(encoding="utf-8"):
+    sys.exit("xlsx editor.html does not load editor-host.js")
+if not (sheets_page.parent / "editor-host.js").is_file():
+    sys.exit("xlsx editor-host.js missing from the built tree")
+boot = (ROOT / "sheets" / "boot.py").read_text(encoding="utf-8")
+for flag in ("ai_assist_enabled", "ai_assist_can_configure"):
+    if flag not in boot:
+        sys.exit(f"sheets/boot.py does not expose {flag}")
 
 # The OpenDoc writer engine (Writer's DOCX editor) is built by the same job and
 # must ride into every image. Recreate wipes the copy deploy-engine.sh installs

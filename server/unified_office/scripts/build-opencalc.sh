@@ -95,10 +95,32 @@ cp -r "$WORK/webapp/." "$OUT/"
 rm -f "$OUT"/index.html "$OUT"/docs.html "$OUT"/deploy.html \
       "$OUT"/download.html "$OUT"/embed.html "$OUT"/site.js "$OUT"/style.css
 
-echo "== host page =="
-# The one page Suite frames. It is ours, not upstream's demo.
+echo "== host pages =="
+# `suite.html` is the element arrangement: Suite draws the chrome and the frame
+# is only the grid. `editor.html` (upstream's own page) is the full arrangement
+# Slides already uses; `editor-host.js` is its half of the same contract and is
+# what lets the engine-side AI dock and presence work behind the Sheets route.
 cp "$ROOT/hosts/opencalc/suite.html" "$OUT/suite.html"
 cp "$ROOT/hosts/opencalc/suite-host.js" "$OUT/suite-host.js"
+cp "$ROOT/hosts/opencalc/editor-host.js" "$OUT/editor-host.js"
+python3 - "$OUT/editor.html" <<'PY'
+import sys
+from pathlib import Path
+
+path = Path(sys.argv[1])
+tag = '<script src="./editor-host.js" defer></script>'
+text = path.read_text(encoding="utf-8")
+if tag not in text:
+    if "</head>" not in text:
+        raise SystemExit("editor.html has no </head>")
+    # A deferred classic script, before the module entry: the bridge only
+    # touches `window` and polls for `window.opencalcEditor`, which the engine
+    # assigns when its boot finishes. It is inert when the page is not framed,
+    # so `embed.js` reading this file for markup is unaffected.
+    text = text.replace("</head>", f"    {tag}\n</head>", 1)
+    path.write_text(text, encoding="utf-8")
+print("   editor-host.js injected into editor.html")
+PY
 
 echo "== AI dock =="
 # Engine-side AI, beside the engine and mounted by one tag: the platform copied
@@ -112,7 +134,7 @@ python3 "$ROOT/scripts/wire-ai-dock.py" "$OUT/editor.html"
 
 echo "== gates =="
 for required in \
-  editor.html editor.js editor.core.js embed.js suite.html suite-host.js \
+  editor.html editor.js editor.core.js embed.js suite.html suite-host.js editor-host.js \
   editor.css ribbon.css ribbon.tokens.css pkg/casual_calc_wasm.js \
   pkg/casual_calc_wasm_bg.wasm fonts \
   ai/ai_init.mjs ai/ai_panel.mjs ai/ai_adapter.mjs ai/ai_dock.css
@@ -120,6 +142,7 @@ do
   [ -e "$OUT/$required" ] || { echo "missing build output: $required" >&2; exit 1; }
 done
 grep -q 'suite-host.js' "$OUT/suite.html" || { echo "suite.html does not load suite-host.js" >&2; exit 1; }
+grep -q 'editor-host.js' "$OUT/editor.html" || { echo "editor.html does not load editor-host.js" >&2; exit 1; }
 grep -q 'ai/ai_init.mjs' "$OUT/editor.html" || { echo "editor.html does not mount the AI dock" >&2; exit 1; }
 test -d "$OUT/pkg" || { echo "no pkg" >&2; exit 1; }
 

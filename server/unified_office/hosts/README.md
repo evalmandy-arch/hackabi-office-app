@@ -11,7 +11,8 @@ from the host bridge.
 
 | Engine | File it becomes | How Suite drives it |
 |---|---|---|
-| `opencalc/suite.html` + `suite-host.js` | the frame page, at `/assets/suite/unified/xlsx/<build>/suite.html` | OpenCalc ships `<opencalc-sheet>`, an element with a real API (`open`, `save`, `on`, `configure`, `chrome`, `commands`). The host page mounts it and translates for its parent. |
+| `opencalc/editor.html` + `editor-host.js` | the frame page, at `/assets/suite/unified/xlsx/<build>/editor.html?mode=wopi` | OpenCalc's own page (header, ribbon, status bar, presence rail, AI dock). `editor-host.js` implements the same contract over `window.opencalcEditor` (`openBytesAsync`, `wasmApi().session_save`, `setReadOnly`, `markSaved`), and the `wopi` preset withdraws the engine's file commands. This is the arrangement the Sheets route uses. |
+| `opencalc/suite.html` + `suite-host.js` | the frame page, at `/assets/suite/unified/xlsx/<build>/suite.html` | The element arrangement: OpenCalc ships `<opencalc-sheet>` with a real API (`open`, `save`, `on`, `configure`, `chrome`, `commands`), and the host page mounts it and translates for its parent. Kept as the fallback and as the build's proof that the element contract still holds. |
 | `openpresent/suite-host.js` | a script injected into OpenPresent's own `editor.html` | OpenPresent has the seam its desktop shell uses: `window.__openpresentNative.open/save` and `globalThis.openpresentEditor`. The injected script implements those two hooks over `postMessage`. |
 
 OpenDoc is the third engine and the exception: it has no such seam, so it ships
@@ -49,8 +50,10 @@ anywhere: `writeBytes` in `officeEngine.ts` is the only storage path, and each
 format has exactly one saver (`save_docx`, `save_xlsx`, `save_pptx` in
 `suite/drive/api/unified.py`), each of which refuses a file that is not its own.
 
-Both engines lose their own file commands in the frame, on purpose: OpenCalc's
-`file.open`/`file.new`/`file.save`/`file.download.*` are hidden by prefix, and
-OpenPresent's `open` hook answers with a notice instead of a file picker. A
-workbook opened locally into a frame that then saves would land on top of the
-Drive one — the data-loss path this contract exists to close.
+Both engines lose their own file commands in the frame, on purpose: the OpenCalc
+page runs under the engine's `wopi` capability preset (`canOpen`/`canSaveAs`
+false, `ownsFile` true), which withdraws `file.new`/`file.open`/`file.save` and
+every `file.download.*` at the command layer; the element arrangement hides the
+same ids by prefix; and OpenPresent's `open` hook answers with a notice instead
+of a file picker. A workbook opened locally into a frame that then saves would
+land on top of the Drive one — the data-loss path this contract exists to close.
