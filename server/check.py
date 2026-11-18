@@ -65,6 +65,11 @@ if "editor-host.js" not in sheets_page.read_text(encoding="utf-8"):
     sys.exit("xlsx editor.html does not load editor-host.js")
 if not (sheets_page.parent / "editor-host.js").is_file():
     sys.exit("xlsx editor-host.js missing from the built tree")
+# The engine's own Save (QAT/Ctrl+S) routes to `window.__opencalcHostSave`
+# when a host installs one — losing it means the QAT Save downloads a copy
+# instead of writing to the host's Drive, so fail the image.
+if "__opencalcHostSave" not in (sheets_page.parent / "editor-host.js").read_text(encoding="utf-8"):
+    sys.exit("xlsx editor-host.js does not install the host save hook")
 boot = (ROOT / "sheets" / "boot.py").read_text(encoding="utf-8")
 for flag in ("ai_assist_enabled", "ai_assist_can_configure"):
     if flag not in boot:

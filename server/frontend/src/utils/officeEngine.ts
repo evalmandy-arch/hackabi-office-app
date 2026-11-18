@@ -52,6 +52,10 @@ interface EngineMessage {
   format?: string
   dirty?: boolean
   message?: string
+  /** What this `bytes` message is for. `engine-save` = the engine's own
+   *  Save/QAT/Ctrl+S path coming back to the host, not a response to a
+   *  Suite-initiated `save` request. */
+  purpose?: 'engine-save'
 }
 
 const CHANNEL = 'suiteOffice'
@@ -188,6 +192,12 @@ export function useOfficeEngine(options: OfficeEngineOptions, frameEl: Ref<HTMLI
         else if (data.message) toast.error(data.message)
         return
       case 'bytes': {
+        if (data.purpose === 'engine-save') {
+          // The engine saved itself (QAT Save / Ctrl+S). Same bytes → same
+          // write path, but this page was not waiting for them.
+          void writeEngineSave(data)
+          return
+        }
         const waiting = pendingBytes
         pendingBytes = null
         if (!waiting || !data.bytes) return
@@ -259,6 +269,29 @@ export function useOfficeEngine(options: OfficeEngineOptions, frameEl: Ref<HTMLI
   }
 
   /** The Suite-side Save button: ask the frame for the bytes, then store them. */
+  async function writeEngineSave(data: EngineMessage): Promise<void> {
+    if (!data.bytes) return
+    try {
+      await writeBytes(data.bytes, String(data.format || 'xlsx'))
+      try {
+        post({ type: 'saved', ok: true })
+      } catch {
+        // The frame left; nothing to tell.
+      }
+    } catch (cause) {
+      const message = cause instanceof Error ? cause.message : 'The spreadsheet could not be saved.'
+      if (/changed on the server/i.test(message)) {
+        conflict.value = true
+      }
+      try {
+        post({ type: 'saved', ok: false })
+      } catch {
+        // The frame left; nothing to tell.
+      }
+      toast.error(message)
+    }
+  }
+
   async function save(): Promise<void> {
     if (!ready.value || saving.value || conflict.value || !canWrite.value) return
     saving.value = true
@@ -324,15 +357,23 @@ export function useOfficeEngine(options: OfficeEngineOptions, frameEl: Ref<HTMLI
 
       const [bytes, src] = await Promise.all([readFile(), resolveFrameSrc()])
       // A collaboration invite is the room key in the page URL. The engine
-      // reads `?room=` on its own window, so forward it; the document bytes
-      // still come from Drive with Drive permissions regardless of the room.
-      const room = new URLSearchParams(window.location.search).get('room')
-      if (room && /^[A-Za-z0-9-]{8,64}$/.test(room)) {
-        frameSrc.value = src + (src.includes('?') ? '&' : '?') + `room=${encodeURIComponent(room)}`
-      } else {
-        // Mount the frame; Vue owns its lifetime from here.
-        frameSrc.value = src
+      // reads `?room=` / `?doc=` on its own window, and `?collab=` names the
+      // collaboration endpoint; the document bytes still come from Drive with
+      // Drive permissions regardless of the room.
+      const qp = new URLSearchParams(window.location.search)
+      const extras: string[] = []
+      const room = qp.get('room')
+      if (room && /^[A-Za-z0-9-]{8,64}$/.test(room)) extras.push(`room=${encodeURIComponent(room)}`)
+      const doc = qp.get('doc')
+      if (doc && /^[A-Za-z0-9-]{8,64}$/.test(doc)) extras.push(`doc=${encodeURIComponent(doc)}`)
+      const collab = qp.get('collab')
+      if (collab && /^wss?:\/\/[A-Za-z0-9._\-/:@]+$/.test(collab) && collab.length <= 200) {
+        extras.push(`collab=${encodeURIComponent(collab)}`)
       }
+      const join = extras.length
+        ? src + (src.includes('?') ? '&' : '?') + extras.join('&')
+        : src
+      frameSrc.value = join
 
       // A warm engine can finish booting before this page has an `iframe`
       // element, and its one `ready` is then lost. Asking again is the cheap,

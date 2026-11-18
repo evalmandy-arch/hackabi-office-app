@@ -1,32 +1,5 @@
 <template>
   <div class="flex h-full w-full flex-col overflow-hidden bg-surface-white">
-    <div class="flex items-center justify-between border-b px-4 py-2">
-      <div class="min-w-0">
-        <div class="truncate text-sm font-medium text-ink-gray-9">
-          {{ title || 'Spreadsheet' }}
-        </div>
-        <div class="text-xs text-ink-gray-5">
-          {{ statusText }}
-        </div>
-      </div>
-      <div class="flex items-center gap-2">
-        <span v-if="dirty" class="text-xs text-ink-gray-5">Unsaved changes</span>
-        <EngineShareButton :file="props.id" :file-name="title || 'spreadsheet'" />
-        <Button variant="subtle" title="Print this spreadsheet" @click="printSheet">Print</Button>
-        <EngineAiButton :file="props.id" :file-name="title || 'spreadsheet'" />
-        <Button
-          v-if="ready"
-          variant="solid"
-          :loading="saving"
-          :disabled="conflict || !canWrite"
-          title="Save to Drive"
-          @click="save"
-        >
-          Save
-        </Button>
-      </div>
-    </div>
-
     <div class="relative flex-1 overflow-hidden">
       <iframe
         v-if="frameSrc"
@@ -72,8 +45,6 @@
 import { Button } from 'frappe-ui'
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 
-import EngineAiButton from '@/components/EngineAiButton.vue'
-import EngineShareButton from '@/components/EngineShareButton.vue'
 import { useOfficeEngine } from '@/utils/officeEngine'
 
 /**
@@ -105,18 +76,11 @@ const sandbox = 'allow-scripts allow-same-origin'
 
 const {
   loading,
-  saving,
-  dirty,
-  ready,
   error,
   conflict,
   frameSrc,
-  title,
-  statusText,
   loadingLabel,
-  canWrite,
   open,
-  save,
   reload,
   mount,
   unmount,
@@ -137,11 +101,6 @@ const {
   },
   frameEl,
 )
-
-/** Browser print, for the sheet as it is laid out in the engine frame. */
-function printSheet() {
-  window.print()
-}
 
 onMounted(() => {
   mount()

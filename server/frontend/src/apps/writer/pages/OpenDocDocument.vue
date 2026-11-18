@@ -1,26 +1,5 @@
 <template>
   <div class="flex h-full w-full flex-col overflow-hidden bg-surface-white">
-    <div class="flex items-center justify-between border-b px-4 py-2">
-      <div class="min-w-0">
-        <div class="truncate text-sm font-medium text-ink-gray-9">
-          {{ title || 'Document' }}
-        </div>
-        <div class="text-xs text-ink-gray-5">
-          {{ statusText }}
-        </div>
-      </div>
-      <div class="flex items-center gap-2">
-        <span v-if="dirty" class="text-xs text-ink-gray-5">Unsaved changes</span>
-        <EngineShareButton :file="props.id" :file-name="info?.file_name || ''" />
-        <Button variant="subtle" title="Print this document" @click="print">Print</Button>
-        <EngineAiButton :file="props.id" :file-name="info?.file_name || 'document'" />
-        <Button variant="subtle" title="Save a PDF copy beside this document" :loading="exporting" @click="exportPdf">PDF</Button>
-        <Button v-if="ready" variant="solid" :loading="saving" :disabled="conflict" title="Save to Drive" @click="save">
-          Save
-        </Button>
-      </div>
-    </div>
-
     <div class="relative flex-1 overflow-hidden">
       <iframe
         v-if="editorSrc"
@@ -62,8 +41,6 @@
 import { Button, call, toast } from 'frappe-ui'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 
-import EngineAiButton from '@/components/EngineAiButton.vue'
-import EngineShareButton from '@/components/EngineShareButton.vue'
 
 /**
  * DOCX documents opened with OpenDoc (the owned Rust/WASM engine, served as
@@ -278,7 +255,6 @@ const frameEl = ref<HTMLIFrameElement | null>(null)
 const info = ref<DocumentInfo | null>(null)
 const loading = ref(true)
 const saving = ref(false)
-const exporting = ref(false)
 const dirty = ref(false)
 const ready = ref(false)
 const error = ref('')
@@ -367,13 +343,6 @@ async function loadIdentity(): Promise<{ id: string; name: string } | null> {
     return null
   }
 }
-
-const title = computed(() => info.value?.file_name?.replace(/\.docx$/i, '') || '')
-const statusText = computed(() => {
-  if (error.value) return 'Not available'
-  if (loading.value) return 'Loading'
-  return `DOCX · ${Math.round((info.value?.file_size || 0) / 1024)} KB`
-})
 
 /** Frappe wraps thrown messages in `_server_messages` (a JSON string of JSON strings). */
 function saveErrorMessage(payload: Record<string, unknown>, status: number): string {
@@ -476,54 +445,8 @@ async function writeBytes(bytes: Uint8Array, format?: string): Promise<void> {
   await refreshInfo()
 }
 
-/** Browser print, for the document as it is laid out in the engine frame. */
-function print() {
-  window.print()
-}
-
-/** Export a PDF copy and save it to Drive, next to the document. */
-async function exportPdf() {
-  if (!session || exporting.value) return
-  exporting.value = true
-  try {
-    await session.execute('file.export.pdf', [])
-  } catch (cause) {
-    const message = cause instanceof Error ? cause.message : 'The PDF could not be produced.'
-    toast.error(message)
-  } finally {
-    window.setTimeout(() => {
-      exporting.value = false
-    }, 1500)
-  }
-}
-
-/** The Suite-side Save button: ask the editor for the bytes, then store them. */
-async function save() {
-  if (!session || saving.value || conflict.value) return
-  saving.value = true
-  try {
-    const result = await session.execute('host.io.export', [])
-    if (!result.ok || !result.value?.bytes) {
-      throw new Error(result.refusal?.message || 'The document could not be exported.')
-    }
-    const bytes = result.value.bytes instanceof Uint8Array
-      ? result.value.bytes
-      : new Uint8Array(result.value.bytes)
-    await writeBytes(bytes, typeof result.value.format === 'string' ? result.value.format : undefined)
-  } catch (cause) {
-    const message = cause instanceof Error ? cause.message : 'The document could not be saved.'
-    if (/changed on the server/i.test(message)) {
-      conflict.value = true
-      return
-    }
-    toast.error(message)
-  } finally {
-    saving.value = false
-  }
-}
-
 /**
- * The editor's own save path (Cmd/Ctrl+S) — with `?hostIo=1` its bytes are not
+ * The editor's own save path (Cmd/Ctrl+S) - with `?hostIo=1` its bytes are not
  * downloaded, they come to us on this event.
  */
 async function onExportBytes(event: { detail: Record<string, unknown> }) {

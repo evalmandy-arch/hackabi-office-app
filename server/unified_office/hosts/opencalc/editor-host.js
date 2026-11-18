@@ -53,6 +53,36 @@ const ORIGIN = location.origin
 const frame = window.parent
 const framed = frame !== window
 
+/** One host save at a time — they always ride the engine's `doSaveNative`. */
+let hostSaveResolve = null
+const hostSaveListeners = []
+
+/** What the engine calls when it saves: the host owns the document, the bytes mean Drive,
+ *  never a download. Installed before the engine's module evaluates, so a warm engine
+ *  always finds it. */
+function installHostSave() {
+  const ed = window.__opencalcHostSave
+  if (ed) return
+  window.__opencalcHostSave = async ({ bytes, name, format }) => {
+    const ed2 = engine()
+    if (!ed2 || !engineReady) {
+      throw new Error('The spreadsheet engine is still starting.')
+    }
+    const buffer = owned(bytes)
+    post({ type: 'bytes', bytes: buffer, name: name || fileName, format: format || 'xlsx', purpose: 'engine-save' }, [buffer])
+    return new Promise((resolve) => {
+      hostSaveListeners.push(resolve)
+    })
+  }
+}
+
+/** Tell the engine who is saving, once it is up — before boot so its first
+ *  `isDirty()` poll never reports a stale document. */
+function resolveHostSave(ok) {
+  const listeners = hostSaveListeners.splice(0)
+  for (const resolve of listeners) resolve(!!ok)
+}
+
 /** The engine namespace, assigned by `editor.core.js` once its boot finished. */
 const engine = () => window.opencalcEditor || null
 
@@ -139,7 +169,11 @@ const HANDLERS = {
   },
   async saved(data) {
     // The host wrote the bytes to Drive. Only now is the workbook clean.
-    if (!data.ok) return
+    if (!data.ok) {
+      resolveHostSave(false)
+      return
+    }
+    resolveHostSave(true)
     engine()?.markSaved?.()
     markDirty(false)
   },
@@ -157,6 +191,7 @@ const HANDLERS = {
 }
 
 if (framed) {
+  installHostSave()
   window.addEventListener('message', (event) => {
     if (event.source !== frame) return
     if (event.origin !== ORIGIN) return
@@ -208,10 +243,17 @@ async function boot() {
   // the query, the frame still refuses to offer a file surface the host owns.
   // `canPrint` goes too: the engine's print path opens a window, and Suite
   // frames this page with `allow-scripts allow-same-origin` only. The header's
-  // Print button prints the whole page, frame included, so nothing is lost —
-  // what is removed is a ribbon control that could only report a blocked popup.
+  // Save button drives this host's save through the engine's own `saveAs`.
   try {
-    ed.setCapabilities({ mode: 'wopi', canPrint: false })
+    ed.setCapabilities({ mode: 'wopi', canPrint: false, canSaveAs: true, canShare: true })
+    // The Save button exists even in modes that hide the file surface; the
+    // files menu's six Download entries do not — Suite owns the only file.
+    const downloads = (typeof ed.listCommands === 'function' ? ed.listCommands() : [])
+      .map((c) => c && c.id)
+      .filter((id) => typeof id === 'string' && id.startsWith('file.download.'))
+    if (downloads.length && typeof ed.setCommandRules === 'function') {
+      ed.setCommandRules({ hidden: downloads })
+    }
   } catch (cause) {
     console.warn('[suite] could not apply the host capability preset', cause)
   }

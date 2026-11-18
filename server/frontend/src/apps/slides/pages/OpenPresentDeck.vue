@@ -1,39 +1,5 @@
 <template>
   <div class="flex h-full w-full flex-col overflow-hidden bg-surface-white">
-    <div class="flex items-center justify-between border-b px-4 py-2">
-      <div class="min-w-0">
-        <div class="truncate text-sm font-medium text-ink-gray-9">
-          {{ title || 'Presentation' }}
-        </div>
-        <div class="text-xs text-ink-gray-5">
-          {{ statusText }}
-        </div>
-      </div>
-      <div class="flex items-center gap-2">
-        <span v-if="dirty" class="text-xs text-ink-gray-5">Unsaved changes</span>
-        <EngineShareButton :file="props.id" :file-name="title || 'presentation'" />
-        <Button variant="subtle" title="Print this presentation" @click="printDeck">Print</Button>
-        <EngineAiButton :file="props.id" :file-name="title || 'presentation'" />
-        <Button
-          v-if="ready"
-          variant="subtle"
-          :disabled="!ready"
-          @click="present"
-        >
-          Present
-        </Button>
-        <Button
-          variant="solid"
-          :loading="saving"
-          :disabled="conflict || !canWrite"
-          title="Save to Drive"
-          @click="save"
-        >
-          Save
-        </Button>
-      </div>
-    </div>
-
     <div class="relative flex-1 overflow-hidden">
       <iframe
         v-if="frameSrc"
@@ -81,8 +47,6 @@ import { Button } from 'frappe-ui'
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 
 import { useOfficeEngine } from '@/utils/officeEngine'
-import EngineAiButton from '@/components/EngineAiButton.vue'
-import EngineShareButton from '@/components/EngineShareButton.vue'
 
 /**
  * A PPTX deck opened with OpenPresent — CasualOffice's Rust/WASM port of the
@@ -106,22 +70,14 @@ const sandbox = 'allow-scripts allow-same-origin allow-modals'
 
 const {
   loading,
-  saving,
-  dirty,
-  ready,
   error,
   conflict,
   frameSrc,
-  title,
-  statusText,
   loadingLabel,
-  canWrite,
   open,
-  save,
   reload,
   mount,
   unmount,
-  command,
 } = useOfficeEngine(
   {
     id: props.id,
@@ -135,16 +91,6 @@ const {
   },
   frameEl,
 )
-
-/** The editor's own slide show: full screen, its keys, its presenter view. */
-function present() {
-  void command('slideshow.from-beginning')
-}
-
-/** Browser print, for the slide as it is laid out in the engine frame. */
-function printDeck() {
-  window.print()
-}
 
 onMounted(() => {
   mount()

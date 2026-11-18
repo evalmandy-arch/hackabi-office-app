@@ -1,0 +1,279 @@
+diff --git a/webapp/collab.js b/webapp/collab.js
+index a1a8ebb..ee33883 100644
+--- a/webapp/collab.js
++++ b/webapp/collab.js
+@@ -71,6 +71,10 @@ export function collaborate({
+   onStatus,
+   onDocument,
+   onPresence,
++  /// The name this participant appears under in the roster. Optional - a
++  /// server without a name in the join shows them as a guest.
++  name,
++
+   /// How long a batch of relayed edits may spend recalculating, in ms.
+   ///
+   /// **The engine's convention, not a new one**: a negative or non-finite
+@@ -193,6 +197,10 @@ export function collaborate({
+         type: "join",
+         protocol: wasm.protocol_version(),
+         token,
++        // The roster's identity, not a credential. The server tells other
++        // clients about this participant under the name given here - a
++        // server that does not read it shows a guest.
++        name,
+         // Offered from the first connection onward, because the point of a key
+         // is the *next* one. A server that has never seen it treats this as an
+         // ordinary join.
+diff --git a/webapp/editor.core.js b/webapp/editor.core.js
+index 4b37e9f..9e784e2 100644
+--- a/webapp/editor.core.js
++++ b/webapp/editor.core.js
+@@ -287,6 +287,7 @@ import {
+   participantInitials,
+   participantInk,
+   participantName,
++  joinFromLink,
+   presenceCell,
+   presenceItems,
+   presenceRow,
+@@ -746,6 +747,7 @@ export {
+   participantInitials,
+   participantInk,
+   participantName,
++  joinFromLink,
+   presenceCell,
+   presenceItems,
+   presenceRow,
+@@ -11596,6 +11598,10 @@ function wireEvents() {
+   window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { readColors(); draw(); });
+ 
+   wirePresence();
++  // Join the shared workbook an invite link opened, as Present does. In a host this
++  // runs when the engine has the full wasm - the URL carried by the link is the
++  // user's instruction to collaborate.
++  joinFromLink();
+   wireSettings();
+ }
+ 
+diff --git a/webapp/editor.presence.js b/webapp/editor.presence.js
+index 309ce6c..87e4edc 100644
+--- a/webapp/editor.presence.js
++++ b/webapp/editor.presence.js
+@@ -651,6 +651,34 @@ function shareLive(close) {
+   return box;
+ }
+ 
++/// The name this collaborator is known by. Session and local storage, so two
++/// tabs on one account can be two people; falls back to "Guest".
++function storedShareName() {
++  try {
++    return sessionStorage.getItem("oc.share.name") || localStorage.getItem("oc.share.name") || "";
++  } catch {
++    return "";
++  }
++}
++
++function setStoredShareName(value) {
++  const name = String(value || "").trim().slice(0, 64);
++  try {
++    sessionStorage.setItem("oc.share.name", name);
++    localStorage.setItem("oc.share.name", name);
++  } catch {
++    // Private mode - the session is still nameless, which is what it was.
++  }
++}
++
++/// A same-origin collaboration endpoint for this deployment. The host can
++/// supply one explicitly through `setShareDefaults`; otherwise the origin's
++/// `/collab` is where every engine's collaboration server lives.
++function defaultCollabEndpoint() {
++  const origin = new URL(location.href).origin.replace(/^http:/, "ws:").replace(/^https:/, "wss:");
++  return `${origin}/collab`;
++}
++
+ /// The dialog for starting one, and the `COL-50` warning that gates it.
+ function shareStart(close) {
+   const box = el("div", "share-body");
+@@ -676,22 +704,36 @@ function shareStart(close) {
+   box.appendChild(warn);
+ 
+   const params = new URL(location.href).searchParams;
+-  box.appendChild(shareField(
++  box.appendChild(
++    shareField("share-name", "Your name", storedShareName(), "Guest"),
++  );
++
++  // The advanced escape hatch: a hosted deployment may point at its own
++  // endpoint, carry a deployment token and a document key. All optional and
++  // collapsed by default - a person sharing a workbook should not meet a form
++  // about WebSocket URLs.
++  const advanced = document.createElement("details");
++  advanced.className = "share-advanced";
++  const summary = document.createElement("summary");
++  summary.textContent = "Advanced";
++  advanced.appendChild(summary);
++  const defaultKey = shareDefaults.document || params.get("doc") || newDocumentKey();
++  advanced.appendChild(shareField(
+     "share-url", "Collaboration server",
+-    shareDefaults.url || params.get("collab") || "",
++    shareDefaults.url || params.get("collab") || defaultCollabEndpoint(),
+     "wss://collab.example.com/collab",
+   ));
+-  box.appendChild(shareField(
++  advanced.appendChild(shareField(
+     "share-doc", "Document",
+-    shareDefaults.document || params.get("doc") || newDocumentKey(),
++    defaultKey,
++    "the room this document opens in",
+   ));
+-  // Not prefilled from the URL, on purpose — see the note at the top of this
+-  // section. A host that can mint one sets it through `setShareDefaults`.
+-  box.appendChild(shareField(
++  advanced.appendChild(shareField(
+     "share-token", "Access token",
+     shareDefaults.token || "",
+-    "the token this deployment issued you",
++    "the token this deployment issued you (optional)",
+   ));
++  box.appendChild(advanced);
+ 
+   const ack = el("label", "share-ack");
+   const check = document.createElement("input");
+@@ -715,22 +757,20 @@ function shareStart(close) {
+   start.disabled = true;
+   check.addEventListener("change", () => { start.disabled = !check.checked; });
+   start.addEventListener("click", async () => {
+-    const url = byId("share-url").value.trim();
+-    const key = byId("share-doc").value.trim();
++    const url = byId("share-url").value.trim() || defaultCollabEndpoint();
++    const key = byId("share-doc").value.trim() || newDocumentKey();
+     const token = byId("share-token").value.trim();
+-    if (!url || !key || !token) {
+-      statusError("sharing needs a server, a document and a token");
+-      return;
+-    }
++    const name = byId("share-name").value.trim() || "Guest";
++    setStoredShareName(name);
+     start.disabled = true;
+-    start.textContent = "Connecting…";
++    start.textContent = "Connecting.";
+     try {
+       shareDefaults = { ...shareDefaults, url, document: key };
+-      await collaborate({ url, token, document: key });
++      await collaborate({ url, token, document: key, name });
+       close();
+     } catch (err) {
+       // Left open, with the message in it. Closing the dialog on a failure
+-      // throws away the endpoint and the token just typed, which is exactly
++      // throws away the endpoint and the key just typed, which is exactly
+       // what is needed in order to try again.
+       start.disabled = false;
+       start.textContent = "Start sharing";
+@@ -738,10 +778,29 @@ function shareStart(close) {
+       const failed = el("p", "share-error", String(err && err.message ? err.message : err));
+       failed.id = "share-error";
+       box.appendChild(failed);
+-      statusError(`could not start sharing: ${failed.textContent}`);
++      statusError(could not start sharing: );
+     }
+   });
+   row.append(start, cancel);
+   box.appendChild(row);
+   return box;
+ }
++
++/// Join a shared workbook from an invite link.
++///
++/// ?collab= (the collaboration endpoint) and ?doc= (the room) are how an
++/// invite travels. Joining is not a network fetch decided by a URL alone in
++/// any other situation - this is not one of those: a link with the room is an
++/// invitation, and pressing "Start sharing" there is what opens the connection.
++export function joinFromLink() {
++  const params = new URL(location.href).searchParams;
++  const key = params.get("doc");
++  const url = params.get("collab") || defaultCollabEndpoint();
++  if (!key || !/^[A-Za-z0-9-]{8,64}$/.test(key)) return;
++  if (collabSession) return;
++  setShareDefaults({ url, document: key });
++  const name = storedShareName() || "Guest";
++  collaborate({ url, token: "", document: key, name }).catch((cause) => {
++    console.warn("could not join the shared workbook", cause);
++  });
++}
+\ No newline at end of file
+diff --git a/webapp/editor.sheets.js b/webapp/editor.sheets.js
+index 3fafd3c..8692fff 100644
+--- a/webapp/editor.sheets.js
++++ b/webapp/editor.sheets.js
+@@ -898,6 +898,29 @@ export async function doSaveNative(intent = "save") {
+     return false;
+   }
+   if (!out) { status.textContent = ""; return false; }
++  // A host that owns this document has installed its own save entry point
++  // (`window.__opencalcHostSave`, Suite's frame wires it). The bytes go to
++  // the host and stop there: the host stores them and replies ok/fail, and
++  // that answer decides whether the document is clean. `intent` is ignored -
++  // a host session has one destination, Drive, so "save" and "download a
++  // copy" are the same act of handing bytes back to the host.
++  const hostSave = typeof window !== "undefined" && typeof window.__opencalcHostSave === "function"
++    ? window.__opencalcHostSave
++    : null;
++  if (hostSave) {
++    try {
++      const saved = await hostSave({ bytes: out.bytes, name: openedName ?? out.name ?? `opencalc.${ext}`, format: ext });
++      if (saved) {
++        markSaved(out);
++        status.textContent = "saved";
++        return true;
++      }
++      return false;
++    } catch (cause) {
++      statusError(`could not save: ${errText(cause)}`);
++      return false;
++    }
++  }
+   if (intent === "save" && native && native.saveTarget) {
+     const done = await commitToTarget(out.bytes, false, out);
+     // Anything but "no-target" is an answer; only a document that has never
+diff --git a/webapp/ribbon.js b/webapp/ribbon.js
+index d2e876d..ce94044 100644
+--- a/webapp/ribbon.js
++++ b/webapp/ribbon.js
+@@ -784,9 +784,13 @@ function createShell({ root, host, editor }) {
+     // Save is Excel's first QAT button, and what it does depends on where the
+     // document lives: write the file when there is one, otherwise download it in
+     // the format it was opened in, otherwise as .xlsx. Hidden only when the mode
+-    // allows none of them.
++    // allows none of them. A host that owns the document has installed its own
++    // save entry point (`window.__opencalcHostSave`), so the button exists even
++    // in modes that hide the file commands: it saves through the host.
+     const SAVE_ROUTES = ["file.save", "file.download.same-format-as-opened", "file.download.excel-xlsx"];
+-    const saveRoute = () => SAVE_ROUTES.find((id) => { const c = command(id); return c && !(c.hidden && c.hidden()); });
++    const hostSaveReady = () => typeof window !== "undefined" && typeof window.__opencalcHostSave === "function";
++    const saveRoute = () => (hostSaveReady() ? "file.save" : null)
++      || SAVE_ROUTES.find((id) => { const c = command(id); return c && !(c.hidden && c.hidden()); });
+     const save = h("button", "rb-btn rb-s");
+     save.type = "button";
+     describe(save, "Save (Ctrl+S)", descriptionOf("file.save"));
+@@ -794,7 +798,20 @@ function createShell({ root, host, editor }) {
+     save.setAttribute("aria-label", "Save");
+     save.dataset.ocProxy = "file.save";
+     save.appendChild(icon("save", 16));
+-    save.addEventListener("click", (e) => { e.stopPropagation(); const id = saveRoute(); if (id) run(id); refocusGrid(); });
++    save.addEventListener("click", (e) => {
++      e.stopPropagation();
++      const id = saveRoute();
++      // With a host installed, the action goes through doSaveNative, which
++      // the host save hook intercepts - running the hidden command would
++      // refuse, so invoke saveAs from the editor's own namespace rather than
++      // through `run`.
++      if (hostSaveReady() && window.opencalcEditor?.saveAs) {
++        void window.opencalcEditor.saveAs("native", "save");
++      } else if (id) {
++        run(id);
++      }
++      refocusGrid();
++    });
+     sync.add(() => { save.hidden = !saveRoute(); });
+     qat.appendChild(save);
+     for (const [i, [id, ic, label]] of [["edit.undo", "arrow_undo", "Undo (Ctrl+Z)"], ["edit.redo", "arrow_redo", "Redo (Ctrl+Y)"]].entries()) {
