@@ -84,8 +84,6 @@ for marker in ("window.frappe", "collab_v2", "collab_ws_url", "ai_assist_can_con
 suite_page = (ROOT / "www" / "suite.py").read_text(encoding="utf-8")
 if 'startswith("/sheets")' not in suite_page or "context.boot.sid" not in suite_page:
     sys.exit("www/suite.py does not scope the collaboration sid to /sheets")
-if "_extend_boot_for_shell" not in suite_page:
-    sys.exit("www/suite.py does not extend the shell boot with the sheets flags")
 
 # The OpenDoc writer engine (Writer's DOCX editor) is built by the same job and
 # must ride into every image. Recreate wipes the copy deploy-engine.sh installs

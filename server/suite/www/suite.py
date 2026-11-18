@@ -79,7 +79,7 @@ def get_boot():
         onboarding_state = get_onboarding_state()
         workspace = get_workspace()
 
-    boot = frappe._dict(
+    return frappe._dict(
         {
             "site_name": frappe.local.site,
             "socketio_port": frappe.conf.get("socketio_port") or 9000,
@@ -106,24 +106,3 @@ def get_boot():
             "disable_slides_service_worker": bool(frappe.conf.get("disable_slides_service_worker")),
         }
     )
-    _extend_boot_for_shell(boot)
-    return boot
-
-
-def _extend_boot_for_shell(boot):
-    """Run the app boot extensions that describe the shell's own payload.
-
-    `extend_bootinfo` is built for the desk boot and never reaches this page, so
-    the values Sheets exposes there - the collaboration gate and the AI flags -
-    have to be produced here or the client reads `undefined` and silently stays
-    single-user. Imported lazily: the shell must boot even if a handler raises,
-    which is why a failure is logged rather than propagated.
-    """
-    if frappe.session.user == "Guest":
-        return
-    try:
-        from suite.sheets.boot import extend_bootinfo as sheets_extend_bootinfo
-
-        sheets_extend_bootinfo(boot)
-    except Exception:
-        frappe.log_error(title="Could not extend the suite shell boot payload")
