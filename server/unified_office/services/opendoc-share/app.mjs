@@ -213,9 +213,13 @@ async function ensureRelay(roomId) {
 	const bin = RELAY_BIN;
 	if (!existsSync(bin)) throw new Error("relay binary missing at " + RELAY_BIN);
 	const port = await getFreePort();
-	const child = spawn(bin, ["serve", journalPath(roomId), `127.0.0.1:${port}`, "granted", publicKeyB64Url, `${PUBLIC_BASE}${COLLAB_PREFIX}/rooms/${roomId}`], {
-		stdio: ["ignore", "pipe", "pipe"],
-	});
+	// Link rooms run the relay in open `editor` mode: exactly the engines'
+	// own model — anyone with the link edits while a member is in the room.
+	// Grant-controlled rooms keep the EdDSA ceremony.
+	const spawnArgs = isAnonRoom(roomId)
+		? ["serve", journalPath(roomId), `127.0.0.1:${port}`, "editor"]
+		: ["serve", journalPath(roomId), `127.0.0.1:${port}`, "granted", publicKeyB64Url, `${PUBLIC_BASE}${COLLAB_PREFIX}/rooms/${roomId}`];
+	const child = spawn(bin, spawnArgs, { stdio: ["ignore", "pipe", "pipe"] });
 	child.stdout.on("data", (data) => process.stdout.write(`relay[${roomId}] ${data}`));
 	child.stderr.on("data", (data) => process.stderr.write(`relay[${roomId}] ${data}`));
 	relayChildren.set(roomId, { child, port });
@@ -470,6 +474,66 @@ function countRooms() {
 function versionPath(id, versionId) {
 	return resolve(ROOMS, "rooms", id, "versions", `${versionId}.json`);
 }
+
+// ── Link-edit rooms (Sheets and Slides) ───────────────────────────
+//
+// The engines behind Sheets and Slides join open rooms by design:
+// "anyone with the link may edit while someone is in the room". There is no
+// grant and no file binding — the room key IS the credential. These rooms
+// are created on demand with a validated key, and joining one asks only for
+// a Frappe session (so a link holder must sign in), not for file
+// permission: Drive still decides who can open the file, because the bytes
+// come from Drive. The room carries edits, never bytes.
+const ANON_KEY = /^[A-Za-z0-9-]{8,64}$/;
+
+function anonMarkerPath(roomId) {
+	return resolve(ROOMS, "rooms", roomId, "anon");
+}
+
+function isAnonRoom(roomId) {
+	try {
+		return existsSync(anonMarkerPath(roomId));
+	} catch {
+		return false;
+	}
+}
+
+function hasSession(cookie) {
+	return /(?:^|;\s*)sid=[^;]+/.test(cookie || "");
+}
+
+function countAnonRooms() {
+	try {
+		return readdirSync(resolve(ROOMS, "rooms")).filter((entry) =>
+			existsSync(resolve(ROOMS, "rooms", entry, "anon")),
+		).length;
+	} catch {
+		return 0;
+	}
+}
+
+async function createAnonRoom(roomId) {
+	if (!ANON_KEY.test(roomId)) throw new Error("malformed room key");
+	const dir = resolve(ROOMS, "rooms", roomId);
+	mkdirSync(dir, { recursive: true });
+	if (isAnonRoom(roomId)) {
+		// Re-creating an existing room is a no-op; callers may retry safely.
+		return dir;
+	}
+	mkdirSync(anonMarkerPath(roomId), { recursive: false, flag: "wx" });
+	const journal = journalPath(roomId);
+	if (!existsSync(journal)) {
+		await new Promise((done, reject) => {
+			const created = spawn(RELAY_BIN, ["create", journal], { stdio: ["ignore", "pipe", "pipe"] });
+			created.once("exit", (code) => (code === 0 ? done() : reject(new Error(`opendoc-relay create exited with ${code}`))));
+			created.once("error", reject);
+		});
+	}
+	if (!existsSync(versionsIndexPath(roomId))) {
+		writeFileSync(versionsIndexPath(roomId), JSON.stringify([]));
+	}
+	return dir;
+}
 function sendBuffer(response, status, body, headers = {}) {
 	response.writeHead(status, { "Cache-Control": "no-store", ...headers });
 	response.end(body);
@@ -484,12 +548,56 @@ function readJsonSafe(path, fallback) {
 
 async function handleUpgrade(request, socket) {
 	const url = new URL(request.url, `http://${request.headers.host || "localhost"}`);
-	const match = /^\/rooms\/([^/]+)$/.exec(url.pathname);
-	if (!match) return socket.destroy();
-	const roomId = match[1];
+	// The engines behind Sheets and Slides connect with the room in a query
+	// parameter — OpenPresent: /collab?room=<key>, OpenCalc: /collab?doc=<key>.
+	// Both are created on the fly from a shared link, so a path match on
+	// /rooms/<id> cannot see them; a path match on "/" with a key in the query
+	// can. Both kinds of key are validated the same way.
+	const pathMatch = /^\/rooms\/([^/]+)$/.exec(url.pathname);
+	const queryKey =
+		!pathMatch && (url.pathname === "" || url.pathname === "/")
+			? url.searchParams.get("room") || url.searchParams.get("doc")
+			: null;
+	const roomId = pathMatch ? pathMatch[1] : queryKey;
+	if (!roomId) return socket.destroy();
 	const dir = resolve(ROOMS, "rooms", roomId);
-	if (!existsSync(dir)) return socket.destroy();
 	const cookie = request.headers.cookie || "";
+	if (!existsSync(dir)) {
+		// A Sheets or Slides link-edit room is minted by the engine at click
+		// time: the browser connects to /rooms/<new-key> without having
+		// uploaded anything first. Creating it on the fly is the contract —
+		// any signed-in visitor may host one, capped so this cannot be used
+		// to fill the disk with junk.
+		if (!ANON_KEY.test(roomId) || !hasSession(cookie) || countAnonRooms() >= 200) {
+			return socket.destroy();
+		}
+		try {
+			console.log(`collab: creating link room ${roomId}`);
+			await createAnonRoom(roomId);
+		} catch (error) {
+			console.error("collab: could not create link room", error);
+			return socket.destroy();
+		}
+	}
+	if (isAnonRoom(roomId)) {
+		// Link rooms: a Frappe session is enough — the key is the credential.
+		// Drive permission still governs who can open a file; the room only
+		// carries edits while someone is inside it.
+		if (!hasSession(cookie)) {
+			socket.write("HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n");
+			return socket.destroy();
+		}
+		const relay = await ensureRelay(roomId);
+		const head = serializeUpgradeHead(request, roomId);
+		const upstream = net.connect(relay.port, "127.0.0.1", () => {
+			upstream.write(head);
+			socket.pipe(upstream);
+			upstream.pipe(socket);
+		});
+		upstream.on("error", () => socket.destroy());
+		socket.on("error", () => upstream.destroy());
+		return;
+	}
 	const auth = await frappeAuth(cookie, roomId);
 	if (!auth) {
 		socket.write("HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n");

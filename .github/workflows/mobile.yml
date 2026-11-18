@@ -1,19 +1,16 @@
 name: Build mobile APK
 
-# The Capacitor app in `mobile/` is the app /app-download serves. It is built as
-# an *update* of the package people already have installed, not as a new app:
+# The Capacitor app in `mobile/` is what /app-download serves, in two builds:
 #
-#   * applicationId `org.hackabi.suite` — the package the legacy shell (`app/`)
-#     installed on every phone that downloaded from /app-download;
-#   * versionCode 5 — above the legacy shell's 4, so Android treats it as newer;
-#   * the committed sideload keystore in `app/keystore/` — the same certificate,
-#     which is what Android actually compares. A CI-generated debug key would be
-#     rejected with "App not installed".
+#   office — applicationId `org.hackabi.suite`, opens office.hackabi.com. It is
+#            an *update* of the package people already have installed
+#   desk   — applicationId `org.hackabi.desk`, opens desk.hackabi.com. A
+#            separate app that installs side by side with the Office app
 #
-# The build fails rather than publishing if any of those three slipped.
-#
-# `android.yml` still builds the legacy shell, but publishes nothing: this
-# workflow owns the `android-latest` release that the daily sync job reads.
+# Both are signed with the same committed sideload key in `app/keystore/`, so
+# every build that leaves this workflow is both installable and updatable.
+# The build fails rather than publishing if a package id, version code or
+# certificate slips.
 
 on:
   push:
@@ -37,7 +34,6 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  APK: mobile/android/app/build/outputs/apk/release/app-release.apk
   KEYSTORE: app/keystore/hackabi.jks
   KEY_ALIAS: hackabi
   # Sideloading key committed to this private repo, same one `app/build.gradle`
@@ -48,6 +44,28 @@ jobs:
   apk:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - flavor: office
+            application_id: org.hackabi.suite
+            min_version_code: 5
+            apk_path: mobile/android/app/build/outputs/apk/office/release/app-office-release.apk
+            asset: HomeOffice-debug.apk
+            artifact: home-office-office-release
+            task: assembleOfficeRelease
+          - flavor: desk
+            application_id: org.hackabi.desk
+            min_version_code: 1
+            apk_path: mobile/android/app/build/outputs/apk/desk/release/app-desk-release.apk
+            asset: HomeOffice-Desk.apk
+            artifact: home-office-desk-release
+            task: assembleDeskRelease
+
+    env:
+      APK: ${{ matrix.apk_path }}
 
     steps:
       - name: Checkout
@@ -76,15 +94,17 @@ jobs:
         working-directory: mobile
         run: npm ci --no-audit --no-fund
 
-      # Copies www/ + capacitor.config.json into the Android project and applies
-      # the plugin list (the 11 Capacitor plugins declared in package.json).
+      # Copies www/ + capacitor.config.json into the Android project and
+      # applies the plugin list (the 11 Capacitor plugins in package.json).
+      # The desk flavor's asset override wins over main's capacitor.config.json
+      # for the desk target; this run's output is verified below.
       - name: Sync Android project
         working-directory: mobile
         run: npx cap sync android
 
-      - name: Build release APK
+      - name: Build ${{ matrix.flavor }} release APK
         working-directory: mobile/android
-        run: ./gradlew assembleRelease --no-daemon --stacktrace
+        run: ./gradlew "${{ matrix.task }}" --no-daemon --stacktrace
 
       # Three properties, each of which on its own would turn this into a second
       # app or an uninstallable one. Checked from the built APK, not from the
@@ -101,24 +121,22 @@ jobs:
           name=$(printf '%s\n' "$badging" | sed -n "s/^package: .* versionName='\([^']*\)'.*/\1/p")
           echo "package=$pkg versionCode=$code versionName=$name"
 
-          if [ "$pkg" != "org.hackabi.suite" ]; then
-            echo "::error::package is '$pkg', not org.hackabi.suite; it would install as a second app"
+          if [ "$pkg" != "${{ matrix.application_id }}" ]; then
+            echo "::error::package is '$pkg', expected '${{ matrix.application_id }}'"
             exit 1
           fi
-          if [ "$code" -le 4 ]; then
-            echo "::error::versionCode $code is not above the installed shell's 4; Android would refuse the update"
+          if [ "$code" -lt "${{ matrix.min_version_code }}" ]; then
+            echo "::error::versionCode $code is below ${{ matrix.min_version_code }}"
             exit 1
           fi
 
           # SHA-256 of the DER certificate, the same number apksigner prints for
-          # Signer #1. Comparing it with the keystore proves the APK carries the
-          # key that is already trusted on the phone.
+          # Signer #1. Comparing it with the keystore proves the APK carries
+          # the key that is already trusted on the phone.
           expected=$(keytool -exportcert -alias "$KEY_ALIAS" -keystore "$KEYSTORE" \
                        -storepass "$STORE_PASS" 2>/dev/null \
                      | sha256sum | cut -d' ' -f1 | tr 'A-F' 'a-f')
 
-          # Keep apksigner's own output: if it refuses the APK, the reason has to
-          # be in the log rather than an empty variable.
           certs=$("$build_tools/apksigner" verify --print-certs "$APK" 2>&1) || {
             printf '%s\n' "$certs"
             echo "::error::apksigner cannot verify the APK"
@@ -132,24 +150,24 @@ jobs:
           echo "keystore certificate=$expected"
           echo "apk signer          =$actual"
           if [ -z "$actual" ] || [ "$actual" != "$expected" ]; then
-            echo "::error::APK is not signed by $KEYSTORE; every installed user would get 'App not installed'"
+            echo "::error::APK is not signed by $KEYSTORE"
             exit 1
           fi
 
-      # The public download URL is /files/HomeOffice-debug.apk, and the name is
-      # part of the contract (`app_download.py`, `app_release.py`). The build is
-      # a release build; only the filename is historical.
+      # The public download URL is /files/<name>.apk and the name is part of the
+      # contract (`app_download.py`, `app_release.py`). Only the filename is kept
+      # from the original shell.
       - name: Stage the download file
         run: |
           mkdir -p dist
-          cp "$APK" dist/HomeOffice-debug.apk
-          ls -l dist/HomeOffice-debug.apk
+          cp "$APK" "dist/${{ matrix.asset }}"
+          ls -l "dist/${{ matrix.asset }}"
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: home-office-mobile-release
-          path: dist/HomeOffice-debug.apk
+          name: ${{ matrix.artifact }}
+          path: dist/${{ matrix.asset }}
           if-no-files-found: error
           retention-days: 90
 
@@ -159,15 +177,14 @@ jobs:
         with:
           tag_name: android-latest
           name: Home Office for Android (latest)
-          body: Home Office for Android. Download from https://office.hackabi.com/app-download
-          files: dist/HomeOffice-debug.apk
+          body: Home Office for Android and the desk build. Download from https://office.hackabi.com/app-download
+          files: dist/${{ matrix.asset }}
           fail_on_unmatched_files: true
 
       # `app-debug.apk` was the legacy shell's asset. Leaving it in the release
-      # would let anyone with the release URL download the build this one
-      # replaces. Deleted after the new asset is in place, never before.
+      # would let anyone with the release URL download the build these replace.
       - name: Retire the legacy asset
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && matrix.flavor == 'office'
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release delete-asset android-latest app-debug.apk --yes || true

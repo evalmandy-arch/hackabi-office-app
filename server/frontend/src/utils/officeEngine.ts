@@ -323,8 +323,16 @@ export function useOfficeEngine(options: OfficeEngineOptions, frameEl: Ref<HTMLI
       revision = found.content_hash || ''
 
       const [bytes, src] = await Promise.all([readFile(), resolveFrameSrc()])
-      // Mount the frame; Vue owns its lifetime from here.
-      frameSrc.value = src
+      // A collaboration invite is the room key in the page URL. The engine
+      // reads `?room=` on its own window, so forward it; the document bytes
+      // still come from Drive with Drive permissions regardless of the room.
+      const room = new URLSearchParams(window.location.search).get('room')
+      if (room && /^[A-Za-z0-9-]{8,64}$/.test(room)) {
+        frameSrc.value = src + (src.includes('?') ? '&' : '?') + `room=${encodeURIComponent(room)}`
+      } else {
+        // Mount the frame; Vue owns its lifetime from here.
+        frameSrc.value = src
+      }
 
       // A warm engine can finish booting before this page has an `iframe`
       // element, and its one `ready` is then lost. Asking again is the cheap,

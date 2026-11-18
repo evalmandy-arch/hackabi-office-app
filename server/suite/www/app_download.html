@@ -1,7 +1,8 @@
-<!-- Home Office Android app download. Branded page; the APK is served from
-     this site at /files/HomeOffice-debug.apk. CI publishes the build to the
+<!-- Home Office Android downloads. Branded page; both APK files are served
+     from this site at /files/HomeOffice-debug.apk (Office) and
+     /files/HomeOffice-Desk.apk (Desk). CI publishes the builds to the
      android-latest GitHub release; suite.suite_core.api.app_release.sync_apk
-     copies it here daily (see the github_token in the site config). -->
+     copies them here daily (see the github_token in the site config). -->
 <!doctype html>
 <html lang="en">
   <head>
@@ -16,15 +17,20 @@
       .wrap { max-width:640px; margin:0 auto; padding:48px 20px 64px; text-align:center; }
       .card { background:#fff; color:var(--slate); border-radius:16px; padding:32px 24px; box-shadow:0 12px 40px rgba(0,0,0,.25); }
       img.logo { width:min(280px,80vw); height:auto; background:var(--navy); border-radius:12px; padding:14px 20px; }
-      h1 { font-family:"Playfair Display", Georgia, serif; color:var(--navy); margin:18px 0 8px; font-size:28px; }
-      p { line-height:1.55; }
-      a.btn { display:inline-block; margin-top:18px; background:var(--navy); color:#fff; text-decoration:none; font-weight:700;
-        padding:14px 28px; border-radius:10px; font-size:17px; }
+      h1 { font-family:"Playfair Display", Georgia, serif; color:var(--navy); margin:18px 0 4px; font-size:28px; }
+      .lead { line-height:1.5; margin:0; }
+      .apps { display:grid; gap:10px; margin-top:18px; }
+      a.btn { display:flex; align-items:baseline; justify-content:space-between; gap:12px;
+        background:var(--navy); color:#fff; text-decoration:none; font-weight:700;
+        padding:14px 18px; border-radius:10px; font-size:16px; text-align:left; }
+      .btn small { font-weight:500; opacity:.85; font-size:12px; }
       a.btn:hover { background:var(--blue); }
-      .meta { font-size:14px; color:var(--slate); margin-top:12px; word-break:break-all; }
-      .steps { text-align:left; max-width:520px; margin:18px auto 0; }
+      a.btn.desk { background:#0f3a6e; }
+      a.btn.desk:hover { background:#17467e; }
+      .meta { font-size:13px; color:var(--slate); margin-top:10px; line-height:1.45; }
+      .steps { text-align:left; max-width:520px; margin:16px auto 0; }
       .steps li { margin:6px 0; }
-      .small { font-size:13px; opacity:.85; }
+      .small { font-size:13px; opacity:.85; margin-top:14px; }
     </style>
   </head>
   <body>
@@ -32,15 +38,29 @@
       <img class="logo" src="/assets/suite/brand/login-logo.png" alt="Home Office" />
       <div class="card">
         <h1>Home Office for Android</h1>
-        <p>Download the latest update and install it over your current copy. Your files and meetings stay where they are.</p>
-        <a class="btn" href="/files/HomeOffice-debug.apk">Download update</a>
-        <p class="meta">Version {{ version }} · {{ updated }}</p>
+        <p class="lead">Two builds, one app each.</p>
+
+        <div class="apps">
+          <a class="btn" href="/files/HomeOffice-debug.apk">
+            <span>Home Office<br />
+              <small>Office documents, spreadsheets and presentations — the office.hackabi.com apps</small></span>
+            <small>{{ updated }}</small>
+          </a>
+          <a class="btn desk" href="/files/HomeOffice-Desk.apk">
+            <span>Home Office Desk<br />
+              <small>The Frappe desk your ERP work happens in — desk.hackabi.com</small></span>
+            <small>{{ desk_updated }}</small>
+          </a>
+        </div>
+
+        <p class="meta">Both install side by side, carry the same committed signature, and open their own site. Install the one you use — your files and meetings stay where they are.</p>
+
         <ol class="steps">
-          <li>Tap <strong>Download update</strong> and wait for it to finish.</li>
+          <li>Tap the build for your site and wait for it to download.</li>
           <li>Open the file from your downloads, then tap <strong>Install</strong>.</li>
-          <li>If asked, allow installs from your browser for <strong>Home Office</strong>, then open the app.</li>
+          <li>If asked, allow installs from your browser, then open the app.</li>
         </ol>
-        <p class="small">Desk: <a href="/suite">desk.hackabi.com</a> · ERP: <a href="/app">erp.hackabi.com</a></p>
+        <p class="small">Desk: <a href="https://desk.hackabi.com/suite">desk.hackabi.com</a> · ERP: <a href="https://erp.hackabi.com">erp.hackabi.com</a></p>
       </div>
     </div>
   </body>

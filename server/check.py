@@ -54,6 +54,25 @@ for engine in ("xlsx", "pptx"):
     if "ai/ai_init.mjs" not in page.read_text(encoding="utf-8"):
         sys.exit(f"engine AI not mounted in public/unified/{engine}/editor.html")
 
+# The OpenDoc writer engine (Writer's DOCX editor) is built by the same job and
+# must ride into every image. Recreate wipes the copy deploy-engine.sh installs
+# into the live containers, so its absence here is exactly the regression the
+# check exists for: the Writer app must not open a 404.
+writer = ROOT / "public" / "unified" / "opendoc"
+writer_wanted = (
+    "editor.html",
+    "src/main.js",
+    "share-provider.js",
+    "pkg/casual_doc_wasm_bg.wasm",
+    "pkg/casual_doc_wasm.js",
+    "build-info.txt",
+)
+missing = [rel for rel in writer_wanted if not (writer / rel).is_file()]
+if missing:
+    sys.exit(f"opendoc writer engine missing: public/unified/opendoc/{', '.join(missing)}")
+if "share-provider.js" not in (writer / "editor.html").read_text(encoding="utf-8"):
+    sys.exit("opendoc writer engine missing share-provider.js in editor.html")
+
 try:
     import reportlab
 except ImportError as exc:  # pragma: no cover

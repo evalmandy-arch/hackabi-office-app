@@ -7,15 +7,13 @@ android {
     namespace = "com.hackabi.office"
     compileSdk = rootProject.ext.compileSdkVersion
     defaultConfig {
-        // The identity on the device, and the reason this build can be published
-        // at all: `org.hackabi.suite` is the package people already installed from
-        // /app-download. A different id would install a second app next to the one
-        // they have instead of updating it.
+        // Two builds ship from this one module, chosen by flavor:
+        //   office — org.hackabi.suite, the package that is already on your phone
+        //            (versionCode 5, the legacy shell was 4)
+        //   desk   — org.hackabi.desk, opens desk.hackabi.com, installs side by side
         applicationId "org.hackabi.suite"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        // 4 is the last build of the old hand-rolled shell (`app/`). Android
-        // refuses to install anything at or below it as a downgrade.
         versionCode 5
         versionName "1.4"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
@@ -23,6 +21,22 @@ android {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
              // Default: https://android.googlesource.com/platform/frameworks/base/+/282e181b58cf72b6ca770dc7ca5f91f135444502/tools/aapt/AaptAssets.cpp#61
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
+        }
+    }
+
+    flavorDimensions "target"
+    productFlavors {
+        office {
+            dimension "target"
+            applicationId "org.hackabi.suite"
+            versionCode 5
+            versionName "1.4"
+        }
+        desk {
+            dimension "target"
+            applicationId "org.hackabi.desk"
+            versionCode 1
+            versionName "1.0"
         }
     }
 

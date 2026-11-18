@@ -1,7 +1,7 @@
 #!/bin/bash
 # Installs one Suite Office engine into the running site (both containers).
 #
-#   deploy-engine.sh <xlsx|pptx> <engine.tgz>
+#   deploy-engine.sh <xlsx|pptx|opendoc> <engine.tgz>
 #
 # The layout is OpenDoc's, for the same reason it was chosen there:
 #
@@ -31,7 +31,8 @@ CONTAINERS="${ENGINE_CONTAINERS:-office-backend-1 office-frontend-1}"
 case "$ENGINE" in
   xlsx) PAGE=suite.html;   WASM=pkg/casual_calc_wasm_bg.wasm;  UPLOAD=/root/opencalc-upload;   BUILDER=build-opencalc.sh ;;
   pptx) PAGE=editor.html;  WASM=pkg/casual_slide_wasm_bg.wasm; UPLOAD=/root/openpresent-upload; BUILDER=build-openpresent.sh ;;
-  *) echo "usage: $0 <xlsx|pptx> <engine.tgz>" >&2; exit 2 ;;
+  opendoc) PAGE=editor.html; WASM=pkg/casual_doc_wasm_bg.wasm;  UPLOAD=/root/opendoc-upload;   BUILDER=build-opendoc.sh ;;
+  *) echo "usage: $0 <xlsx|pptx|opendoc> <engine.tgz>" >&2; exit 2 ;;
 esac
 
 SUITE=$ASSETS/suite/unified/$ENGINE

@@ -14,6 +14,7 @@
         <EngineShareButton :file="props.id" :file-name="info?.file_name || ''" />
         <Button variant="subtle" title="Print this document" @click="print">Print</Button>
         <EngineAiButton :file="props.id" :file-name="info?.file_name || 'document'" />
+        <Button variant="subtle" title="Save a PDF copy beside this document" :loading="exporting" @click="exportPdf">PDF</Button>
         <Button v-if="ready" variant="solid" :loading="saving" :disabled="conflict" title="Save to Drive" @click="save">
           Save
         </Button>
@@ -270,11 +271,14 @@ const props = defineProps<{ id: string; slug?: string }>()
 const DOCX_MIME = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
 /** The engine's id for a Word document, which is the only thing Drive stores here. */
 const DOCX_FORMAT = 'org.openxmlformats.wordprocessingml.document'
+/** The engine's id for a PDF — accepted on the export path only, stored as a new file. */
+const PDF_FORMAT = 'application.pdf'
 
 const frameEl = ref<HTMLIFrameElement | null>(null)
 const info = ref<DocumentInfo | null>(null)
 const loading = ref(true)
 const saving = ref(false)
+const exporting = ref(false)
 const dirty = ref(false)
 const ready = ref(false)
 const error = ref('')
@@ -409,6 +413,37 @@ async function refreshInfo(): Promise<void> {
  * declares on open (`X-Document-Format`); this is the lock that holds even for a
  * room minted before that header existed.
  */
+const PDF_MIME = 'application/pdf'
+
+/**
+ * Write an exported PDF next to the document, as a new Drive file.
+ *
+ * The PDF export the writer produces is a different document, not the file
+ * you opened — committing it back over the DOCX would destroy it. The server
+ * creates `<stem>.pdf` beside the source.
+ */
+async function writePdf(bytes: Uint8Array): Promise<void> {
+  const form = new FormData()
+  form.append('document', new Blob([bytes.slice()], { type: PDF_MIME }), 'export.pdf')
+
+  const response = await fetch(
+    `/api/method/suite.drive.api.unified.save_pdf?file=${encodeURIComponent(props.id)}`,
+    {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'X-Frappe-CSRF-Token': (window as Window & { csrf_token?: string }).csrf_token || '' },
+      body: form,
+    },
+  )
+
+  const payload = (await response.json().catch(() => ({}))) as Record<string, unknown>
+  if (!response.ok || payload.exc) {
+    throw new Error(saveErrorMessage(payload, response.status))
+  }
+  const result = (payload.message || {}) as { file_name?: string }
+  toast.success(`Saved ${result.file_name || 'PDF'} in Drive`)
+}
+
 async function writeBytes(bytes: Uint8Array, format?: string): Promise<void> {
   if (format && format !== DOCX_FORMAT) {
     throw new Error(
@@ -444,6 +479,22 @@ async function writeBytes(bytes: Uint8Array, format?: string): Promise<void> {
 /** Browser print, for the document as it is laid out in the engine frame. */
 function print() {
   window.print()
+}
+
+/** Export a PDF copy and save it to Drive, next to the document. */
+async function exportPdf() {
+  if (!session || exporting.value) return
+  exporting.value = true
+  try {
+    await session.execute('file.export.pdf', [])
+  } catch (cause) {
+    const message = cause instanceof Error ? cause.message : 'The PDF could not be produced.'
+    toast.error(message)
+  } finally {
+    window.setTimeout(() => {
+      exporting.value = false
+    }, 1500)
+  }
 }
 
 /** The Suite-side Save button: ask the editor for the bytes, then store them. */
@@ -482,10 +533,14 @@ async function onExportBytes(event: { detail: Record<string, unknown> }) {
     const bytes = event.detail?.bytes
     if (!bytes) throw new Error('The editor produced no bytes to save.')
     const format = event.detail?.format
-    await writeBytes(
-      bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes as ArrayBuffer),
-      typeof format === 'string' ? format : undefined,
-    )
+    const buffer = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes as ArrayBuffer)
+    // A `file.export.pdf` raises this same event for the PDF writer; it is
+    // a sibling file in Drive, never the document being edited.
+    if (format === PDF_FORMAT) {
+      await writePdf(buffer)
+      return
+    }
+    await writeBytes(buffer, typeof format === 'string' ? format : undefined)
   } catch (cause) {
     const message = cause instanceof Error ? cause.message : 'The document could not be saved.'
     if (/changed on the server/i.test(message)) {

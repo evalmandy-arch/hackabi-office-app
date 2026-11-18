@@ -16,7 +16,7 @@ import frappe
 from frappe import _
 from frappe.utils import now_datetime
 
-from suite.drive.api.office import _save
+from suite.drive.api.office import _save, _store
 from suite.drive.api.permissions import get_user_access_for_user, user_has_permission
 
 # Editors stream the whole document in one request. Keep a hard ceiling so a
@@ -69,7 +69,11 @@ def collab_access(file: str):
 	file bytes — it returns who the caller is and which role a share would grant.
 	"""
 	doc = _get_file(file, "read")
-	_check_docx(doc)
+	_check_extension(
+		doc,
+		EDITOR_ENDINGS,
+		_("This editor cannot collaborate on that file type."),
+	)
 	access = get_user_access_for_user(doc, frappe.session.user)
 	role = "editor" if access.get("write") else "viewer"
 	return {
@@ -168,6 +172,36 @@ def save_xlsx(file: str, expected_content_hash: str | None = None):
 		XLSX_ENDINGS,
 		_("This editor only saves XLSX workbooks."),
 	)
+
+
+@frappe.whitelist()
+def save_pdf(file: str):
+	"""Write the request's PDF bytes as a **new** file beside its source.
+
+	The PDF a writer exports is a sibling, never an overwrite: Drive keeps the
+	DOCX and the PDF side by side, exactly like "Save As" in any editor. The
+	caller needs write access to the source, and the result is minimal metadata
+	for the toast and the link.
+	"""
+	doc = _get_file(file, "write")
+	_check_extension(
+		doc,
+		(".docx",),
+		_("This editor PDF-exports DOCX documents."),
+	)
+	data = _request_bytes()
+	if not data:
+		frappe.throw(_("The export produced no bytes."), frappe.ValidationError)
+	if len(data) > MAX_EDITOR_FILE_SIZE:
+		frappe.throw(_("This export is too large to save."), frappe.ValidationError)
+	if not data.startswith(b"%PDF-"):
+		frappe.throw(_("The export did not produce a PDF."), frappe.ValidationError)
+	created = _store(f"{doc.file_name.rsplit('.', 1)[0]}.pdf", doc.folder, data)
+	return {
+		"name": created.name,
+		"file_name": created.file_name,
+		"file_size": len(data),
+	}
 
 
 @frappe.whitelist()

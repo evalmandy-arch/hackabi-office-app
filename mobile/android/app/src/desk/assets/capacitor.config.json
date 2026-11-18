@@ -1,0 +1,26 @@
+{
+  "appId": "org.hackabi.desk",
+  "appName": "Home Office Desk",
+  "webDir": "www",
+  "server": {
+    "url": "https://desk.hackabi.com/suite",
+    "cleartext": false,
+    "androidScheme": "https",
+    "errorPath": "index.html"
+  },
+  "android": {
+    "allowMixedContent": false
+  },
+  "plugins": {
+    "SplashScreen": {
+      "launchAutoHide": true,
+      "launchShowDuration": 600,
+      "backgroundColor": "#001F54",
+      "showSpinner": false
+    },
+    "StatusBar": {
+      "backgroundColor": "#001F54",
+      "style": "DARK"
+    }
+  }
+}

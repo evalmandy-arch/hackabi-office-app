@@ -109,12 +109,13 @@ jobs:
           install -m 755 /tmp/wasm-pack-v0.13.1-x86_64-unknown-linux-musl/wasm-pack "$HOME/.cargo/bin/wasm-pack"
           "$HOME/.cargo/bin/wasm-pack" --version
 
-      - name: Build OpenCalc and OpenPresent
+      - name: Build OpenCalc, OpenPresent and OpenDoc
         working-directory: server/unified_office
         run: |
           set -e
           bash scripts/build-opencalc.sh
           bash scripts/build-openpresent.sh
+          bash scripts/build-opendoc.sh
 
       # The image job drops these next to the Python packages so the Dockerfile
       # COPY picks them up; the served paths are /assets/suite/frontend/* and
