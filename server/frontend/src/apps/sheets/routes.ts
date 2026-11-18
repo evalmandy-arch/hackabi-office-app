@@ -15,9 +15,12 @@ export const routes: RouteRecordRaw[] = [
   {
     path: '',
     name: 'sheets-home',
-    // The Sheets index is the spreadsheet files in Drive, not a separate list.
-    component: () => import('@/apps/drive/pages/OfficeHome.vue'),
-    props: { kind: 'cell', title: 'Sheets' },
+    // Sheets' own listing: native Sheet documents, which are the ones the
+    // collaborative editor (`:id` below) opens. Spreadsheet files that live in
+    // Drive - uploads and .xlsx imports - are listed in Drive, and open in the
+    // OpenCalc engine from there; the home links across so neither list hides
+    // the other.
+    component: () => import('@/apps/sheets/pages/Home.vue'),
   },
   {
     path: 'trash',

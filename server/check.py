@@ -70,6 +70,21 @@ for flag in ("ai_assist_enabled", "ai_assist_can_configure"):
     if flag not in boot:
         sys.exit(f"sheets/boot.py does not expose {flag}")
 
+# The shell renders those boot values into `window.frappe.boot`, which is where
+# the Sheets client reads them. Losing the shim does not error anywhere - the
+# gate is simply `undefined`, so the collaboration socket is never opened and
+# the app silently stays single-user. Fail the image instead.
+shell = (ROOT / "www" / "suite.html").read_text(encoding="utf-8")
+for marker in ("window.frappe", "collab_v2", "collab_ws_url", "ai_assist_can_configure"):
+    if marker not in shell:
+        sys.exit(f"www/suite.html does not render {marker} into window.frappe.boot")
+# The session id the collaboration socket authenticates with belongs to
+# /sheets; the template only emits what the page's boot payload carries, and
+# the payload only carries it there.
+suite_page = (ROOT / "www" / "suite.py").read_text(encoding="utf-8")
+if 'startswith("/sheets")' not in suite_page or "context.boot.sid" not in suite_page:
+    sys.exit("www/suite.py does not scope the collaboration sid to /sheets")
+
 # The OpenDoc writer engine (Writer's DOCX editor) is built by the same job and
 # must ride into every image. Recreate wipes the copy deploy-engine.sh installs
 # into the live containers, so its absence here is exactly the regression the

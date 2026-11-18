@@ -107,7 +107,12 @@
         </div>
         <p class="home-empty-title">No sheets yet</p>
         <p class="home-empty-sub">Create one to get started</p>
-        <Button variant="solid" @click="newSheet()">New Sheet</Button>
+        <div class="flex items-center gap-2">
+          <Button variant="solid" @click="newSheet()">New Sheet</Button>
+          <Button variant="ghost" @click="router.push({ name: 'drive-Home' })">
+            Open from Drive
+          </Button>
+        </div>
       </div>
     </div>
 
@@ -344,9 +349,11 @@ function newSheet() {
   router.push({ name: 'sheets-editor', params: { id: 'new' } })
 }
 
-// Top-level overflow menu (the ⋮ next to New Sheet). Just Trash for now; this
-// is the home for future home-level destinations (Shared, Settings, …).
+// Top-level overflow menu (the ⋮ next to New Sheet). Trash is this app's own
+// list; spreadsheet files that live in Drive are a different store, so the menu
+// links to their listing rather than pretending the two are one list.
 const overflowActions = [
+  { label: 'Spreadsheets in Drive', icon: 'lucide-folder', onClick: () => router.push({ name: 'drive-Home' }) },
   { label: 'Trash', icon: 'lucide-trash-2', onClick: () => router.push({ name: 'sheets-trash' }) },
 ]
 
