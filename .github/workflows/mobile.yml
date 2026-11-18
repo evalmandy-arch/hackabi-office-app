@@ -116,11 +116,22 @@ jobs:
           expected=$(keytool -exportcert -alias "$KEY_ALIAS" -keystore "$KEYSTORE" \
                        -storepass "$STORE_PASS" 2>/dev/null \
                      | sha256sum | cut -d' ' -f1 | tr 'A-F' 'a-f')
-          actual=$("$build_tools/apksigner" verify --print-certs "$APK" \
-                   | sed -n 's/^Signer #1 certificate SHA-256 digest: //p' | tr 'A-F' 'a-f')
+
+          # Keep apksigner's own output: if it refuses the APK, the reason has to
+          # be in the log rather than an empty variable.
+          certs=$("$build_tools/apksigner" verify --print-certs "$APK" 2>&1) || {
+            printf '%s\n' "$certs"
+            echo "::error::apksigner cannot verify the APK"
+            exit 1
+          }
+          printf '%s\n' "$certs"
+          actual=$(printf '%s\n' "$certs" \
+                   | sed -n 's/.*certificate SHA-256 digest: *//p' | head -1 \
+                   | tr -d '\r' | tr 'A-F' 'a-f')
+
           echo "keystore certificate=$expected"
           echo "apk signer          =$actual"
-          if [ "$actual" != "$expected" ]; then
+          if [ -z "$actual" ] || [ "$actual" != "$expected" ]; then
             echo "::error::APK is not signed by $KEYSTORE; every installed user would get 'App not installed'"
             exit 1
           fi
