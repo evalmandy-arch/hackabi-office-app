@@ -1,15 +1,23 @@
 """Keep the Android download page pointed at the newest published build.
 
-The APK workflow attaches the debug build to the `android-latest` GitHub
-release. The repository is private, so the backend needs a token. Set it once
-on the site:
+The APK workflow (`.github/workflows/android.yml`, in this repository) attaches
+the debug build to the `android-latest` release of `hackabi-office-app`. That
+repository is private, so the backend needs a token. Set it once on the site:
 
-    bench --site desk.hackabi.com set-config github_token <token>
+    bench --site office.hackabi.com set-config github_token <token>
 
 The daily job then copies the asset to `sites/<site>/public/files/HomeOffice-debug.apk`,
 which is what `/app-download` links to. Until it has a token, or if GitHub is
 unreachable, an existing file is left alone: the page never breaks because the
 release lookup failed.
+
+Two rules keep a working download from being replaced by a worse one:
+
+* the asset must be newer than the file already on disk. The file's mtime is
+  what the page prints as the build date, so a stale release (or a repo whose
+  `android-latest` tag stopped moving) can never walk the page backwards;
+* the body must be big enough to be an APK. A 200 carrying an error page or a
+  JSON body would otherwise be written straight over the last good build.
 """
 
 from __future__ import annotations
@@ -20,9 +28,26 @@ from datetime import datetime
 import frappe
 import requests
 
-RELEASE_API = "https://api.github.com/repos/evalmandy-arch/hackabi-suite-app/releases/tags/android-latest"
+# The release is published by this repository's own workflow. It used to live in
+# `hackabi-suite-app` and this constant was never moved with the code, so the
+# daily job fetched a build from before the split.
+RELEASE_API = "https://api.github.com/repos/evalmandy-arch/hackabi-office-app/releases/tags/android-latest"
 ASSET_NAMES = ("HomeOffice-debug.apk", "app-debug.apk")
 LOCAL_NAME = "HomeOffice-debug.apk"
+
+# Anything smaller is not a debug APK; the shell builds at ~270 KB.
+MIN_APK_BYTES = 100_000
+
+
+def _stamp_seconds(payload: dict, asset: dict) -> float | None:
+    """When the asset was published, as a unix timestamp (or None)."""
+    stamp = asset.get("updated_at") or payload.get("published_at")
+    if not stamp:
+        return None
+    try:
+        return datetime.fromisoformat(stamp.replace("Z", "+00:00")).timestamp()
+    except ValueError:
+        return None
 
 
 def local_path() -> str:
@@ -63,6 +88,19 @@ def sync_apk() -> str | None:
         frappe.log_error("Android release has no APK asset", "app_release")
         return None
 
+    path = local_path()
+    published = _stamp_seconds(payload, asset)
+
+    # Never walk the download backwards: the file's mtime is the date the page
+    # prints, so a release older than what is already served is a no-op. The
+    # one-second slack absorbs filesystem timestamp precision.
+    if (
+        published is not None
+        and os.path.exists(path)
+        and os.path.getmtime(path) >= published - 1
+    ):
+        return path
+
     try:
         download = requests.get(
             asset["url"],
@@ -77,8 +115,14 @@ def sync_apk() -> str | None:
             f"Android APK download answered {download.status_code}", "app_release"
         )
         return None
+    if len(download.content) < MIN_APK_BYTES:
+        frappe.log_error(
+            f"Android APK download is {len(download.content)} bytes; refusing to "
+            "replace the served build",
+            "app_release",
+        )
+        return None
 
-    path = local_path()
     os.makedirs(os.path.dirname(path), exist_ok=True)
     temporary = f"{path}.part"
     with open(temporary, "wb") as handle:
@@ -87,12 +131,6 @@ def sync_apk() -> str | None:
 
     # The page shows when the build was published, not when this server
     # happened to fetch it.
-    stamp = asset.get("updated_at") or payload.get("published_at")
-    if stamp:
-        try:
-            moment = datetime.fromisoformat(stamp.replace("Z", "+00:00"))
-            seconds = moment.timestamp()
-            os.utime(path, (seconds, seconds))
-        except ValueError:
-            pass
+    if published is not None:
+        os.utime(path, (published, published))
     return path
