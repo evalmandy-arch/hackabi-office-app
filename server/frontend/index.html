@@ -43,23 +43,6 @@
 
     <script>
       window.csrf_token = '{{ csrf_token }}'
-      // The server-rendered boot values, in the shape the Sheets client reads.
-      // `window.frappe` does not exist anywhere else in this SPA - this is a
-      // small shim, not a second session system: templates above read
-      // `window.frappe.boot.*` for the collaboration gate and the AI flags, and
-      // `suite/www/suite.py` adds `sid` only on /sheets, where the
-      // collaboration socket authenticates with it. Rendering here rather than
-      // fetching means the first paint already knows whether to open a socket.
-      window.frappe = {
-        boot: {
-          collab_v2: {{ 'true' if boot and boot.get('collab_v2') else 'false' }},
-          collab_ws_url: {{ (boot.get('collab_ws_url') if boot else None) | tojson }},
-          ai_assist_enabled: {{ 'true' if boot and boot.get('ai_assist_enabled') else 'false' }},
-          ai_assist_can_configure: {{ 'true' if boot and boot.get('ai_assist_can_configure') else 'false' }}{% if boot and boot.get('sid') %},
-          sid: {{ boot.get('sid') | tojson }}{% endif %}
-
-        },
-      }
     </script>
     <script type="module" src="/src/main.ts"></script>
   </body>

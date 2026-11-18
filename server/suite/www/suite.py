@@ -26,14 +26,6 @@ def get_context(context):
     context.boot = get_boot()
     context.boot.csrf_token = csrf_token
     context.csrf_token = csrf_token
-    # The Sheets collaboration client opens a socket to the Hocuspocus server
-    # and authenticates it with the Frappe session id; the server forwards that
-    # to `suite.sheets.collab.check_collab_access`, which is cookie-
-    # authenticated. The id is therefore rendered into the shell for /sheets
-    # only - `index.html` decides whether to emit it from the boot payload - so
-    # no other app's HTML carries a session credential it has no use for.
-    if frappe.request and (frappe.request.path or "").startswith("/sheets"):
-        context.boot.sid = frappe.session.sid
     context.desk_theme = get_desk_theme()
     context.title = "Home Office"
     return context
