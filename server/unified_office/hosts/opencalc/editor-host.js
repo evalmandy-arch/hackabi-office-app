@@ -3,9 +3,10 @@
 // `suite.html` frames the `<opencalc-sheet>` element and lets the Suite page
 // draw every piece of chrome. This file is the other arrangement: the engine's
 // own `editor.html` is the frame, so the header, ribbon, status bar, presence
-// rail and AI dock are the engine's — the same page OpenPresent already gives
-// Slides. The Suite page still owns Drive, permissions and the Save button; the
-// difference is only which document is on screen.
+// rail, the engine's own Quick Access Toolbar (Save/Undo/Redo) and the AI
+// dock are the engine's — the same page OpenPresent already gives Slides.
+// The Suite page still owns Drive, permissions and the optimistic write: its
+// Save goes through this page exactly the way the engine's own Save does.
 //
 // Why a second host page at all, when the element exists: the AI dock
 // (`patches/<engine>/ai/`) is engine-side. It reads `editor.core.js`'s live
@@ -28,7 +29,7 @@
 //   frame → parent  { suite: 'suiteOffice', type: 'ready' }
 //                   { suite: 'suiteOffice', type: 'opened', name }
 //                   { suite: 'suiteOffice', type: 'dirty', dirty }
-//                   { suite: 'suiteOffice', type: 'bytes', bytes, name, format }
+//                   { suite: 'suiteOffice', type: 'bytes', bytes, name, format, purpose? }
 //                   { suite: 'suiteOffice', type: 'error', message }
 //
 // What this page may do, and how that is enforced:
@@ -36,11 +37,12 @@
 //   * It is loaded as `?mode=wopi`, the engine's own preset for "the host owns
 //     the document, the editor is the frame and draws its chrome". That gives
 //     `chrome: "web"` (the branded header), and withdraws `File > New`,
-//     `File > Open`, every Download entry and Ctrl+S — the engine's rule, not a
-//     list of ids this file hopes stays complete. A second Save that wrote a
-//     local copy would be a second storage surface for one workbook.
-//   * Suite's Save asks for bytes; this page answers with `session_save()`,
-//     the engine's one serializer. Nothing here writes cells or packages.
+//     `File > Open`, every Download entry and the ability to take a copy — the
+//     engine's rule, not a list of ids this file hopes stays complete.
+//   * The host save hook (`window.__opencalcHostSave`, installed below) is what
+//     the patched engine's `doSaveNative` defers to — the engine's own Save
+//     (QAT, Ctrl+S, File > Save) hands the bytes straight here, and this page
+//     answers with the same `suiteOffice` message the Suite Save used to.
 //   * `ownsFile` also disables the engine's draft autosave, so a frame cannot
 //     recover a copy the host never stored.
 //
