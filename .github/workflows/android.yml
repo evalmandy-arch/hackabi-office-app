@@ -1,13 +1,28 @@
-name: Build APK
+name: Build legacy APK
+
+# The hand-rolled shell in `app/` is no longer what /app-download serves: the
+# Capacitor app in `mobile/` replaced it as an in-place update (same package id,
+# same signing key, higher version code). This build is kept only so the previous
+# shell can still be rebuilt if a rollback is ever needed.
+#
+# It publishes nothing on purpose. Two workflows uploading to one release is how
+# the download page ends up serving a different app than the one people have
+# installed — `mobile.yml` owns the `android-latest` release.
 
 on:
   push:
     branches: [ main ]
+    paths:
+      - 'app/**'
+      - '.github/workflows/android.yml'
   pull_request:
+    paths:
+      - 'app/**'
+      - '.github/workflows/android.yml'
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   build:
@@ -39,19 +54,7 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: hackabi-suite-debug
+          name: hackabi-suite-legacy-debug
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 90
-
-      # Publish the APK as a GitHub Release asset so users can download
-      # updates from the web at /app-download (no Actions login needed).
-      - name: Publish latest release
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: android-latest
-          name: Home Office for Android (latest)
-          body: Home Office Android app. Download from https://office.hackabi.com/app-download
-          files: app/build/outputs/apk/debug/*.apk
-          fail_on_unmatched_files: true

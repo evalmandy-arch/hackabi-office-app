@@ -1,14 +1,23 @@
 apply plugin: 'com.android.application'
 
 android {
+    // `namespace` is where this module's own Java classes live
+    // (com/hackabi/office/MainActivity.java and the native plugin). It is a
+    // compile-time detail and does not have to match the app's identity below.
     namespace = "com.hackabi.office"
     compileSdk = rootProject.ext.compileSdkVersion
     defaultConfig {
-        applicationId "com.hackabi.office"
+        // The identity on the device, and the reason this build can be published
+        // at all: `org.hackabi.suite` is the package people already installed from
+        // /app-download. A different id would install a second app next to the one
+        // they have instead of updating it.
+        applicationId "org.hackabi.suite"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 1
-        versionName "1.0"
+        // 4 is the last build of the old hand-rolled shell (`app/`). Android
+        // refuses to install anything at or below it as a downgrade.
+        versionCode 5
+        versionName "1.4"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -16,9 +25,30 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+
+    // The same committed sideload key the legacy shell signed with. This is what
+    // makes the build an update rather than a second install: Android compares the
+    // certificate of the new APK with the one already on the device and refuses
+    // the update ("App not installed") if they differ. A debug build signed with
+    // CI's throwaway key would fail that check on every phone.
+    signingConfigs {
+        sideload {
+            // `app/keystore/` at the repo root, three levels up from this module.
+            storeFile file('../../../app/keystore/hackabi.jks')
+            storePassword 'b11ef0733f06cf1b7004994a3bfe551d'
+            keyAlias 'hackabi'
+            keyPassword 'b11ef0733f06cf1b7004994a3bfe551d'
+        }
+    }
+
     buildTypes {
+        debug {
+            applicationIdSuffix ""
+            signingConfig signingConfigs.sideload
+        }
         release {
             minifyEnabled false
+            signingConfig signingConfigs.sideload
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }
     }

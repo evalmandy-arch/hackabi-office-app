@@ -16,7 +16,16 @@
     </style>
 
 
+    <!-- Launch theme, shown from the tap until the WebView has painted.
+         `android:background` is what devices before Android 12 draw;
+         `windowSplashScreen*` is the system splash on 12+; and
+         `postSplashScreenTheme` is the theme the activity switches to when that
+         splash goes away. All of them resolve to the same navy plate and brand
+         mark, so the handover has nothing to jump between. -->
     <style name="AppTheme.NoActionBarLaunch" parent="Theme.SplashScreen">
         <item name="android:background">@drawable/splash</item>
+        <item name="windowSplashScreenBackground">@color/splash</item>
+        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher</item>
+        <item name="postSplashScreenTheme">@style/AppTheme.NoActionBar</item>
     </style>
 </resources>

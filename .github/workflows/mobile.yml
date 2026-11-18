@@ -1,30 +1,48 @@
 name: Build mobile APK
 
-# The Capacitor app in `mobile/`. It packages no web assets of its own — the
-# shell loads the deployed Suite SPA from the tenant — so this workflow only
-# needs Node (for `cap sync`), a JDK and the Android SDK.
+# The Capacitor app in `mobile/` is the app /app-download serves. It is built as
+# an *update* of the package people already have installed, not as a new app:
 #
-# The legacy `android.yml` still builds `app/`; keep both green until the
-# Capacitor build replaces the old shell on /app-download.
+#   * applicationId `org.hackabi.suite` — the package the legacy shell (`app/`)
+#     installed on every phone that downloaded from /app-download;
+#   * versionCode 5 — above the legacy shell's 4, so Android treats it as newer;
+#   * the committed sideload keystore in `app/keystore/` — the same certificate,
+#     which is what Android actually compares. A CI-generated debug key would be
+#     rejected with "App not installed".
+#
+# The build fails rather than publishing if any of those three slipped.
+#
+# `android.yml` still builds the legacy shell, but publishes nothing: this
+# workflow owns the `android-latest` release that the daily sync job reads.
 
 on:
   push:
     branches: [ main ]
     paths:
       - 'mobile/**'
+      - 'app/keystore/**'
       - '.github/workflows/mobile.yml'
   pull_request:
     paths:
       - 'mobile/**'
+      - 'app/keystore/**'
       - '.github/workflows/mobile.yml'
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write   # publish android-latest on main
 
 concurrency:
   group: mobile-${{ github.ref }}
   cancel-in-progress: true
+
+env:
+  APK: mobile/android/app/build/outputs/apk/release/app-release.apk
+  KEYSTORE: app/keystore/hackabi.jks
+  KEY_ALIAS: hackabi
+  # Sideloading key committed to this private repo, same one `app/build.gradle`
+  # uses. Not a Play Store key.
+  STORE_PASS: b11ef0733f06cf1b7004994a3bfe551d
 
 jobs:
   apk:
@@ -64,14 +82,81 @@ jobs:
         working-directory: mobile
         run: npx cap sync android
 
-      - name: Build debug APK
+      - name: Build release APK
         working-directory: mobile/android
-        run: ./gradlew assembleDebug --no-daemon --stacktrace
+        run: ./gradlew assembleRelease --no-daemon --stacktrace
+
+      # Three properties, each of which on its own would turn this into a second
+      # app or an uninstallable one. Checked from the built APK, not from the
+      # files that produced it.
+      - name: Verify package, version and signing certificate
+        run: |
+          set -eu
+          test -f "$APK"
+          build_tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+
+          badging=$("$build_tools/aapt" dump badging "$APK")
+          pkg=$(printf '%s\n' "$badging" | sed -n "s/^package: name='\([^']*\)'.*/\1/p")
+          code=$(printf '%s\n' "$badging" | sed -n "s/^package: name='[^']*' versionCode='\([^']*\)'.*/\1/p")
+          name=$(printf '%s\n' "$badging" | sed -n "s/^package: .* versionName='\([^']*\)'.*/\1/p")
+          echo "package=$pkg versionCode=$code versionName=$name"
+
+          if [ "$pkg" != "org.hackabi.suite" ]; then
+            echo "::error::package is '$pkg', not org.hackabi.suite; it would install as a second app"
+            exit 1
+          fi
+          if [ "$code" -le 4 ]; then
+            echo "::error::versionCode $code is not above the installed shell's 4; Android would refuse the update"
+            exit 1
+          fi
+
+          # SHA-256 of the DER certificate, the same number apksigner prints for
+          # Signer #1. Comparing it with the keystore proves the APK carries the
+          # key that is already trusted on the phone.
+          expected=$(keytool -exportcert -alias "$KEY_ALIAS" -keystore "$KEYSTORE" \
+                       -storepass "$STORE_PASS" 2>/dev/null \
+                     | sha256sum | cut -d' ' -f1 | tr 'A-F' 'a-f')
+          actual=$("$build_tools/apksigner" verify --print-certs "$APK" \
+                   | sed -n 's/^Signer #1 certificate SHA-256 digest: //p' | tr 'A-F' 'a-f')
+          echo "keystore certificate=$expected"
+          echo "apk signer          =$actual"
+          if [ "$actual" != "$expected" ]; then
+            echo "::error::APK is not signed by $KEYSTORE; every installed user would get 'App not installed'"
+            exit 1
+          fi
+
+      # The public download URL is /files/HomeOffice-debug.apk, and the name is
+      # part of the contract (`app_download.py`, `app_release.py`). The build is
+      # a release build; only the filename is historical.
+      - name: Stage the download file
+        run: |
+          mkdir -p dist
+          cp "$APK" dist/HomeOffice-debug.apk
+          ls -l dist/HomeOffice-debug.apk
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: home-office-mobile-debug
-          path: mobile/android/app/build/outputs/apk/debug/*.apk
+          name: home-office-mobile-release
+          path: dist/HomeOffice-debug.apk
           if-no-files-found: error
           retention-days: 90
+
+      - name: Publish to android-latest
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: android-latest
+          name: Home Office for Android (latest)
+          body: Home Office for Android. Download from https://office.hackabi.com/app-download
+          files: dist/HomeOffice-debug.apk
+          fail_on_unmatched_files: true
+
+      # `app-debug.apk` was the legacy shell's asset. Leaving it in the release
+      # would let anyone with the release URL download the build this one
+      # replaces. Deleted after the new asset is in place, never before.
+      - name: Retire the legacy asset
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release delete-asset android-latest app-debug.apk --yes || true

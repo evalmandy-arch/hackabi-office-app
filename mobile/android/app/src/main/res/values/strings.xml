@@ -2,6 +2,9 @@
 <resources>
     <string name="app_name">Home Office</string>
     <string name="title_activity_main">Home Office</string>
-    <string name="package_name">com.hackabi.office</string>
-    <string name="custom_url_scheme">com.hackabi.office</string>
+    <!-- The app's identity on the device. Must match applicationId in
+         build.gradle: it is what makes this build an update of the shell that
+         is already installed, not a second app. -->
+    <string name="package_name">org.hackabi.suite</string>
+    <string name="custom_url_scheme">org.hackabi.suite</string>
 </resources>

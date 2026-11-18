@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Brand: Deep Navy. Same value as the web app's theme-color and the legacy
+         shell's launch screen, so opening the app is never a flash of some other
+         colour before the WebView paints. -->
+    <color name="splash">#001F54</color>
+</resources>
