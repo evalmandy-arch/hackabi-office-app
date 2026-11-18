@@ -98,19 +98,28 @@ if tag not in text:
 print("   suite-host.js injected into editor.html")
 PY
 
+echo "== AI dock =="
+# Engine-side AI, beside the engine and mounted by one tag (see
+# build-opencalc.sh). The stylesheet is a `<link>`, not an injected `<style>`:
+# this engine sends `Content-Security-Policy: style-src 'self'`.
+cp "$ROOT/patches/openpresent/ai/." "$OUT/ai/"
+python3 "$ROOT/scripts/wire-ai-dock.py" "$OUT/editor.html"
+
 echo "== gates =="
 for required in \
   editor.html editor.js editor.core.js suite-host.js presenter.html \
-  editor.css ribbon.css pkg/casual_slide_wasm.js pkg/casual_slide_wasm_bg.wasm fonts
+  editor.css ribbon.css pkg/casual_slide_wasm.js pkg/casual_slide_wasm_bg.wasm fonts \
+  ai/ai_init.mjs ai/ai_panel.mjs ai/ai_adapter.mjs ai/ai_dock.css
 do
   [ -e "$OUT/$required" ] || { echo "missing build output: $required" >&2; exit 1; }
 done
 grep -q 'suite-host.js' "$OUT/editor.html" || { echo "editor.html does not load suite-host.js" >&2; exit 1; }
+grep -q 'ai/ai_init.mjs' "$OUT/editor.html" || { echo "editor.html does not mount the AI dock" >&2; exit 1; }
 
 {
   echo "source: https://github.com/CasualOffice/openpresent"
   echo "commit: $PIN"
-  echo "patches: none (desktop hook, hosts/openpresent)"
+  echo "patches: none (desktop hook, hosts/openpresent, patches/openpresent/ai)"
   echo "built: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
 } > "$OUT/build-info.txt"
 cat "$OUT/build-info.txt"

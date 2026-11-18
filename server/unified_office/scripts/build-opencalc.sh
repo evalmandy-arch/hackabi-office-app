@@ -100,21 +100,31 @@ echo "== host page =="
 cp "$ROOT/hosts/opencalc/suite.html" "$OUT/suite.html"
 cp "$ROOT/hosts/opencalc/suite-host.js" "$OUT/suite-host.js"
 
+echo "== AI dock =="
+# Engine-side AI, beside the engine and mounted by one tag: the platform copied
+# from OpenDoc (`ai_provider*`, `ai_settings`, `ai_edit_mode`, `i18n`) plus this
+# engine's adapter, panel, stylesheet and catalogue. `patches/opencalc/ai/` is
+# the source of truth; it is copied in here because `$OUT` was just wiped.
+cp "$ROOT/patches/opencalc/ai/." "$OUT/ai/"
+python3 "$ROOT/scripts/wire-ai-dock.py" "$OUT/editor.html"
+
 echo "== gates =="
 for required in \
   editor.html editor.js editor.core.js embed.js suite.html suite-host.js \
   editor.css ribbon.css ribbon.tokens.css pkg/casual_calc_wasm.js \
-  pkg/casual_calc_wasm_bg.wasm fonts
+  pkg/casual_calc_wasm_bg.wasm fonts \
+  ai/ai_init.mjs ai/ai_panel.mjs ai/ai_adapter.mjs ai/ai_dock.css
 do
   [ -e "$OUT/$required" ] || { echo "missing build output: $required" >&2; exit 1; }
 done
 grep -q 'suite-host.js' "$OUT/suite.html" || { echo "suite.html does not load suite-host.js" >&2; exit 1; }
+grep -q 'ai/ai_init.mjs' "$OUT/editor.html" || { echo "editor.html does not mount the AI dock" >&2; exit 1; }
 test -d "$OUT/pkg" || { echo "no pkg" >&2; exit 1; }
 
 {
   echo "source: https://github.com/CasualOffice/opencalc"
   echo "commit: $PIN"
-  echo "patches: $(ls "$ROOT"/patches/opencalc/*.patch 2>/dev/null | xargs -n1 basename | paste -sd ', ' - 2>/dev/null || echo none) (hosts/opencalc, patches/opencalc)"
+  echo "patches: $(ls "$ROOT"/patches/opencalc/*.patch 2>/dev/null | xargs -n1 basename | paste -sd ', ' - 2>/dev/null || echo none) (hosts/opencalc, patches/opencalc, patches/opencalc/ai)"
   echo "built: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
 } > "$OUT/build-info.txt"
 cat "$OUT/build-info.txt"

@@ -1,0 +1,198 @@
+/* SPDX-License-Identifier: Apache-2.0
+   The assistant dock's stylesheet.
+
+   A FILE, not an injected <style>: OpenPresent ships a Content-Security-Policy of
+   `style-src 'self'`, so an inline <style> element is blocked there and the dock
+   would mount unstyled. A same-origin <link> is allowed by that policy, and it
+   keeps the CSS out of the module (and out of the JS bundle's parse cost).
+
+   THEME. The dock is chrome on someone else's engine, so it wears that engine's
+   colours, not its own: OpenCalc publishes `--oc-*` and OpenPresent `--op-*`,
+   each with a full dark set under `prefers-color-scheme`. The bridge block below
+   reads whichever family is present and falls back to a neutral only when
+   neither is — which is what a hard-coded palette was doing on every theme.
+
+   Every name here was checked against the engines' own stylesheets
+   (`editor.css` in both), not guessed: a token that does not exist fails
+   silently, and a dock that is light-on-dark looks broken rather than plain. */
+
+.casual-ai-rail,
+.casual-ai-dock {
+  --cai-text: var(--oc-text-color, var(--op-text-color, #1f2328));
+  --cai-muted: var(--oc-muted-text-color, var(--op-muted-text-color, #5f6368));
+  --cai-background: var(--oc-background-color, var(--op-background-color, #fff));
+  /* A tinted neutral: toolbar pills and the name box, i.e. the surface the
+     engine itself puts behind grouped controls. */
+  --cai-surface: var(--oc-surface-color, var(--op-surface-color, #f0f2f1));
+  --cai-border: var(--oc-border-color, var(--op-border-color, #e1e5e3));
+  --cai-control-border: var(--oc-control-border-color, var(--op-control-border-color, #cbd2ce));
+  --cai-accent: var(--oc-accent-color, var(--op-accent-color, #0e7a55));
+  /* The filled accent (engines' primary buttons) and its hover, not the raw
+     accent: in dark mode the accent itself is a light tint that white text
+     would sit unreadably on. */
+  --cai-accent-fill: var(--oc-accent-fill-color, var(--op-accent-fill-color, #0e7a55));
+  --cai-accent-hover: var(--oc-accent-hover-color, var(--op-accent-hover-color, #0b6446));
+  --cai-danger: var(--oc-danger-color, var(--op-danger-color, #e5484d));
+  --cai-hover: var(--oc-selection-color, var(--op-selection-color, color-mix(in srgb, currentColor 9%, transparent)));
+  --cai-shadow: var(--oc-popover-shadow, var(--op-popover-shadow, 0 8px 24px rgba(0, 0, 0, 0.18)));
+}
+
+.casual-ai-rail {
+  position: fixed;
+  top: 50%;
+  right: 0;
+  transform: translateY(-50%);
+  z-index: 2147483000;
+  writing-mode: vertical-rl;
+  padding: 14px 6px;
+  border: 1px solid var(--cai-border);
+  border-right: 0;
+  border-radius: 8px 0 0 8px;
+  background: var(--cai-background);
+  color: var(--cai-text);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: 0.06em;
+  cursor: pointer;
+}
+.casual-ai-rail:hover { background: var(--cai-surface); }
+.casual-ai-rail:focus-visible { outline: 2px solid var(--cai-accent); outline-offset: -2px; }
+.casual-ai-rail[aria-expanded="true"] { display: none; }
+
+.casual-ai-dock {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: min(420px, 92vw);
+  z-index: 2147483001;
+  display: flex;
+  flex-direction: column;
+  background: var(--cai-background);
+  color: var(--cai-text);
+  border-left: 1px solid var(--cai-border);
+  box-shadow: var(--cai-shadow);
+  font-family: inherit;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.casual-ai-dock[hidden] { display: none; }
+
+.casual-ai-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--cai-border);
+}
+.casual-ai-head h2 { flex: 1; margin: 0; font-size: 13px; font-weight: 600; }
+
+.casual-ai-btn {
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  padding: 4px 8px;
+  cursor: pointer;
+}
+.casual-ai-btn:hover { background: var(--cai-hover); }
+.casual-ai-btn:focus-visible { outline: 2px solid var(--cai-accent); outline-offset: 1px; }
+.casual-ai-btn[disabled] { opacity: 0.5; cursor: not-allowed; }
+
+.casual-ai-log {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.casual-ai-turn { display: flex; flex-direction: column; gap: 6px; max-width: 100%; }
+.casual-ai-who {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--cai-muted);
+}
+.casual-ai-text { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; }
+.casual-ai-turn[data-role="you"] .casual-ai-text {
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--cai-surface);
+}
+.casual-ai-turn[data-failed="true"] .casual-ai-text {
+  border-left: 3px solid var(--cai-danger);
+  padding-left: 8px;
+}
+
+.casual-ai-compose {
+  border-top: 1px solid var(--cai-border);
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.casual-ai-compose textarea {
+  resize: vertical;
+  min-height: 64px;
+  max-height: 40vh;
+  padding: 8px;
+  border-radius: 6px;
+  border: 1px solid var(--cai-control-border);
+  background: var(--cai-background);
+  color: inherit;
+  font: inherit;
+}
+.casual-ai-compose textarea:focus-visible { outline: 2px solid var(--cai-accent); outline-offset: -1px; }
+.casual-ai-row { display: flex; align-items: center; gap: 8px; }
+.casual-ai-note { flex: 1; font-size: 11px; color: var(--cai-muted); }
+
+.casual-ai-primary {
+  border: 1px solid var(--cai-accent-fill);
+  border-radius: 6px;
+  background: var(--cai-accent-fill);
+  color: #fff;
+  font: inherit;
+  padding: 6px 12px;
+  cursor: pointer;
+}
+.casual-ai-primary:hover:not([disabled]) { background: var(--cai-accent-hover); border-color: var(--cai-accent-hover); }
+.casual-ai-primary:focus-visible { outline: 2px solid var(--cai-accent); outline-offset: 1px; }
+.casual-ai-primary[disabled] { opacity: 0.5; cursor: not-allowed; }
+
+.casual-ai-settings {
+  position: absolute;
+  inset: 0;
+  background: var(--cai-background);
+  overflow: auto;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.casual-ai-settings[hidden] { display: none; }
+.casual-ai-settings h3 { margin: 0; font-size: 13px; }
+.casual-ai-settings label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; }
+.casual-ai-settings input,
+.casual-ai-settings select {
+  padding: 6px;
+  border-radius: 6px;
+  font: inherit;
+  border: 1px solid var(--cai-control-border);
+  background: var(--cai-background);
+  color: inherit;
+}
+.casual-ai-settings input:focus-visible,
+.casual-ai-settings select:focus-visible { outline: 2px solid var(--cai-accent); outline-offset: -1px; }
+.casual-ai-settings .casual-ai-row { flex-wrap: wrap; }
+.casual-ai-settings p { margin: 0; font-size: 11px; color: var(--cai-muted); }
+.casual-ai-check { flex-direction: row !important; align-items: center; gap: 6px !important; }
+
+/* `display: contents` for the form wrapper, as a class: an inline `style=`
+   assignment from script would be blocked by the same CSP. */
+.casual-ai-contents { display: contents; }

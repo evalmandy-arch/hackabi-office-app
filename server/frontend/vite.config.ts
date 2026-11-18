@@ -103,8 +103,13 @@ export default defineConfig(({ mode }) => ({
         outDir: '../suite/public/frontend',
         baseUrl: '/assets/suite/frontend/',
         indexHtmlPath: '../suite/www/suite.html',
-        emptyOutDir: true,
-        sourcemap: true,
+        // Left in place between builds: chunk names are content-hashed, so an
+        // incremental deploy copies only what changed and browsers keep every
+        // unchanged chunk cached. Wiping it forced a full re-copy each build.
+        emptyOutDir: false,
+        // 966 files with ~966 maps doubled the peak memory on a 12 GB host
+        // and took the site down. Production does not serve them anyway.
+        sourcemap: false,
       },
     }),
     vue(),
@@ -179,7 +184,7 @@ export default defineConfig(({ mode }) => ({
   },
   build: {
     // outDir/baseUrl/indexHtmlPath are owned by frappeui buildConfig above.
-    sourcemap: true,
+    sourcemap: false,
     target: 'esnext',
     commonjsOptions: {
       include: [/tailwind.config.js/, /node_modules/],
