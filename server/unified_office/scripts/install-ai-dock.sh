@@ -51,7 +51,8 @@ for c in $CONTAINERS; do
       continue
     fi
     docker exec -u 0 "$c" mkdir -p "$D/ai"
-    for f in "$PATCHES/$eng/ai"/*; do
+    # Modules and the stylesheet only: the directory's README is not an asset.
+    for f in "$PATCHES/$eng/ai"/*.mjs "$PATCHES/$eng/ai"/*.css; do
       docker cp "$f" "$c:$D/ai/$(basename "$f")"
     done
     wire_page "$c" "$D/$page"

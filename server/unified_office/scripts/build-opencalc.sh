@@ -105,7 +105,9 @@ echo "== AI dock =="
 # from OpenDoc (`ai_provider*`, `ai_settings`, `ai_edit_mode`, `i18n`) plus this
 # engine's adapter, panel, stylesheet and catalogue. `patches/opencalc/ai/` is
 # the source of truth; it is copied in here because `$OUT` was just wiped.
-cp "$ROOT/patches/opencalc/ai/." "$OUT/ai/"
+# Only what the page loads: the directory's own README is not an asset.
+mkdir -p "$OUT/ai"
+cp "$ROOT/patches/opencalc/ai/"*.mjs "$ROOT/patches/opencalc/ai/"*.css "$OUT/ai/"
 python3 "$ROOT/scripts/wire-ai-dock.py" "$OUT/editor.html"
 
 echo "== gates =="

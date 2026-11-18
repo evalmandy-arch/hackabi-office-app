@@ -101,8 +101,10 @@ PY
 echo "== AI dock =="
 # Engine-side AI, beside the engine and mounted by one tag (see
 # build-opencalc.sh). The stylesheet is a `<link>`, not an injected `<style>`:
-# this engine sends `Content-Security-Policy: style-src 'self'`.
-cp "$ROOT/patches/openpresent/ai/." "$OUT/ai/"
+# this engine sends `Content-Security-Policy: style-src 'self'`. Only what the
+# page loads: the directory's own README is not an asset.
+mkdir -p "$OUT/ai"
+cp "$ROOT/patches/openpresent/ai/"*.mjs "$ROOT/patches/openpresent/ai/"*.css "$OUT/ai/"
 python3 "$ROOT/scripts/wire-ai-dock.py" "$OUT/editor.html"
 
 echo "== gates =="
