@@ -24,15 +24,19 @@ on:
     branches: [ main ]
     paths:
       - 'server/unified_office/hosts/**'
+      - 'server/unified_office/patches/**'
       - 'server/unified_office/scripts/build-opencalc.sh'
       - 'server/unified_office/scripts/build-openpresent.sh'
+      - 'server/unified_office/scripts/wire-ai-dock.py'
       - 'server/unified_office/upstreams/upstreams.lock.json'
       - '.github/workflows/engines.yml'
   pull_request:
     paths:
       - 'server/unified_office/hosts/**'
+      - 'server/unified_office/patches/**'
       - 'server/unified_office/scripts/build-opencalc.sh'
       - 'server/unified_office/scripts/build-openpresent.sh'
+      - 'server/unified_office/scripts/wire-ai-dock.py'
       - 'server/unified_office/upstreams/upstreams.lock.json'
       - '.github/workflows/engines.yml'
   workflow_dispatch:
@@ -123,6 +127,12 @@ jobs:
           test -f "$dir/build-info.txt" || { echo "no build-info.txt"; exit 1; }
           # A `.wasm` served as octet-stream will not stream into the engine.
           grep -q 'suite-host.js' "$dir/$page" || { echo "$page does not load suite-host.js"; exit 1; }
+          # The AI dock is inside the engine and mounted by one tag; a tarball
+          # without it would install an editor with no assistant.
+          for f in ai/ai_init.mjs ai/ai_panel.mjs ai/ai_adapter.mjs ai/ai_dock.css; do
+            test -f "$dir/$f" || { echo "no $f"; exit 1; }
+          done
+          grep -q 'ai/ai_init.mjs' "$dir/editor.html" || { echo "editor.html does not mount the AI dock"; exit 1; }
           echo "$dir: $(find "$dir" -type f | wc -l) files"
           du -sh "$dir"
 

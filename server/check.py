@@ -40,6 +40,20 @@ for rel in EXPECTED:
         except SyntaxError as exc:
             sys.exit(f"syntax error in {rel}: {exc}")
 
+# The AI dock ships inside each engine tree: `unified_office/scripts/build-*.sh`
+# copy `patches/<engine>/ai/` in and wire one tag into the engine's own page.
+# The mount is a single line in a file nobody edits again, so losing it would
+# publish an editor with no assistant and no error anywhere. Fail the image.
+for engine in ("xlsx", "pptx"):
+    tree = ROOT / "public" / "unified" / engine
+    wanted = ("ai/ai_init.mjs", "ai/ai_panel.mjs", "ai/ai_adapter.mjs", "ai/ai_dock.css")
+    for rel in wanted:
+        if not (tree / rel).is_file():
+            sys.exit(f"engine AI missing: public/unified/{engine}/{rel}")
+    page = tree / "editor.html"
+    if "ai/ai_init.mjs" not in page.read_text(encoding="utf-8"):
+        sys.exit(f"engine AI not mounted in public/unified/{engine}/editor.html")
+
 try:
     import reportlab
 except ImportError as exc:  # pragma: no cover
