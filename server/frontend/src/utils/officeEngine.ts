@@ -279,7 +279,7 @@ export function useOfficeEngine(options: OfficeEngineOptions, frameEl: Ref<HTMLI
         // The frame left; nothing to tell.
       }
     } catch (cause) {
-      const message = cause instanceof Error ? cause.message : 'The spreadsheet could not be saved.'
+      const message = cause instanceof Error ? cause.message : `The ${options.noun} could not be saved.`
       if (/changed on the server/i.test(message)) {
         conflict.value = true
       }

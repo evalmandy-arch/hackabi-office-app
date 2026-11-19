@@ -133,6 +133,18 @@ jobs:
             test -f "$dir/$f" || { echo "no $f"; exit 1; }
           done
           grep -q 'ai/ai_init.mjs' "$dir/editor.html" || { echo "editor.html does not mount the AI dock"; exit 1; }
+          # The one Settings dialog is engine-side too, with the adapter that
+          # makes it this engine's; losing it leaves the gear opening nothing.
+          for f in settings/settings.mjs settings/settings.css; do
+            test -f "$dir/$f" || { echo "no $f"; exit 1; }
+          done
+          if [ "${{ matrix.engine }}" = "xlsx" ]; then
+            adapter=settings/opencalc.mjs
+          else
+            adapter=settings/openpresent.mjs
+          fi
+          test -f "$dir/$adapter" || { echo "no $adapter"; exit 1; }
+          grep -q "$adapter" "$dir/editor.html" || { echo "editor.html does not mount the Settings dialog"; exit 1; }
           echo "$dir: $(find "$dir" -type f | wc -l) files"
           du -sh "$dir"
 

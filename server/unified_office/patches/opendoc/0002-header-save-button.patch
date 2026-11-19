@@ -1,0 +1,42 @@
+diff --git a/webapp/editor.html b/webapp/editor.html
+index 5226651..2e424e2 100644
+--- a/webapp/editor.html
++++ b/webapp/editor.html
+@@ -361,6 +361,16 @@
+           </div>
+           <input id="file" type="file" accept=".docx,.odt,.rtf,.pdf,.json,.txt,.md,.markdown,.html,.htm,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.oasis.opendocument.text,application/rtf,text/rtf,application/pdf,application/json,text/plain,text/markdown,text/html" hidden />
+           <select data-i18n-title="ui.saveFormat.title" data-i18n-label="ui.saveFormat.label" id="saveFormat" class="save-format" aria-label="Save format" title="Save format" disabled hidden></select>
++          <!-- Save, where Word's Quick Access Toolbar and both sibling engines
++               put it: the action a person reaches for without opening File. The
++               engine has always had the command and the handler; this is the
++               control it looked up by id and never found. It starts disabled
++               (nothing is open) and `editor_file_open.mjs` enables it with the
++               first document, withholding it where the host did not grant
++               `save`. -->
++          <button id="save" type="button" class="btn icon-only" title="Save (Ctrl+S)" aria-label="Save" disabled>
++            <span class="ms" aria-hidden="true">save</span>
++          </button>
+           <button data-i18n-title="ui.documentProperties.title" data-i18n-label="ui.documentProperties.label" id="propertiesBtn" type="button" class="btn icon-only" title="Document properties" aria-label="Document properties" aria-haspopup="dialog" aria-expanded="false" disabled>
+             <span class="ms" aria-hidden="true">info</span>
+           </button>
+diff --git a/webapp/src/editor_file_open.mjs b/webapp/src/editor_file_open.mjs
+index a0805f3..c0758dc 100644
+--- a/webapp/src/editor_file_open.mjs
++++ b/webapp/src/editor_file_open.mjs
+@@ -416,7 +416,15 @@ export function createFileOpen(ed) {
+       void ed.spellChecker.loadPersonal();
+       ed.setDocumentState("opened");
+       if (grantProblem) ed.setStatus(grantProblem, "error"); // never swallowed: a silent narrowing looks like a working read-only mode
+-      if (ed.saveBtn) ed.saveBtn.disabled = false;
++      // Save is a grant, not a document state: a host that did not ask for
++      // `save` gets no Save control at all, rather than one that refuses after
++      // the click. `.btn` sets its own `display`, which beats the user-agent
++      // `[hidden]` rule, so the control is taken out of the flow instead.
++      if (ed.saveBtn) {
++        const maySave = ed.HOST_CAPS.has("save");
++        ed.saveBtn.style.display = maySave ? "" : "none";
++        ed.saveBtn.disabled = !maySave;
++      }
+       populateSaveFormats(ed.saveFormatEl, ed.doc ? ed.doc.availableExportFormats() : [], ed.currentSourceFormat, document);
+       // What the IMPORT lost, not a cleared slate. `importReportJson` was a shipped
+       // engine getter with zero consumers: loss was computed on every open and

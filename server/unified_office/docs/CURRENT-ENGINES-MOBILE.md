@@ -64,13 +64,22 @@ so a new build is a new URL and cannot be served from a stale cache.
 
 | Engine | Assets root | Frame entry | Host bridge | In production? |
 |---|---|---|---|---|
-| OpenDoc (.docx) | `/assets/suite/unified/opendoc/` | — | `patches/opendoc/0001-host-io-contract.patch` (frame talks `export-bytes`) | **No** (404) |
-| OpenCalc (.xlsx) | `/assets/suite/unified/xlsx/` | `suite.html` (`<opencalc-sheet>` element) | `hosts/opencalc/` + `frontend/src/utils/officeEngine.ts` | Yes — build `404ee25e8ba7` |
-| OpenPresent (.pptx) | `/assets/suite/unified/pptx/` | `editor.html` (injected `suite-host.js`) | `hosts/openpresent/suite-host.js` + `frontend/src/utils/officeEngine.ts` | Yes — build `1cce19b621ae` |
+| OpenDoc (.docx) | `/assets/suite/unified/opendoc/` | `editor.html` | `patches/opendoc/0001-host-io-contract.patch` (frame talks `export-bytes`) | Yes — unversioned fallback (no `current.json` published yet) |
+| OpenCalc (.xlsx) | `/assets/suite/unified/xlsx/` | `suite.html` (`<opencalc-sheet>` element) | `hosts/opencalc/` + `frontend/src/utils/officeEngine.ts` | Yes — unversioned fallback (no `current.json` published yet) |
+| OpenPresent (.pptx) | `/assets/suite/unified/pptx/` | `editor.html` (injected `suite-host.js`) | `hosts/openpresent/suite-host.js` + `frontend/src/utils/officeEngine.ts` | Yes — unversioned fallback (no `current.json` published yet) |
+
+All three carry the same two engine-side additions, copied in by the build
+scripts and mounted with one tag each: the AI dock
+(`patches/<engine>/ai/`, `ai_init.mjs` in the page) and the one Settings dialog
+(`hosts/settings/`, the engine's adapter in the page). OpenCalc mounts
+`settings/opencalc.mjs`, OpenPresent `settings/openpresent.mjs`; both open it
+from the engine's own gear (OpenPresent also from File ▸ Options, and the patch
+in `patches/openpresent/0001-suite-settings.patch` delegates there).
 
 The built trees are not committed; they are produced by `scripts/build-opencalc.sh`
-/ `scripts/build-openpresent.sh` (pinned commits from `upstreams/upstreams.lock.json`; OpenCalc takes a
-single correctness patch at `patches/opencalc/`, no host-I/O patch) and copied into `server/suite/public/unified/`
+/ `scripts/build-openpresent.sh` (pinned commits from `upstreams/upstreams.lock.json`; OpenCalc additionally takes
+the retained-part, host Save/link-Share and Settings-delegation patches at
+`patches/opencalc/`, OpenPresent takes the Settings-delegation patch) and copied into `server/suite/public/unified/`
 in CI (`engines.yml` for standalone verification, `container.yml` for the image),
 so image rebuilds keep them. `scripts/deploy-engine.sh` installs a tarball into
 the running containers directly (used for the 2026-11-17 rollout); everything it

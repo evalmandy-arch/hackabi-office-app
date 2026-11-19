@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
-# Builds the OpenCalc spreadsheet engine (pinned commit, no patch) into the
+# Builds the OpenCalc spreadsheet engine (pinned commit) into the
 # Suite's unified static assets: server/suite/public/unified/xlsx/.
 #
 # Unlike OpenDoc, OpenCalc needs no host-I/O patch: it ships an embeddable
 # custom element (`<opencalc-sheet>`) whose API already covers open, save,
-# events, access and command policy (webapp/embed.d.ts). One correctness patch
-# does ride along (`patches/opencalc/`): the retained-part rewriter used to
-# append a second, undeclared `<dc:creator>` to `docProps/core.xml` whenever a
-# producer bound `xmlns:dc` on the element itself (openpyxl does) — not XML,
-# refused by strict parsers outright. The patch replaces that with in-place
-# editing plus inline namespace bindings on anything the writer inserts.
+# events, access and command policy (webapp/embed.d.ts). Patches under
+# `patches/opencalc/` still ride along for the seams the element does not
+# expose: the retained-part rewriter that used to append a second `<dc:creator>`
+# to `docProps/core.xml`, the host Save/link-Share wiring, and the delegation
+# from the engine's gear to the one Settings dialog. The engine tree itself is
+# never edited in place.
 #
 # What this script does, and nothing else:
 #   1. verify the checkout against upstreams/upstreams.lock.json;
@@ -122,6 +122,25 @@ if tag not in text:
 print("   editor-host.js injected into editor.html")
 PY
 
+# 2. Stop the engine chrome from giving up after 5s: on a cold boot (wasm
+# fetched fresh, e.g. a fresh container) boot can take longer, and the
+# hard-stop "command layer never appeared" leaves the frame with no ribbon,
+# no QAT Save and no Share at all. 40x the poll budget (≈4000 tries x 25 ms ≈
+# 100 s) hides the same failure behind a wait nobody reaches.
+python3 - "$OUT/editor.html" <<'PY'
+import sys
+from pathlib import Path
+
+path = Path(sys.argv[1])
+text = path.read_text(encoding="utf-8")
+old = "if (++tries > 200)"
+if old not in text:
+    raise SystemExit("editor.html does not carry the expected 200-try ribbon wait")
+text = text.replace(old, "if (++tries > 4000)", 1)
+path.write_text(text, encoding="utf-8")
+print("   ribbon wait extended to 4000 tries (~100s)")
+PY
+
 echo "== AI dock =="
 # Engine-side AI, beside the engine and mounted by one tag: the platform copied
 # from OpenDoc (`ai_provider*`, `ai_settings`, `ai_edit_mode`, `i18n`) plus this
@@ -132,24 +151,46 @@ mkdir -p "$OUT/ai"
 cp "$ROOT/patches/opencalc/ai/"*.mjs "$ROOT/patches/opencalc/ai/"*.css "$OUT/ai/"
 python3 "$ROOT/scripts/wire-ai-dock.py" "$OUT/editor.html"
 
+echo "== settings =="
+# The one Settings dialog Doc, Sheets and Slides share. Engine-side, beside the
+# engine, mounted by one module tag; the adapter is what makes it this engine's.
+mkdir -p "$OUT/settings"
+cp "$ROOT/hosts/settings/"*.mjs "$ROOT/hosts/settings/"*.css "$OUT/settings/"
+python3 - "$OUT/editor.html" <<'PY'
+import sys
+from pathlib import Path
+
+path = Path(sys.argv[1])
+tag = '<script type="module" src="./settings/opencalc.mjs"></script>'
+text = path.read_text(encoding="utf-8")
+if tag not in text:
+    if "</body>" not in text:
+        raise SystemExit("editor.html has no </body>")
+    text = text.replace("</body>", f"  {tag}\n</body>", 1)
+    path.write_text(text, encoding="utf-8")
+print("   settings/opencalc.mjs injected into editor.html")
+PY
+
 echo "== gates =="
 for required in \
   editor.html editor.js editor.core.js embed.js suite.html suite-host.js editor-host.js \
   editor.css ribbon.css ribbon.tokens.css pkg/casual_calc_wasm.js \
   pkg/casual_calc_wasm_bg.wasm fonts \
-  ai/ai_init.mjs ai/ai_panel.mjs ai/ai_adapter.mjs ai/ai_dock.css
+  ai/ai_init.mjs ai/ai_panel.mjs ai/ai_adapter.mjs ai/ai_dock.css \
+  settings/settings.mjs settings/opencalc.mjs settings/settings.css
 do
   [ -e "$OUT/$required" ] || { echo "missing build output: $required" >&2; exit 1; }
 done
 grep -q 'suite-host.js' "$OUT/suite.html" || { echo "suite.html does not load suite-host.js" >&2; exit 1; }
 grep -q 'editor-host.js' "$OUT/editor.html" || { echo "editor.html does not load editor-host.js" >&2; exit 1; }
 grep -q 'ai/ai_init.mjs' "$OUT/editor.html" || { echo "editor.html does not mount the AI dock" >&2; exit 1; }
+grep -q 'settings/opencalc.mjs' "$OUT/editor.html" || { echo "editor.html does not mount the Settings dialog" >&2; exit 1; }
 test -d "$OUT/pkg" || { echo "no pkg" >&2; exit 1; }
 
 {
   echo "source: https://github.com/CasualOffice/opencalc"
   echo "commit: $PIN"
-  echo "patches: $(ls "$ROOT"/patches/opencalc/*.patch 2>/dev/null | xargs -n1 basename | paste -sd ', ' - 2>/dev/null || echo none) (hosts/opencalc, patches/opencalc, patches/opencalc/ai)"
+  echo "patches: $(ls "$ROOT"/patches/opencalc/*.patch 2>/dev/null | xargs -n1 basename | paste -sd ', ' - 2>/dev/null || echo none) (hosts/opencalc, hosts/settings, patches/opencalc, patches/opencalc/ai)"
   echo "built: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
 } > "$OUT/build-info.txt"
 cat "$OUT/build-info.txt"

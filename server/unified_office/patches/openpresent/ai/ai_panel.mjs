@@ -239,6 +239,20 @@ export function mountAssistant(adapter) {
     }
   }
 
+  /// Opens the provider form even while the dock is shut: the Settings dialog's
+  /// AI page reaches it through `startAssistant()`, so one provider editor serves
+  /// both entry points.
+  function openSettings() {
+    // Called from the provider button inside the dock and from the shared
+    // Settings dialog outside it, so the dock is shown first either way.
+    open();
+    ensureProviders();
+    settings.hidden = false;
+    settingsDialog.open();
+    settings.scrollIntoView({ block: "nearest" });
+    reflectNote();
+  }
+
   function addTurn(role) {
     const turn = el("div", "casual-ai-turn");
     turn.dataset.role = role;
@@ -372,12 +386,7 @@ export function mountAssistant(adapter) {
 
   rail.addEventListener("click", open);
   closeBtn.addEventListener("click", close);
-  settingsBtn.addEventListener("click", () => {
-    ensureProviders();
-    settings.hidden = false;
-    settingsDialog.open();
-    reflectNote();
-  });
+  settingsBtn.addEventListener("click", openSettings);
   send.addEventListener("click", () => void sendTurn());
   stop.addEventListener("click", () => controller?.abort());
   input.addEventListener("keydown", (event) => {
@@ -405,5 +414,5 @@ export function mountAssistant(adapter) {
   });
 
   reflectNote();
-  return { open, close };
+  return { open, close, openSettings };
 }

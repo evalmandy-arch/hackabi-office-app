@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Builds the OpenDoc editor (pinned commit + host-I/O patch) into the Suite's
+# Builds the OpenDoc editor (pinned commit + host patches) into the Suite's
 # unified static assets: server/suite/public/unified/opendoc/.
 #
 # Why not their `webapp/build.sh`: their script also builds the whole pages
 # site and runs every "committed artifact is fresh" gate. We ship the editor
 # only, so this does the two things we need, in order:
-#   1. verify the checkout against the pin, apply our patch;
+#   1. verify the checkout against the pin, apply our patches;
 #   2. run their exact `wasm-pack` command (the same CARGO_PROFILE_<..>_OPT_LEVEL=z
 #      their script sets, same crate, same features).
 # The PDF module (casual-doc-wasm-pdf, imported lazily on first PDF open) is

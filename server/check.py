@@ -41,10 +41,13 @@ for rel in EXPECTED:
         except SyntaxError as exc:
             sys.exit(f"syntax error in {rel}: {exc}")
 
-# The AI dock ships inside each engine tree: `unified_office/scripts/build-*.sh`
-# copy `patches/<engine>/ai/` in and wire one tag into the engine's own page.
-# The mount is a single line in a file nobody edits again, so losing it would
-# publish an editor with no assistant and no error anywhere. Fail the image.
+# The AI dock and the one Settings dialog ship inside each engine tree:
+# `unified_office/scripts/build-*.sh` copy `patches/<engine>/ai/` and
+# `hosts/settings/` in and wire one tag each into the engine's own page. The
+# mount is a single line in a file nobody edits again, so losing it would
+# publish an editor with no assistant, or with no Settings, and no error
+# anywhere. Fail the image.
+SETTINGS_ADAPTER = {"xlsx": "opencalc.mjs", "pptx": "openpresent.mjs"}
 for engine in ("xlsx", "pptx"):
     tree = ROOT / "public" / "unified" / engine
     wanted = ("ai/ai_init.mjs", "ai/ai_panel.mjs", "ai/ai_adapter.mjs", "ai/ai_dock.css")
@@ -54,6 +57,12 @@ for engine in ("xlsx", "pptx"):
     page = tree / "editor.html"
     if "ai/ai_init.mjs" not in page.read_text(encoding="utf-8"):
         sys.exit(f"engine AI not mounted in public/unified/{engine}/editor.html")
+    adapter = SETTINGS_ADAPTER[engine]
+    for rel in ("settings/settings.mjs", "settings/settings.css", f"settings/{adapter}"):
+        if not (tree / rel).is_file():
+            sys.exit(f"engine Settings missing: public/unified/{engine}/{rel}")
+    if f"settings/{adapter}" not in page.read_text(encoding="utf-8"):
+        sys.exit(f"engine Settings not mounted in public/unified/{engine}/editor.html")
 
 # The Sheets frame is OpenCalc's own page, not the element wrapper: the page is
 # what carries the AI dock, presence rail and ribbon. Its half of the host
@@ -70,6 +79,14 @@ if not (sheets_page.parent / "editor-host.js").is_file():
 # instead of writing to the host's Drive, so fail the image.
 if "__opencalcHostSave" not in (sheets_page.parent / "editor-host.js").read_text(encoding="utf-8"):
     sys.exit("xlsx editor-host.js does not install the host save hook")
+# The OpenCalc ribbon gives up after ~5 s of polling for the command layer and
+# leaves the frame with no ribbon at all (no QAT Save, no Share). The engine
+# build extends the wait; the check fails the image if the build artifact is
+# missing the extension.
+sheets_html = sheets_page.read_text(encoding="utf-8")
+if "++tries > 4000" not in sheets_html:
+    sys.exit("xlsx editor.html ribbon wait still gives up at 200 tries")
+
 boot = (ROOT / "sheets" / "boot.py").read_text(encoding="utf-8")
 for flag in ("ai_assist_enabled", "ai_assist_can_configure"):
     if flag not in boot:
@@ -93,6 +110,18 @@ if missing:
     sys.exit(f"opendoc writer engine missing: public/unified/opendoc/{', '.join(missing)}")
 if "share-provider.js" not in (writer / "editor.html").read_text(encoding="utf-8"):
     sys.exit("opendoc writer engine missing share-provider.js in editor.html")
+# The engine looks its Save control up by id (`main.js`'s `saveBtn`) and had no
+# element by that name, so the one action a person reaches for without opening
+# File did not exist. Losing the control is losing Save on the toolbar.
+if 'id="save"' not in (writer / "editor.html").read_text(encoding="utf-8"):
+    sys.exit("opendoc writer engine has no toolbar Save control")
+
+# The gear and File > Options must open the shared Settings dialog, not the
+# engine's older local panel. Both are one-line delegations applied by patch.
+for engine, rel in (("xlsx", "editor.core.js"), ("pptx", "ribbon.js")):
+    tree = ROOT / "public" / "unified" / engine
+    if "__suiteSettings" not in (tree / rel).read_text(encoding="utf-8"):
+        sys.exit(f"public/unified/{engine}/{rel} does not open the shared Settings dialog")
 
 try:
     import reportlab
