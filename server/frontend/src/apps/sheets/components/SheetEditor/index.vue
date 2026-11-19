@@ -6290,14 +6290,16 @@ function toggleShowFormulas() {
 @media (max-width: 720px) {
   .sn-topbar,
   .sn-toolbar,
-  .sn-formula-bar {
+  .sn-formula-bar,
+  .sn-bottom {
     overflow-x: auto;
     scrollbar-width: none;
     scroll-snap-type: x proximity;
   }
   .sn-topbar::-webkit-scrollbar,
   .sn-toolbar::-webkit-scrollbar,
-  .sn-formula-bar::-webkit-scrollbar { display: none; }
+  .sn-formula-bar::-webkit-scrollbar,
+  .sn-bottom::-webkit-scrollbar { display: none; }
   .sn-topbar-right { flex: none; }
   .sn-topbar-left  { flex: none; }
 }
