@@ -12,6 +12,9 @@
     "allowMixedContent": false
   },
   "plugins": {
+    "App": {
+      "disableBackButtonHandler": true
+    },
     "SplashScreen": {
       "launchAutoHide": true,
       "launchShowDuration": 600,

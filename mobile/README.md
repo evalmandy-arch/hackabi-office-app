@@ -40,9 +40,16 @@ The tasks are spawned by a single manifest entry,
 `<activity android:name=".AppTaskActivity">`, with `launchMode="standard"` and
 started with `FLAG_ACTIVITY_NEW_TASK | FLAG_ACTIVITY_MULTIPLE_TASK`, each task
 pinned to a route and labelled through `ActivityManager.TaskDescription`. The
-page's DownloadListener applies to them all (see `DownloadBridge`), and the
-Back button minimises the task to the tray; Back with no history steps back
-through the SPA.
+page's DownloadListener applies to them all (see `DownloadBridge`).
+
+The window paints edge-to-edge on Android 15/16 (there is no opt-out on
+Android 16), so `SuiteChrome.installEdgeToEdgeBars` fits the content between
+the system bars itself — the book-ends are the window background (white) with
+dark glyphs. Back is answered on the native side (`SuiteChrome.installBackGesture`):
+step through the WebView's history, then minimise the launcher task or finish
+the app task (the launcher is the task below), so back never dead-ends.
+`capacitor.config.json` also sets `App.disableBackButtonHandler` so Capacitor's
+JS-level back handler cannot consume the gesture before the native one sees it.
 
 To test the new behaviour locally: open the launcher, tap each tile, and
 confirm that each app opens in a new destination; switch via Recents in the
@@ -60,7 +67,7 @@ Evaluation and constraints: `server/unified_office/docs/CURRENT-ENGINES-MOBILE.m
 | Share sheet (`ACTION_SEND`, `ACTION_SEND_MULTIPLE`) | same manifest |
 | Upload shared files to Drive, then open the file | `SuiteNativePlugin.java` + `server/frontend/src/utils/native.ts` |
 | Deep links (`hackabi://file/…`, `hackabi:///writer/docx/…`) | `src/utils/deepLink.ts` (tested), `App.appUrlOpen`, `App.getLaunchUrl` |
-| Hardware back → SPA history → tray | `App.backButton` + `App.minimizeApp` |
+| Hardware back -> WebView history -> leave | SuiteChrome.installBackGesture (native) |
 | Downloads with the session cookie | `MainActivity.java` `DownloadListener` + `SuiteNativePlugin.download` |
 | Camera/mic for Meet, file chooser, safe areas | Capacitor's `BridgeWebChromeClient` + plugins |
 

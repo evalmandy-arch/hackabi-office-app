@@ -13,11 +13,12 @@
         <item name="windowActionBar">false</item>
         <item name="windowNoTitle">true</item>
         <item name="android:background">@null</item>
-        <!-- The app targets SDK 36: without these, the status bar and the
-             navigation bar are drawn ON TOP of the page. These opt the app back
-             out into the legacy inset layout the editors were designed for,
-             and match the navy-on-white page chrome underneath them. -->
-        <item name="android:fitsSystemWindows">true</item>
+        <!-- The app targets SDK 36, where every app draws under the system bars by
+             default (Android 16 offers no opt-out). The shell fits its own
+             content to the bars; the areas behind them show this window
+             background — white, with the system bars painted white and their
+             glyphs dark, matching the page chrome underneath. -->
+        <item name="android:windowBackground">@android:color/white</item>
         <item name="android:statusBarColor">@android:color/white</item>
         <item name="android:navigationBarColor">@android:color/white</item>
         <item name="android:windowLightStatusBar">true</item>

@@ -4,8 +4,6 @@ import android.app.ActivityManager;
 import android.os.Build;
 import android.os.Bundle;
 
-import androidx.core.view.WindowCompat;
-
 import com.getcapacitor.BridgeActivity;
 import com.getcapacitor.CapConfig;
 
@@ -24,6 +22,10 @@ import org.json.JSONObject;
  *
  * The route is a path on this site's origin, never an arbitrary URL (the
  * plugin validates it again): every task loads the same host the launcher does.
+ *
+ * The window draws behind the system bars (Android 15+ default, no opt-out on
+ * Android 16), so the edge-to-edge fit — and the back gesture: step through the
+ * WebView, then close the task — are installed in {@link SuiteChrome}.
  */
 public class AppTaskActivity extends BridgeActivity {
     public static final String EXTRA_URL = "org.hackabi.suite.EXTRA_URL";
@@ -36,14 +38,11 @@ public class AppTaskActivity extends BridgeActivity {
         String title = getIntent().getStringExtra(EXTRA_TITLE);
         this.config = taskConfig(url);
         setTaskLabel(title == null || title.isEmpty() ? "Home Office" : title);
-        // The task is a full window, not a shout-through: ask the platform to
-        // bound the content to the system bars, so the page doesn't run into
-        // the status and gesture/nav bars. Same fix as the launcher.
-        WindowCompat.setDecorFitsSystemWindows(getWindow(), true);
         // Same web layer, plugins and session as the launcher.
         registerPlugin(SuiteNativePlugin.class);
         super.onCreate(savedInstanceState);
-        WindowCompat.setDecorFitsSystemWindows(getWindow(), true);
+        SuiteChrome.installEdgeToEdgeBars(this);
+        SuiteChrome.installBackGesture(this);
         DownloadBridge.install(this);
     }
 
