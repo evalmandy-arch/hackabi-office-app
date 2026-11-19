@@ -4,6 +4,8 @@ import android.app.ActivityManager;
 import android.os.Build;
 import android.os.Bundle;
 
+import androidx.core.view.WindowCompat;
+
 import com.getcapacitor.BridgeActivity;
 import com.getcapacitor.CapConfig;
 
@@ -34,6 +36,10 @@ public class AppTaskActivity extends BridgeActivity {
         String title = getIntent().getStringExtra(EXTRA_TITLE);
         this.config = taskConfig(url);
         setTaskLabel(title == null || title.isEmpty() ? "Home Office" : title);
+        // The task is a full window, not a shout-through: ask the platform to
+        // bound the content to the system bars, so the page doesn't run into
+        // the status and gesture/nav bars. Same fix as the launcher.
+        WindowCompat.setDecorFitsSystemWindows(getWindow(), true);
         // Same web layer, plugins and session as the launcher.
         registerPlugin(SuiteNativePlugin.class);
         super.onCreate(savedInstanceState);

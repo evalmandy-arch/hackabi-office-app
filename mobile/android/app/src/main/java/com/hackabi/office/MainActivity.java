@@ -3,6 +3,8 @@ package com.hackabi.office;
 import android.content.Intent;
 import android.os.Bundle;
 
+import androidx.core.view.WindowCompat;
+
 import com.getcapacitor.BridgeActivity;
 import com.getcapacitor.PluginHandle;
 
@@ -25,6 +27,13 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
+        // The app targets SDK 36, where every app draws under the system bars by
+        // default (edge-to-edge). The editors don't cover the status bar or the
+        // navigation bar — they used to, because nobody opted back out — so we
+        // ask the window to bound the content to the bars instead of painting
+        // underneath them. The bars are coloured to match the page chrome
+        // (`@color/colorWhite`, dark glyphs) rather than the navy splash.
+        WindowCompat.setDecorFitsSystemWindows(getWindow(), true);
         // Must be registered before super.onCreate(): BridgeActivity reads it
         // when it builds the bridge.
         registerPlugin(SuiteNativePlugin.class);

@@ -173,8 +173,15 @@ export async function initNativeApp(router: Router): Promise<void> {
   // Android hardware/task back: step back through the SPA, and at the root go
   // to the tray instead of closing the app (the promise the old shell made; a
   // user never loses their place by tapping Back once too often).
-  listen(app, 'backButton', () => {
-    if (router.options.history.state.back != null) {
+  //
+  // History entries may carry no `back` link (fresh deep link into `xlsx/<id>`
+  // or `docx/<id>`) — historically `history.state` was outright null on those,
+  // which threw through this handler and dropped the tap. Always fall through
+  // to minimise in that case.
+  listen(app, 'backButton', (event) => {
+    void event
+    const state = (router.options.history as unknown as { state?: { back?: unknown } | null } | undefined)?.state
+    if (state && typeof state.back === 'string' && state.back.length > 0) {
       router.back()
       return
     }
