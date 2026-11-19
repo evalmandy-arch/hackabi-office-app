@@ -38,6 +38,11 @@ public class MainActivity extends BridgeActivity {
         // when it builds the bridge.
         registerPlugin(SuiteNativePlugin.class);
         super.onCreate(savedInstanceState);
+        // Called again after super.onCreate: the splash library flips the window
+        // to `postSplashScreenTheme` during it, and we want the layout that the
+        // still-fully-initialized activity is wearing now to be the one we asked
+        // to fit the system bars.
+        WindowCompat.setDecorFitsSystemWindows(getWindow(), true);
         DownloadBridge.install(this);
     }
 

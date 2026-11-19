@@ -43,6 +43,7 @@ public class AppTaskActivity extends BridgeActivity {
         // Same web layer, plugins and session as the launcher.
         registerPlugin(SuiteNativePlugin.class);
         super.onCreate(savedInstanceState);
+        WindowCompat.setDecorFitsSystemWindows(getWindow(), true);
         DownloadBridge.install(this);
     }
 
