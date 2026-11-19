@@ -1,0 +1,42 @@
+diff --git a/webapp/ribbon.js b/webapp/ribbon.js
+index 9bd5246..59ccaf4 100644
+--- a/webapp/ribbon.js
++++ b/webapp/ribbon.js
+@@ -656,6 +656,37 @@ function optionsPage() {
+   row.appendChild(input);
+   you.appendChild(row);
+   wrap.appendChild(you);
++  // Who ships this build: the organisation and its address, not the engine's.
++  const about = h("div", "rb-section");
++  about.appendChild(h("h2", "rb-section-title", "About"));
++  const aboutRows = [
++    ["Organisation", () => h("span", null, "Hackabi")],
++    ["Web", () => {
++      const a = h("a", null, "office.hackabi.com");
++      a.href = "https://office.hackabi.com";
++      a.target = "_blank";
++      a.rel = "noreferrer noopener";
++      return a;
++    }],
++    ["Version", () => {
++      const value = h("span", null, "Apache-2.0");
++      fetch("build-info.txt", { cache: "no-store" })
++        .then((response) => (response.ok ? response.text() : ""))
++        .then((text) => {
++          const commit = /^commit:\s*([0-9a-f]{7,40})/mi.exec(text || "");
++          value.textContent = commit ? `build ${commit[1].slice(0, 12)} · Apache-2.0` : "Apache-2.0";
++        })
++        .catch(() => { value.textContent = "Apache-2.0"; });
++      return value;
++    }],
++  ];
++  for (const [label, make] of aboutRows) {
++    const line = h("div", "rb-option-row");
++    line.appendChild(h("span", null, label));
++    line.appendChild(make());
++    about.appendChild(line);
++  }
++  wrap.appendChild(about);
+   return wrap;
+ }
+ 

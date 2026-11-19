@@ -37,6 +37,44 @@ for patch in "$ROOT"/patches/opendoc/*.patch; do
   git -C "$WORK" apply --check "$patch"
   git -C "$WORK" apply "$patch"
 done
+# The build must be the pin plus our patches and nothing else: anything else
+# in the tree rides into production silently. The patches' own new files show
+# as untracked, so the check compares against the set the patches name.
+python3 - "$WORK" "$ROOT/patches/opendoc" <<'PY'
+import subprocess
+import sys
+from pathlib import Path
+
+work, patches = Path(sys.argv[1]), Path(sys.argv[2])
+expected = set()
+for patch in sorted(patches.glob("*.patch")):
+    out = subprocess.run(["git", "apply", "--numstat", str(patch)],
+                         capture_output=True, text=True, check=True).stdout
+    for line in out.splitlines():
+        if not line.strip():
+            continue
+        path = line.split(None, 2)[2]
+        expected.add(path)
+
+status = subprocess.run(["git", "-C", str(work), "status", "--porcelain", "-uall"],
+                        capture_output=True, text=True, check=True).stdout
+actual = set()
+for line in status.splitlines():
+    if not line.strip():
+        continue
+    path = line[3:]
+    if " -> " in path:
+        path = path.split(" -> ", 1)[1]
+    actual.add(path)
+
+unexpected = sorted(actual - expected)
+if unexpected:
+    print("build tree carries more than the pin plus our patches:", file=sys.stderr)
+    for path in unexpected:
+        print(f"  {path}", file=sys.stderr)
+    raise SystemExit(1)
+print("build tree carries the pin plus only our patches")
+PY
 
 echo "== build main wasm engine (release, opt-level=z like upstream) =="
 cd "$WORK/webapp"

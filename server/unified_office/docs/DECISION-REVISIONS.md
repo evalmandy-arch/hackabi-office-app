@@ -86,6 +86,9 @@
 
 ## ADR-REV-012 - The engines own the chrome; Suite owns the Drive write
 
+**Status:** superseded in part by ADR-REV-013 (2026-11-19): the shared
+`hosts/settings/` dialog is removed; About now names Hackabi.
+
 **Decision:** the Suite host toolbar in the three engine pages is deleted. Each editor exposes its own actions the way OpenPresent already did - the engine's header QAT (Save / Undo / Redo) and engine-side controls (Share, Comments, Editing, Present, AI dock, ribbon). The Suite page still owns Drive permissions, the conflict check, the reload banner and the beforeunload guard; it no longer draws a header. Doc's Settings dialog is the product's one Settings surface: the same six pages (General, Proofing, AutoCorrect, Saving, AI and add-ins, About) are mounted inside Sheets and Slides by `hosts/settings/`, with a per-engine adapter. Save exists on all three engine headers.
 
 **Why:** the toolbar duplicated every engine's title-bar identity and (in all three) offered buttons the engine itself already carried - Present worked this way, and people who saw the pptx header asked for the same thing in Writer and Sheets. One chrome, one font, one Save, one Share, three surfaces. The same argument applies to preferences: Sheets had a small popover beside the gear and Slides had one backstage page, so one product asked one person to learn three places for one question. The wrapper Vue pages (`OpenCalcSheet` / `OpenDocDocument` / `OpenPresentDeck`) now render only the iframe plus the conflict, loading and error overlays; the titles moved to the engine headers, unchanged.
@@ -122,3 +125,56 @@
 **Verification:** `check.py` gates the host-save hook, the ribbon wait, Doc's Save control, the six-page Settings mount and the OpenCalc/OpenPresent delegation to it. Browser verification of this revision before the engine deploy: no Suite band in any of the three pages; engine chrome and fonts everywhere; Sheets QAT Save reaches `save_xlsx` (200) and reports saved; Present Share creates a room; Writer Share creates a working room. The Settings dialog itself was exercised in a standalone harness (all six pages, roving-tab keyboard navigation, focus trap, theme/accent/reset taking effect, About reading the deployed `build-info.txt`); the in-engine mount is gated by the build and is confirmed in the deploy that follows. Two-browser Sheets/Slides sync remains the deployment item above.
 
 
+
+
+## ADR-REV-013 - About names the organisation; the engines keep their own Settings
+
+**Decision:** the shared `hosts/settings/` dialog is deleted. Sheets and Slides
+do not gain a Suite-authored Settings surface; they keep what their engines ship.
+In Sheets that is the gear popover plus `View > Theme` (the display option Excel
+and Sheets put in a View menu, with the accent swatches and its chrome chooser);
+in Slides it is File > Options (Appearance, Ribbon, Comments). Each of the three
+editors answers "who ships this build?" from its own surface instead of the
+engine's name:
+
+* OpenCalc's gear popover gains an About footer - organisation,
+  `office.hackabi.com`, the exact build someone reporting a problem may be
+  running, and Apache-2.0 - by `patches/opencalc/0003-about-hackabi.patch`.
+* OpenPresent's File > Options gains the same About section by
+  `patches/openpresent/0001-about-hackabi.patch`.
+* Doc keeps its engine-native Settings dialog whole (those are real controls:
+  Proofing, AutoCorrect, Saving, AI provider, About) and only its About panel
+  is reworded, by `patches/opendoc/0003-about-hackabi.patch`: Organisation
+  Hackabi, Web office.hackabi.com, Version (filled from the engine's own
+  `engineVersion()`), Licence Apache-2.0. The hidden `#aboutDialog` shows the
+  same facts.
+
+**Why:** the shared dialog drew four pages of "this editor does not do that"
+(Proofing, AutoCorrect, Add-ins, the AI status line) beside two real ones. Dead
+controls are what makes an app look unfinished, and every one of those pages
+could only ever be a sentence while the engines lack the feature; the engines
+already ship their own Settings surfaces, and good practice requires an honest
+About, not a second preferences surface to maintain in a fork. Doc's native
+dialog is untouched apart from About because every page on it works.
+
+**What was removed:** `hosts/settings/`, the Settings gates in `check.py` and
+`.github/workflows/engines.yml`, the delegation patches
+`patches/opencalc/0003-suite-settings.patch` and
+`patches/openpresent/0001-suite-settings.patch`. No engine behaviour changes;
+no page gains or loses a preference.
+
+**Kept deliberately:** Doc's six pages (real controls); the AI dock; Doc's own
+Save button (ADR-REV-012).
+
+**Verification:** all three About patches apply in build order after the
+existing patches on a clean checkout of each pin; `check.py` and
+`.github/workflows/engines.yml` gate the organisation line (`office.hackabi.com`)
+in xlsx's `editor.html`, pptx's `ribbon.js` and opendoc's `editor.html`. Confirmed
+live in the browser after the deploy (Sheets' gear, Slides' File > Options,
+Doc's Settings > About); until that deploy lands, the line is gated by the
+build and CI, not by a render check.
+
+**Known limits:** the Version line is best-effort. It is read from
+`build-info.txt` beside `editor.html` when served; a page served without it
+shows "Apache-2.0" rather than inventing a number. Doc's version row keeps the
+engine's own `engineVersion()` value.

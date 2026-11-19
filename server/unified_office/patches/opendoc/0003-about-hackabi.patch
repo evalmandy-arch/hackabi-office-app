@@ -1,0 +1,76 @@
+diff --git a/webapp/editor.html b/webapp/editor.html
+index 5226651..a85b7de 100644
+--- a/webapp/editor.html
++++ b/webapp/editor.html
+@@ -730,23 +730,20 @@
+                  version comes from the engine's own `engineVersion()`. -->
+             <section class="settings-page" id="settingsPageAbout" role="tabpanel" aria-labelledby="settingsTabAbout" data-settings-page="about" hidden>
+               <div class="settings-row">
+-                <div class="settings-row-label"><span class="settings-label" data-i18n="aboutDialog.engineVersion">Engine version</span></div>
+-                <div class="settings-row-control"><span id="settingsAboutVersion" class="settings-value">—</span></div>
++                <div class="settings-row-label"><span class="settings-label">Organisation</span></div>
++                <div class="settings-row-control"><span class="settings-value">Hackabi</span></div>
+               </div>
+               <div class="settings-row">
+-                <div class="settings-row-label"><span class="settings-label" data-i18n="aboutDialog.licence">Licence</span></div>
+-                <div class="settings-row-control"><span class="settings-value" data-i18n="aboutDialog.apache20">Apache-2.0</span></div>
++                <div class="settings-row-label"><span class="settings-label">Web</span></div>
++                <div class="settings-row-control"><a class="settings-value" href="https://office.hackabi.com" target="_blank" rel="noreferrer noopener">office.hackabi.com</a></div>
+               </div>
+               <div class="settings-row">
+-                <div class="settings-row-label"><span class="settings-label" data-i18n="aboutDialog.rendering">Rendering</span></div>
+-                <div class="settings-row-control"><span class="settings-value" data-i18n="settingsD3.renderingLocal">Local, on this device</span></div>
++                <div class="settings-row-label"><span class="settings-label">Version</span></div>
++                <div class="settings-row-control"><span id="settingsAboutVersion" class="settings-value"></span></div>
+               </div>
+               <div class="settings-row">
+-                <div class="settings-row-label"><span class="settings-label" data-i18n="settingsD3.links">Links</span></div>
+-                <div class="settings-row-control settings-links">
+-                  <a data-i18n="aboutDialog.sourceCode" href="https://github.com/CasualOffice/opendoc" rel="noreferrer noopener" target="_blank">Source code</a>
+-                  <a data-i18n="aboutDialog.reportIssue" href="https://github.com/CasualOffice/opendoc/issues" rel="noreferrer noopener" target="_blank">Report an issue</a>
+-                </div>
++                <div class="settings-row-label"><span class="settings-label">Licence</span></div>
++                <div class="settings-row-control"><span class="settings-value">Apache-2.0</span></div>
+               </div>
+             </section>
+           </div>
+@@ -2006,10 +2003,9 @@
+       <section class="dialog-card dialog-card-compact about-dialog">
+         <header class="dialog-head">
+           <div class="dialog-heading">
+-            <img class="about-mark" src="./opendoc-mark.svg" alt="" width="36" height="36" />
+             <div>
+-              <h2 data-i18n="aboutDialog.aboutOpendoc" id="aboutTitle">About OpenDoc</h2>
+-              <p data-i18n="aboutDialog.descriptionShort" id="aboutDescription">Apache-2.0, and it runs in this browser.</p>
++              <h2 id="aboutTitle">About Home Office</h2>
++              <p id="aboutDescription">Hackabi · office.hackabi.com</p>
+             </div>
+           </div>
+           <button data-about-dismiss data-i18n-title="aboutDialog.close.title" data-i18n-label="aboutDialog.closeAbout.label" id="aboutClose" type="button" class="dialog-close" title="Close" aria-label="Close about">
+@@ -2018,18 +2014,15 @@
+         </header>
+         <div class="dialog-body about-body">
+           <dl class="about-facts">
+-            <dt data-i18n="aboutDialog.engineVersion">Engine version</dt>
+-            <dd id="aboutVersion">—</dd>
+-            <dt data-i18n="aboutDialog.licence">Licence</dt>
+-            <dd data-i18n="aboutDialog.apache20">Apache-2.0</dd>
+-            <dt data-i18n="aboutDialog.rendering">Rendering</dt>
+-            <dd data-i18n="aboutDialog.localDocumentNeverLeaves">Local — the document never leaves this device</dd>
++            <dt>Organisation</dt>
++            <dd>Hackabi</dd>
++            <dt>Web</dt>
++            <dd><a href="https://office.hackabi.com" rel="noreferrer noopener" target="_blank">office.hackabi.com</a></dd>
++            <dt>Version</dt>
++            <dd id="aboutVersion"></dd>
++            <dt>Licence</dt>
++            <dd>Apache-2.0</dd>
+           </dl>
+-          <p class="about-links">
+-            <a data-i18n="aboutDialog.sourceCode" href="https://github.com/CasualOffice/opendoc" rel="noreferrer noopener" target="_blank">Source code</a>
+-            <a data-i18n="aboutDialog.licence2" href="https://github.com/CasualOffice/opendoc/blob/main/LICENSE" rel="noreferrer noopener" target="_blank">Licence</a>
+-            <a data-i18n="aboutDialog.reportIssue" href="https://github.com/CasualOffice/opendoc/issues" rel="noreferrer noopener" target="_blank">Report an issue</a>
+-          </p>
+         </div>
+         <!-- An action row, for the reason Keyboard shortcuts gained one
+              (HF-265 D3): a card with a body and no footer ends in content, and

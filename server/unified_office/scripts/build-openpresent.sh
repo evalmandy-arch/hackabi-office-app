@@ -10,9 +10,10 @@
 #
 # So the bridge is a script injected into its `editor.html` at build time
 # (`hosts/openpresent/suite-host.js`), exactly as `build-opendoc.sh` injects a
-# share provider. One patch (`patches/openpresent/`) makes File ▸ Options open
-# the shared Settings dialog; everything else in the upstream tree is untouched:
-# the hooks were built to be filled by a host.
+# share provider. One patch (`patches/openpresent/`) adds the About section to
+# File ▸ Options, where Doc and Sheets carry their organisation line; everything
+# else in the upstream tree is untouched: the hooks were built to be filled by a
+# host.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -71,6 +72,44 @@ for patch in "$ROOT"/patches/openpresent/*.patch; do
   git -C "$WORK" apply --check "$patch"
   git -C "$WORK" apply "$patch"
 done
+# The build must be the pin plus our patches and nothing else: anything else
+# in the tree rides into production silently. The patches' own new files show
+# as untracked, so the check compares against the set the patches name.
+python3 - "$WORK" "$ROOT/patches/openpresent" <<'PY'
+import subprocess
+import sys
+from pathlib import Path
+
+work, patches = Path(sys.argv[1]), Path(sys.argv[2])
+expected = set()
+for patch in sorted(patches.glob("*.patch")):
+    out = subprocess.run(["git", "apply", "--numstat", str(patch)],
+                         capture_output=True, text=True, check=True).stdout
+    for line in out.splitlines():
+        if not line.strip():
+            continue
+        path = line.split(None, 2)[2]
+        expected.add(path)
+
+status = subprocess.run(["git", "-C", str(work), "status", "--porcelain", "-uall"],
+                        capture_output=True, text=True, check=True).stdout
+actual = set()
+for line in status.splitlines():
+    if not line.strip():
+        continue
+    path = line[3:]
+    if " -> " in path:
+        path = path.split(" -> ", 1)[1]
+    actual.add(path)
+
+unexpected = sorted(actual - expected)
+if unexpected:
+    print("build tree carries more than the pin plus our patches:", file=sys.stderr)
+    for path in unexpected:
+        print(f"  {path}", file=sys.stderr)
+    raise SystemExit(1)
+print("build tree carries the pin plus only our patches")
+PY
 
 echo "== build wasm engine (release, target web) =="
 cd "$WORK"
@@ -118,42 +157,23 @@ mkdir -p "$OUT/ai"
 cp "$ROOT/patches/openpresent/ai/"*.mjs "$ROOT/patches/openpresent/ai/"*.css "$OUT/ai/"
 python3 "$ROOT/scripts/wire-ai-dock.py" "$OUT/editor.html"
 
-echo "== settings =="
-# The one Settings dialog all three editors share; this is the deck adapter.
-mkdir -p "$OUT/settings"
-cp "$ROOT/hosts/settings/"*.mjs "$ROOT/hosts/settings/"*.css "$OUT/settings/"
-python3 - "$OUT/editor.html" <<'PY'
-import sys
-from pathlib import Path
-
-path = Path(sys.argv[1])
-tag = '<script type="module" src="./settings/openpresent.mjs"></script>'
-text = path.read_text(encoding="utf-8")
-if tag not in text:
-    if "</body>" not in text:
-        raise SystemExit("editor.html has no </body>")
-    text = text.replace("</body>", f"  {tag}\n</body>", 1)
-    path.write_text(text, encoding="utf-8")
-print("   settings/openpresent.mjs injected into editor.html")
-PY
-
 echo "== gates =="
 for required in \
   editor.html editor.js editor.core.js suite-host.js presenter.html \
   editor.css ribbon.css pkg/casual_slide_wasm.js pkg/casual_slide_wasm_bg.wasm fonts \
-  ai/ai_init.mjs ai/ai_panel.mjs ai/ai_adapter.mjs ai/ai_dock.css \
-  settings/settings.mjs settings/openpresent.mjs settings/settings.css
+  ai/ai_init.mjs ai/ai_panel.mjs ai/ai_adapter.mjs ai/ai_dock.css
 do
   [ -e "$OUT/$required" ] || { echo "missing build output: $required" >&2; exit 1; }
 done
 grep -q 'suite-host.js' "$OUT/editor.html" || { echo "editor.html does not load suite-host.js" >&2; exit 1; }
 grep -q 'ai/ai_init.mjs' "$OUT/editor.html" || { echo "editor.html does not mount the AI dock" >&2; exit 1; }
-grep -q 'settings/openpresent.mjs' "$OUT/editor.html" || { echo "editor.html does not mount the Settings dialog" >&2; exit 1; }
+# The About section in File ▸ Options names the organisation, not the engine.
+grep -q 'office.hackabi.com' "$OUT/ribbon.js" || { echo "ribbon.js carries no Hackabi About line" >&2; exit 1; }
 
 {
   echo "source: https://github.com/CasualOffice/openpresent"
   echo "commit: $PIN"
-  echo "patches: $(ls "$ROOT"/patches/openpresent/*.patch 2>/dev/null | xargs -n1 basename | paste -sd ', ' - 2>/dev/null || echo none) (desktop hook, hosts/openpresent, hosts/settings, patches/openpresent/ai)"
+  echo "patches: $(ls "$ROOT"/patches/openpresent/*.patch 2>/dev/null | xargs -n1 basename | paste -sd ', ' - 2>/dev/null || echo none) (desktop hook, hosts/openpresent, patches/openpresent/ai)"
   echo "built: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
 } > "$OUT/build-info.txt"
 cat "$OUT/build-info.txt"

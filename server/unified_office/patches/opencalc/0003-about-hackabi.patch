@@ -1,0 +1,56 @@
+diff --git a/webapp/editor.core.js b/webapp/editor.core.js
+index 4b37e9f..209cc14 100644
+--- a/webapp/editor.core.js
++++ b/webapp/editor.core.js
+@@ -11732,6 +11732,18 @@ function wireSettings() {
+   if (accent) applyAccent(accent);
+   const savedScroll = parseFloat(localStorage.getItem("oc-scroll"));
+   setScroll(Number.isFinite(savedScroll) ? savedScroll : DEFAULT_SCROLL_DAMP, false);
++  // Who ships this build: the organisation above, its address and the exact
++  // build someone reporting a problem is running. Apache-2.0, as attribution.
++  const aboutVersion = byId("settingsAboutVersion");
++  if (aboutVersion) {
++    fetch("./build-info.txt", { cache: "no-store" })
++      .then((r) => (r.ok ? r.text() : ""))
++      .then((text) => {
++        const commit = /^commit:\s*([0-9a-f]{7,40})/mi.exec(text || "");
++        aboutVersion.textContent = commit ? `build ${commit[1].slice(0, 12)} · Apache-2.0` : "Apache-2.0";
++      })
++      .catch(() => { aboutVersion.textContent = "Apache-2.0"; });
++  }
+ }
+ 
+ // Seed a small demo workbook with formulas.
+diff --git a/webapp/editor.css b/webapp/editor.css
+index efbe1d2..3340b41 100644
+--- a/webapp/editor.css
++++ b/webapp/editor.css
+@@ -845,6 +845,11 @@ input.tb-size::placeholder, input.tb-font::placeholder { color: var(--oc-faint-t
+   max-height: calc(100vh - 32px); overflow-y: auto; overscroll-behavior: contain;
+ }
+ .settings-panel[hidden] { display: none; }
++/* Who ships this build, at the bottom of the gear popover. */
++.settings-about { padding-top: 10px; border-top: 1px solid var(--oc-border-color); font-size: 11.5px; line-height: 1.6; color: var(--oc-muted-text-color); }
++.settings-about a { color: var(--oc-accent-color); text-decoration: none; }
++.settings-about a:hover { text-decoration: underline; }
++.settings-about-build { font-family: var(--oc-mono-font-family); font-size: 11px; }
+ /* Anchored under the gear: the web page's own presentation, unchanged to look
+    at — same 230px, same rows. `translate` is cleared because `place()` has
+    measured a real top-left for it and a half-panel offset would move it off the
+diff --git a/webapp/editor.html b/webapp/editor.html
+index 4d0bd43..620cb94 100644
+--- a/webapp/editor.html
++++ b/webapp/editor.html
+@@ -181,6 +181,12 @@
+           <button data-c="#8b5cf6" style="background:#8b5cf6" aria-label="Violet"></button>
+         </span>
+       </div>
++      <!-- Who ships this build: the organisation and its address, then the exact
++           build someone reports. Not localised — one line, one owner. -->
++      <div class="settings-about" id="settingsAbout">
++        Hackabi · <a href="https://office.hackabi.com" target="_blank" rel="noreferrer noopener">office.hackabi.com</a><br />
++        <span class="settings-about-build" id="settingsAboutVersion">Apache-2.0</span>
++      </div>
+     </div>
+ 
+     <!-- Application menu bar (File/Edit/View/… ) — populated by buildMenuBar()

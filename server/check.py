@@ -41,13 +41,10 @@ for rel in EXPECTED:
         except SyntaxError as exc:
             sys.exit(f"syntax error in {rel}: {exc}")
 
-# The AI dock and the one Settings dialog ship inside each engine tree:
-# `unified_office/scripts/build-*.sh` copy `patches/<engine>/ai/` and
-# `hosts/settings/` in and wire one tag each into the engine's own page. The
+# The AI dock ships inside each engine tree: `unified_office/scripts/build-*.sh`
+# copy `patches/<engine>/ai/` in and wire one tag into the engine's own page. The
 # mount is a single line in a file nobody edits again, so losing it would
-# publish an editor with no assistant, or with no Settings, and no error
-# anywhere. Fail the image.
-SETTINGS_ADAPTER = {"xlsx": "opencalc.mjs", "pptx": "openpresent.mjs"}
+# publish an editor with no assistant and no error anywhere. Fail the image.
 for engine in ("xlsx", "pptx"):
     tree = ROOT / "public" / "unified" / engine
     wanted = ("ai/ai_init.mjs", "ai/ai_panel.mjs", "ai/ai_adapter.mjs", "ai/ai_dock.css")
@@ -57,12 +54,12 @@ for engine in ("xlsx", "pptx"):
     page = tree / "editor.html"
     if "ai/ai_init.mjs" not in page.read_text(encoding="utf-8"):
         sys.exit(f"engine AI not mounted in public/unified/{engine}/editor.html")
-    adapter = SETTINGS_ADAPTER[engine]
-    for rel in ("settings/settings.mjs", "settings/settings.css", f"settings/{adapter}"):
-        if not (tree / rel).is_file():
-            sys.exit(f"engine Settings missing: public/unified/{engine}/{rel}")
-    if f"settings/{adapter}" not in page.read_text(encoding="utf-8"):
-        sys.exit(f"engine Settings not mounted in public/unified/{engine}/editor.html")
+    # About (the gear in Sheets, File ▸ Options in Slides) names the
+    # organisation, not the engine. Losing it ships an editor that never says
+    # who made it.
+    about_target = "editor.html" if engine == "xlsx" else "ribbon.js"
+    if "office.hackabi.com" not in (tree / about_target).read_text(encoding="utf-8"):
+        sys.exit(f"{about_target} does not carry the Hackabi About line")
 
 # The Sheets frame is OpenCalc's own page, not the element wrapper: the page is
 # what carries the AI dock, presence rail and ribbon. Its half of the host
@@ -116,12 +113,10 @@ if "share-provider.js" not in (writer / "editor.html").read_text(encoding="utf-8
 if 'id="save"' not in (writer / "editor.html").read_text(encoding="utf-8"):
     sys.exit("opendoc writer engine has no toolbar Save control")
 
-# The gear and File > Options must open the shared Settings dialog, not the
-# engine's older local panel. Both are one-line delegations applied by patch.
-for engine, rel in (("xlsx", "editor.core.js"), ("pptx", "ribbon.js")):
-    tree = ROOT / "public" / "unified" / engine
-    if "__suiteSettings" not in (tree / rel).read_text(encoding="utf-8"):
-        sys.exit(f"public/unified/{engine}/{rel} does not open the shared Settings dialog")
+# Doc's Settings dialog carries the same organisation line instead of the
+# engine's: About in all three editors names Hackabi, not the engine.
+if "office.hackabi.com" not in (writer / "editor.html").read_text(encoding="utf-8"):
+    sys.exit("public/unified/opendoc/editor.html does not carry the Hackabi About line")
 
 try:
     import reportlab
