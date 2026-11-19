@@ -125,7 +125,7 @@
 
 							<!-- Delete button for custom images -->
 							<div v-if="option.isCustom" @click.stop="handleDeleteCustomImage(option.name)"
-								class="absolute top-1 right-1 w-5 h-5 bg-surface-gray-5 rounded-full flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer hover:bg-surface-gray-6">
+								class="absolute top-1 right-1 w-5 h-5 bg-surface-gray-5 rounded-full flex items-center justify-center opacity-0 group-hover:opacity-100 [@media(hover:none)]:opacity-100 transition-opacity cursor-pointer hover:bg-surface-gray-6">
 								<lucide-x class="w-3 h-3 text-ink-gray-9" />
 							</div>
 						</div>

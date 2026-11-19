@@ -106,7 +106,7 @@
             <LucideChevronRight
               v-if="canExpand(row)"
               class="absolute inset-0 size-4 text-ink-gray-7 transition-transform duration-150"
-              :class="isExpanded(row) ? '' : 'opacity-0 group-hover:opacity-100'"
+              :class="isExpanded(row) ? '' : 'opacity-0 group-hover:opacity-100 [@media(hover:none)]:opacity-100'"
               :style="{ transform: `rotate(${isExpanded(row) ? 90 : 0}deg)` }"
             />
           </div>

@@ -48,7 +48,7 @@
                         node.label }}<span v-if="entities[0].folder === node.value" class="text-ink-gray-5 font-normal">
                         (current)</span></span>
                     <Button v-if="entities[0].folder !== node.value"
-                      class="shrink-0 opacity-0 group-hover:opacity-100" variant="ghost" @click.stop="
+                      class="shrink-0 opacity-0 group-hover:opacity-100 [@media(hover:none)]:opacity-100" variant="ghost" @click.stop="
                         () => {
                           node.children.push({
                             parent: node.value,

@@ -9,7 +9,10 @@ import { ref } from 'vue'
 // Which is why this is for STRUCTURE — which tree to mount, which route to take — and not for
 // sizing. Tailwind's `max-sm:` keys on the same 640px but follows the viewport live, so a
 // component that sizes itself from this ref ends up disagreeing with the one next to it after a
-// resize. The mobile steps live in src/index.css.
+// resize. For sizing, see src/index.css (touch-action/overscroll/tap-highlight) and the
+// `[@media(hover:none)]:visible|[:opacity-100]` pattern on hover-only controls in components
+// (mail, drive, meet, calendar) — the pattern is already applied suite-wide; checklist lives
+// in docs/MOBILE-AUDIT.md §"Applied".
 //
 // Shared rather than per-app: mail owned the only copy, so the calendar had no way to ask and
 // rendered its desktop event panel at every width. (meet still has its own in utils/device.ts.)

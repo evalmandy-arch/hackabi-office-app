@@ -52,7 +52,7 @@
 						variant="ghost"
 						size="xs"
 						icon="lucide-pin-off"
-						class="!bg-surface-gray-1 !text-ink-gray-5 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 hover:!bg-surface-gray-3 hover:!text-ink-gray-8"
+						class="!bg-surface-gray-1 !text-ink-gray-5 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 hover:!bg-surface-gray-3 hover:!text-ink-gray-8 [@media(hover:none)]:opacity-100"
 						label="Unpin"
 						tooltip="Unpin message"
 						@click.stop="emit('unpin')"
@@ -128,7 +128,7 @@
 											:icon="isPinned(message) ? 'lucide-pin-off' : 'lucide-pin'"
 											:class="[
 												'absolute -top-2.5 -right-2.5 !rounded-full border border-outline-gray-2 !bg-surface-gray-1 !p-0 !text-ink-gray-5 shadow-sm hover:!bg-surface-gray-2 hover:!text-ink-gray-8',
-												isPinned(message) ? '!opacity-100' : 'opacity-0 group-hover:opacity-100',
+												isPinned(message) ? '!opacity-100' : 'opacity-0 group-hover:opacity-100 [@media(hover:none)]:opacity-100',
 											]"
 											:label="isPinned(message) ? 'Unpin message' : 'Pin message'"
 											:tooltip="isPinned(message) ? 'Unpin message' : 'Pin message'"
