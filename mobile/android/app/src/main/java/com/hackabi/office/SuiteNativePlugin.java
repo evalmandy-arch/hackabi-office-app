@@ -42,8 +42,17 @@ import java.util.Locale;
 @CapacitorPlugin(name = "SuiteNative")
 public class SuiteNativePlugin extends Plugin {
 
-    private static final String BASE = "https://office.hackabi.com";
-    private static final String UPLOAD_URL = BASE + "/api/method/suite.drive.api.files.upload_file";
+    private static final String FALLBACK_BASE = "https://office.hackabi.com";
+    private String resolvedOrigin;
+
+    /** The origin this package is configured to serve (per flavor, via capacitor.config.json). */
+    private String origin() {
+        if (resolvedOrigin == null) {
+            resolvedOrigin = SuiteConfig.origin(getContext().getAssets());
+            if (resolvedOrigin == null || resolvedOrigin.isEmpty()) resolvedOrigin = FALLBACK_BASE;
+        }
+        return resolvedOrigin;
+    }
 
     /** Files that arrived with "Open with" or the Share sheet, if any. */
     @PluginMethod
@@ -112,7 +121,7 @@ public class SuiteNativePlugin extends Plugin {
         try {
             android.app.DownloadManager.Request req =
                     new android.app.DownloadManager.Request(Uri.parse(url));
-            String cookie = CookieManager.getInstance().getCookie(BASE);
+            String cookie = CookieManager.getInstance().getCookie(origin());
             if (cookie != null) req.addRequestHeader("Cookie", cookie);
             req.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, name);
             req.setNotificationVisibility(
@@ -146,6 +155,37 @@ public class SuiteNativePlugin extends Plugin {
             return;
         }
         notifyListeners("shareReceived", data);
+    }
+
+    /**
+     * Launch another app of this workspace as its own Android task.
+     *
+     * openApp({ route: "/sheets", name: "sheets", title: "Sheets" })
+     *   starts a fresh task of {@link AppTaskActivity} pinned to that path on
+     *   this site's origin, labelled "Sheets" in Recents. One WebView each,
+     *   one shared login session; the shell schedules a genuinely separate
+     *   app-shaped destination — the user minimises, switches between and
+     *   co-uses them concurrently.
+     *
+     * Validation mirrors the web rule: a single path segment, whole host is
+     * this origin's, no scheme, no credentials, no arbitrary classes.
+     */
+    @PluginMethod
+    public void openApp(PluginCall call) {
+        String route = call.getString("route");
+        String title = call.getString("title", "Home Office");
+        if (route == null || route.isEmpty() || route.length() > 4096
+                || !route.startsWith("/") || route.indexOf(':') >= 0) {
+            call.reject("route must be a path on this site");
+            return;
+        }
+        Intent intent = new Intent(getContext(), AppTaskActivity.class);
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_MULTIPLE_TASK);
+        intent.putExtra(AppTaskActivity.EXTRA_URL, origin() + route);
+        intent.putExtra(AppTaskActivity.EXTRA_TITLE,
+                title == null || title.isEmpty() ? "Home Office" : title);
+        getContext().startActivity(intent);
+        call.resolve();
     }
 
     // ------------------------------------------------------------------ //
@@ -205,7 +245,7 @@ public class SuiteNativePlugin extends Plugin {
         try {
             String name = displayName(uri);
             String boundary = "----hackabi" + System.currentTimeMillis();
-            conn = (HttpURLConnection) new URL(UPLOAD_URL).openConnection();
+            conn = (HttpURLConnection) new URL(origin() + "/api/method/suite.drive.api.files.upload_file").openConnection();
             conn.setRequestMethod("POST");
             conn.setDoOutput(true);
             conn.setConnectTimeout(30000);
@@ -213,7 +253,7 @@ public class SuiteNativePlugin extends Plugin {
             conn.setRequestProperty("Content-Type", "multipart/form-data; boundary=" + boundary);
             conn.setRequestProperty("Accept", "application/json");
 
-            String cookie = CookieManager.getInstance().getCookie(BASE);
+            String cookie = CookieManager.getInstance().getCookie(origin());
             if (cookie != null) conn.setRequestProperty("Cookie", cookie);
             if (csrf != null && !csrf.isEmpty()) conn.setRequestProperty("X-Frappe-CSRF-Token", csrf);
 

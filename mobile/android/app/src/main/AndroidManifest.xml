@@ -78,6 +78,20 @@
 
         </activity>
 
+        <!-- Another app of this workspace, started by SuiteNativePlugin.openApp
+             with EXTRA_URL/EXTRA_TITLE. One class; Android spawns a separate task
+             per call (new task + multiple), labelled by the intent extra, and
+             Recents shows it as its own card beside the launcher task. -->
+        <activity
+            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|locale|smallestScreenSize|screenLayout|uiMode|navigation|density"
+            android:name=".AppTaskActivity"
+            android:label="@string/app_name"
+            android:theme="@style/AppTheme.NoActionBarLaunch"
+            android:launchMode="standard"
+            android:taskAffinity="org.hackabi.suite.task.app"
+            android:excludeFromRecents="false"
+            android:exported="false" />
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"

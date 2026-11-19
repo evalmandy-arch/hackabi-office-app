@@ -73,7 +73,7 @@ for patch in "$ROOT"/patches/openpresent/*.patch; do
 done
 # The build must be the pin plus our patches and nothing else: anything else
 # in the tree rides into production silently. The patches' own new files show
-# as untracked, so the check compares against the set the patches name.
+# as untracked, so the check compares against the set the patch headers name.
 python3 - "$WORK" "$ROOT/patches/openpresent" <<'PY'
 import subprocess
 import sys
@@ -82,13 +82,14 @@ from pathlib import Path
 work, patches = Path(sys.argv[1]), Path(sys.argv[2])
 expected = set()
 for patch in sorted(patches.glob("*.patch")):
-    out = subprocess.run(["git", "apply", "--numstat", str(patch)],
-                         capture_output=True, text=True, check=True).stdout
-    for line in out.splitlines():
-        if not line.strip():
+    for line in patch.read_bytes().splitlines():
+        if not line.startswith(b"diff --git "):
             continue
-        path = line.split(None, 2)[2]
-        expected.add(path)
+        parts = line.split()
+        for p in (parts[-1], parts[2] if len(parts) > 2 else b""):
+            path = p[2:] if p.startswith((b"a/", b"b/")) else p
+            if path:
+                expected.add(path.decode())
 
 status = subprocess.run(["git", "-C", str(work), "status", "--porcelain", "-uall"],
                         capture_output=True, text=True, check=True).stdout

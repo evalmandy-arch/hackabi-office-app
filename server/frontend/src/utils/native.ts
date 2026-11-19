@@ -29,6 +29,7 @@ import { parseDeepLink } from '@/utils/deepLink'
 type SharedItem = { name?: string; uri?: string }
 type UploadedFile = { name?: string; fileName?: string }
 type UploadResult = { uploaded?: number; failed?: number; files?: UploadedFile[]; error?: string }
+type OpenAppOptions = { route: string; name?: string; title?: string }
 type ListenerHandle = { remove: () => void | Promise<void> }
 
 type NativePlugin = {
@@ -40,6 +41,7 @@ type NativePlugin = {
   getLaunchUrl?: () => Promise<{ url?: string } | null | undefined>
   pendingShare?: () => Promise<{ items?: SharedItem[] } | null | undefined>
   uploadPending?: (options: { csrfToken: string }) => Promise<UploadResult>
+  openApp?: (options: OpenAppOptions) => Promise<void> | void
 }
 
 type CapacitorGlobal = {
@@ -56,6 +58,27 @@ function capacitor(): CapacitorGlobal | null {
 /** True only inside the installed app, never in a browser tab. */
 export function isNativeApp(): boolean {
   return capacitor() !== null
+}
+
+/**
+ * Launch another app inside the installed shell: a separate Android task
+ * pinned to `route`, labelled `title`, with the usual minimize/switch/recents
+ * treatment and one shared login session. Returns false in a browser so the
+ * caller can fall back to `window.open`.
+ *
+ * The route is validated here and again on the native side: only paths on
+ * this site may start a task, never an arbitrary URL.
+ */
+export function openNativeApp(options: OpenAppOptions): boolean {
+  if (!options.route.startsWith('/') || options.route.includes('://')) return false
+  const suite = plugin('SuiteNative')
+  if (typeof suite?.openApp !== 'function') return false
+  try {
+    void suite.openApp(options)
+    return true
+  } catch {
+    return false
+  }
 }
 
 function plugin(name: string): NativePlugin | null {

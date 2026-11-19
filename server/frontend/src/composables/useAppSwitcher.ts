@@ -3,16 +3,22 @@ import { useRouter, type Router } from 'vue-router'
 
 import { getAppSwitcherItems } from '@/apps/registry'
 import { translate as __ } from '@/boot/translation'
+import { openNativeApp } from '@/utils/native'
 
 import type { SuiteAppSwitcherItem } from '@/apps/registry'
 
 /**
- * Leave for another app. The suite apps share this SPA, so the router takes
- * you there; Desk is a separate page, so the browser does. Shared by the
- * desktop sidebar's Apps menu and the phone's Apps sheet.
+ * Leave for another app. The apps share this SPA on the web, but every launch
+ * is its own destination anyway: a new browser tab, or a separate task inside
+ * the installed Android shell (AppTaskActivity) that you minimise, switch to
+ * and use side by side with the rest, one login session. Desk is a separate
+ * page; it opens in that destination as well.
  */
-export const openApp = (router: Router, app: SuiteAppSwitcherItem) =>
-	app.spa ? router.push(app.route) : window.location.assign(app.route)
+export const openApp = (router: Router, app: SuiteAppSwitcherItem) => {
+  void router
+  if (openNativeApp({ route: app.route, name: app.name, title: app.title })) return
+  window.open(app.route, '_blank', 'noopener,noreferrer')
+}
 
 export function useAppSwitcher(
 	currentAppId: string,

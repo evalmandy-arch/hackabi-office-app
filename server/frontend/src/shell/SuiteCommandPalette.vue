@@ -505,6 +505,7 @@ import {
 } from 'frappe-ui/experimental'
 import { DialogDescription } from 'reka-ui'
 import { getAppSwitcherItems, type SuiteAppSwitcherItem } from '@/apps/registry'
+import { openApp } from '@/composables/useAppSwitcher'
 import {
 	useMailCommandPaletteSearch,
 	type MailFilterOption,
@@ -1406,15 +1407,7 @@ async function selectItem(item: PaletteItem, event: CommandPaletteSelectEvent) {
 		return
 	}
 	if ('route' in item) {
-		if (openInNewTab) {
-			window.open(item.route, '_blank', 'noopener')
-			return
-		}
-		if (!item.spa) {
-			window.location.assign(item.route)
-			return
-		}
-		await router.push(item.route)
+		openApp(router, item)
 		return
 	}
 	if ('resultType' in item) {

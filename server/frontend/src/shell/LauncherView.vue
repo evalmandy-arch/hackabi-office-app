@@ -22,10 +22,9 @@
           <LauncherTile
             v-for="app in apps"
             :key="app.id"
-            :to="app.href ? undefined : app.prefix"
-            :href="app.href"
             :logo="app.logo"
             :label="app.name"
+            @click="openLauncherApp(app)"
           />
 
           <LauncherTile :logo="settingsLogo" :label="__('Settings')" @click="openSettings()" />
@@ -39,12 +38,11 @@
 
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted } from 'vue'
-import { toast } from 'frappe-ui'
 import { useRouter } from 'vue-router'
 
 import { getLauncherApps } from '@/apps/registry'
 import { appEnabled, ensureAccess } from '@/apps/admin/access'
-import { useStartMeeting } from '@/apps/meet/composables/useStartMeeting'
+import { openApp } from '@/composables/useAppSwitcher'
 import settingsLogo from '@/assets/app-logos/settings.svg'
 import brandLockupDark from '@/assets/brand/logo-lockup-dark.png'
 import brandLockupLight from '@/assets/brand/logo-lockup-light.png'
@@ -57,26 +55,27 @@ import { setupTheme } from '@/utils/setupTheme'
 const apps = computed(() => getLauncherApps())
 const router = useRouter()
 const root = useRootStore()
-const { startMeeting } = useStartMeeting()
 
-const composeMail = () => router.push({ path: '/mail', query: { compose: '1' } })
-
-const startInstantMeeting = () => startMeeting('open')
-
-const createCalendarEvent = async () => {
-  const { userStore } = await import('@/apps/calendar/stores/user')
-  const calendarStore = userStore()
-  try {
-    if (!calendarStore.userResource.data) await calendarStore.userResource.fetch()
-    if (!calendarStore.accountId) {
-      toast.error('Set up Calendar before creating an event.')
-      return
-    }
-    await router.push({ path: '/calendar', query: { new: '1' } })
-  } catch {
-    toast.error('Could not load Calendar account.')
-  }
+// Every launch is its own destination — a new tab on the web, a separate
+// task inside the installed Android shell — so an app you start never
+// replaces the launcher or an app you already have open.
+const openLauncherApp = (app: (typeof apps.value)[number]) => {
+  openApp(router, {
+    name: app.id,
+    title: app.name,
+    route: app.href ?? app.prefix,
+    logo: app.logo,
+    spa: !app.href,
+  })
 }
+const openAt = (route: string) => () =>
+  openApp(router, { name: route, title: route, route, spa: true, logo: '' })
+
+const composeMail = openAt('/mail?compose=1')
+const startInstantMeeting = openAt('/meet')
+const createCalendarEvent = openAt('/calendar?new=1')
+const createSheet = openAt('/sheets/new')
+const createPresentation = openAt('/slides/presentation/new')
 
 // Which app each launcher shortcut opens. A shortcut for an app this account
 // cannot use is not offered in the palette either, so it never advertises an
@@ -122,7 +121,7 @@ const unregisterPaletteGroups = root.registerPaletteGroups('suite-launcher', () 
         enterHint: 'create sheet',
         icon: 'lucide-table-2',
         keywords: ['create', 'spreadsheet', 'sheets'],
-        run: () => router.push('/sheets/new'),
+        run: createSheet,
       },
       {
         id: 'suite-new-presentation',
@@ -130,7 +129,7 @@ const unregisterPaletteGroups = root.registerPaletteGroups('suite-launcher', () 
         enterHint: 'create presentation',
         icon: 'lucide-presentation',
         keywords: ['create', 'slides'],
-        run: () => router.push('/slides/presentation/new'),
+        run: createPresentation,
       },
       {
         id: 'suite-settings',

@@ -265,4 +265,21 @@ html.theme-switching * {
 
 body {
   margin: 0;
+  /* Phones: kill the 300ms double-tap-zoom delay and the grey tap flash every
+     tappable thing in the shell grew, without disabling pinch zoom (a11y). */
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-text-size-adjust: 100%;
+  /* An app is headed somewhere, not a document: the page itself should not
+     rubber-band inside the phone's status bar/home indicator. */
+  overscroll-behavior: none;
+}
+
+/* When the keyboard is up (interactive-widget=resizes-content), the page is the
+   height of what is actually visible; keep the bottom-bar apps from pinning a
+   blank bar under the top half of the screen. */
+@supports (height: 100dvh) {
+  body {
+    min-height: 100dvh;
+  }
 }

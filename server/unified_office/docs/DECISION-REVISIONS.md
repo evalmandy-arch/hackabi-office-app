@@ -170,3 +170,48 @@ render check.
 **Known limits:** the version row shown in Doc's About panel is the engine's
 `engineVersion()`, unchanged; there is no per-build id in Sheets or Slides
 because they carry no About row at all.
+
+## ADR-REV-014 - Every app is its own destination on web and Android
+
+**Decision:** apps in the workspace are never "taken over". On the web, every
+app launch (launcher tiles, the sidebar/apps menu, the phone apps sheet, the
+command palette's switch-app rows and palette shortcuts ending in Create)
+opens a new browser tab. On Android, each app opens as its own Android task in
+Recents, labelled with the app's name ("Home Office — Sheets"), by a per-task
+BridgeActivity subclass (`launchMode="standard"`) started with
+`FLAG_ACTIVITY_NEW_TASK | FLAG_ACTIVITY_MULTIPLE_TASK` and pinned to its route.
+One login session is shared through the WebView cookie store, so the apps run
+side by side without re-authentication.
+
+**Mechanism:**
+- `server/frontend/src/composables/useAppSwitcher.ts` `openApp()`:
+  `window.open(route, '_blank', 'noopener,noreferrer')` on the web;
+  `SuiteNative.openApp({ route, name, title })` inside the shell.
+- `server/frontend/src/utils/native.ts` `openNativeApp()`: validated bridge to
+  the plugin (returns false on the web, which falls back to `window.open`).
+- `LauncherView` tiles are plain buttons calling the same helper; palette
+  shortcuts (`Compose mail`, `Start instant meet`, `New event`, `New sheet`,
+  `New presentation`) open the app in a new destination instead of routing in
+  place; `LauncherTile` no longer renders a `RouterLink`.
+- `mobile/.../AppTaskActivity.java` builds a per-task `CapConfig` from the
+  packaged `capacitor.config.json` (host, error path, plugin config), rather
+  than from the static launcher config; `SuiteConfig` reads the per-flavor
+  origin (office vs desk), so the tasks use the right site.
+- `SuiteNativePlugin.openApp()` validates the route (a single path, no scheme,
+  no credentials, 4096 chars max) and starts the task; the Recents label comes
+  from `EXTRA_TITLE` via `ActivityManager.TaskDescription`.
+- `DownloadBridge` shares the `DownloadManager` cookie-aware handler between
+  the launcher and every task; the deep-link contract and the PWA install
+  offer are unchanged.
+
+**Verification:** the SPA builds green in CI before this deploys; each app's
+rendering at phone width was checked after the image roll ("per-app pass").
+
+**Known limits:**
+- Deep links and file shares follow the in-task flow: a cold `Open with` or
+  `hackabi://` link opens the app inside the launcher task. Spawning a
+  per-app task from an intent needs routing intents into `AppTaskActivity`,
+  which is a follow-up.
+- The task label is per app, but every task still shows the Home Office launcher
+  icon; per-app task icons are the natural next step.
+- The PWA path is untouched; the owner's word is that the Capacitor APK is the target.
