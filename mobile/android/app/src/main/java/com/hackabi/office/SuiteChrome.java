@@ -50,6 +50,10 @@ final class SuiteChrome {
                 v.setPadding(bars.left, bars.top, bars.right, bars.bottom);
                 return WindowInsetsCompat.CONSUMED;
             });
+            // The decor already laid itself out before the listener existed;
+            // ask the framework to dispatch the insets again so the padding
+            // lands on the first frame instead of the next rotation.
+            ViewCompat.requestApplyInsets(content);
         }
 
         // Dark glyphs on a light bar: the bars stay the colour of the page
