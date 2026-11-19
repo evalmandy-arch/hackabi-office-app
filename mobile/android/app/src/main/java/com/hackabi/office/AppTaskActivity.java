@@ -66,7 +66,7 @@ public class AppTaskActivity extends BridgeActivity {
                 .setHTML5mode(true)
                 .setResolveServiceWorkerRequests(true)
                 .setPluginsConfiguration(plugins)
-                .build();
+                .create();
     }
 
     /** Recents shows this title; without it every task reads "Home Office". */
@@ -75,7 +75,7 @@ public class AppTaskActivity extends BridgeActivity {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 setTaskDescription(new ActivityManager.TaskDescription.Builder()
                         .setLabel(label)
-                        .setColor(0xff001f54)
+                        .setBackgroundColor(0xff001f54)
                         .build());
             } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
                 setTaskDescription(new ActivityManager.TaskDescription(label, 0, 0xff001f54));
