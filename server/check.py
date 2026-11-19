@@ -54,12 +54,6 @@ for engine in ("xlsx", "pptx"):
     page = tree / "editor.html"
     if "ai/ai_init.mjs" not in page.read_text(encoding="utf-8"):
         sys.exit(f"engine AI not mounted in public/unified/{engine}/editor.html")
-    # About (the gear in Sheets, File ▸ Options in Slides) names the
-    # organisation, not the engine. Losing it ships an editor that never says
-    # who made it.
-    about_target = "editor.html" if engine == "xlsx" else "ribbon.js"
-    if "office.hackabi.com" not in (tree / about_target).read_text(encoding="utf-8"):
-        sys.exit(f"{about_target} does not carry the Hackabi About line")
 
 # The Sheets frame is OpenCalc's own page, not the element wrapper: the page is
 # what carries the AI dock, presence rail and ribbon. Its half of the host

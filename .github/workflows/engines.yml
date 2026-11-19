@@ -133,13 +133,6 @@ jobs:
             test -f "$dir/$f" || { echo "no $f"; exit 1; }
           done
           grep -q 'ai/ai_init.mjs' "$dir/editor.html" || { echo "editor.html does not mount the AI dock"; exit 1; }
-          # About names the organisation, not the engine; without this the gear
-          # and File ▸ Options carry nothing about who ships it.
-          if [ "${{ matrix.engine }}" = "xlsx" ]; then
-            grep -q 'office.hackabi.com' "$dir/editor.html" || { echo "xlsx editor.html does not carry the Hackabi About line"; exit 1; }
-          else
-            grep -q 'office.hackabi.com' "$dir/ribbon.js" || { echo "pptx ribbon.js does not carry the Hackabi About line"; exit 1; }
-          fi
           echo "$dir: $(find "$dir" -type f | wc -l) files"
           du -sh "$dir"
 

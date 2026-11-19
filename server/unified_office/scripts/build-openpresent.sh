@@ -10,10 +10,8 @@
 #
 # So the bridge is a script injected into its `editor.html` at build time
 # (`hosts/openpresent/suite-host.js`), exactly as `build-opendoc.sh` injects a
-# share provider. One patch (`patches/openpresent/`) adds the About section to
-# File ▸ Options, where Doc and Sheets carry their organisation line; everything
-# else in the upstream tree is untouched: the hooks were built to be filled by a
-# host.
+# share provider. Everything in the upstream tree is untouched: the hooks were
+# built to be filled by a host.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -64,8 +62,9 @@ else
 fi
 
 echo "== apply host patches =="
-# The deck engine's own tree is not edited: the host seam is a patch, as
-# OpenCalc's is, so the pin stays the pin and the patch is reviewable on its own.
+# OpenPresent carries no source patch at this pin: the tree is exactly the
+# commit. The loop exists so a future host seam can ride as a patch without
+# editing the script; the provenance check below then verifies against it.
 for patch in "$ROOT"/patches/openpresent/*.patch; do
   [ -e "$patch" ] || continue
   echo "applying $(basename "$patch")"
@@ -167,8 +166,6 @@ do
 done
 grep -q 'suite-host.js' "$OUT/editor.html" || { echo "editor.html does not load suite-host.js" >&2; exit 1; }
 grep -q 'ai/ai_init.mjs' "$OUT/editor.html" || { echo "editor.html does not mount the AI dock" >&2; exit 1; }
-# The About section in File ▸ Options names the organisation, not the engine.
-grep -q 'office.hackabi.com' "$OUT/ribbon.js" || { echo "ribbon.js carries no Hackabi About line" >&2; exit 1; }
 
 {
   echo "source: https://github.com/CasualOffice/openpresent"

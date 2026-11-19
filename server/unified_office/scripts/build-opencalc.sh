@@ -7,8 +7,8 @@
 # events, access and command policy (webapp/embed.d.ts). Patches under
 # `patches/opencalc/` still ride along for the seams the element does not
 # expose: the retained-part rewriter that used to append a second `<dc:creator>`
-# to `docProps/core.xml`, the host Save/link-Share wiring, and the About footer
-# in the gear's own panel. The engine tree itself is never edited in place.
+# to `docProps/core.xml`, and the host Save/link-Share wiring. The engine tree
+# itself is never edited in place.
 #
 # What this script does, and nothing else:
 #   1. verify the checkout against upstreams/upstreams.lock.json;
@@ -200,7 +200,6 @@ done
 grep -q 'suite-host.js' "$OUT/suite.html" || { echo "suite.html does not load suite-host.js" >&2; exit 1; }
 grep -q 'editor-host.js' "$OUT/editor.html" || { echo "editor.html does not load editor-host.js" >&2; exit 1; }
 grep -q 'ai/ai_init.mjs' "$OUT/editor.html" || { echo "editor.html does not mount the AI dock" >&2; exit 1; }
-grep -q 'office.hackabi.com' "$OUT/editor.html" || { echo "editor.html does not carry the Hackabi About line" >&2; exit 1; }
 test -d "$OUT/pkg" || { echo "no pkg" >&2; exit 1; }
 
 {

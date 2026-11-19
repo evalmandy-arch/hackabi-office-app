@@ -127,54 +127,46 @@
 
 
 
-## ADR-REV-013 - About names the organisation; the engines keep their own Settings
+## ADR-REV-013 - About names the organisation in Doc; Sheets and Slides carry no Settings work
 
-**Decision:** the shared `hosts/settings/` dialog is deleted. Sheets and Slides
-do not gain a Suite-authored Settings surface; they keep what their engines ship.
-In Sheets that is the gear popover plus `View > Theme` (the display option Excel
+**Decision:** the shared `hosts/settings/` dialog is deleted, and Sheets and
+Slides gain no Settings surface at all. They keep what their engines ship. In
+Sheets that is the gear popover plus `View > Theme` (the display option Excel
 and Sheets put in a View menu, with the accent swatches and its chrome chooser);
-in Slides it is File > Options (Appearance, Ribbon, Comments). Each of the three
-editors answers "who ships this build?" from its own surface instead of the
-engine's name:
-
-* OpenCalc's gear popover gains an About footer - organisation,
-  `office.hackabi.com`, the exact build someone reporting a problem may be
-  running, and Apache-2.0 - by `patches/opencalc/0003-about-hackabi.patch`.
-* OpenPresent's File > Options gains the same About section by
-  `patches/openpresent/0001-about-hackabi.patch`.
-* Doc keeps its engine-native Settings dialog whole (those are real controls:
-  Proofing, AutoCorrect, Saving, AI provider, About) and only its About panel
-  is reworded, by `patches/opendoc/0003-about-hackabi.patch`: Organisation
-  Hackabi, Web office.hackabi.com, Version (filled from the engine's own
-  `engineVersion()`), Licence Apache-2.0. The hidden `#aboutDialog` shows the
-  same facts.
+in Slides it is File > Options (Appearance, Ribbon, Comments). Only Doc's
+engine-native Settings dialog is carried, whole apart from its About panel,
+which is reworded by `patches/opendoc/0003-about-hackabi.patch`: Organisation
+Hackabi, Web office.hackabi.com, Version (filled from the engine's own
+`engineVersion()`), Licence Apache-2.0. The hidden `#aboutDialog` shows the
+same facts. Nothing Suite-authored is added to Sheets or Slides, and their
+engines' own Settings surfaces are not restyled.
 
 **Why:** the shared dialog drew four pages of "this editor does not do that"
 (Proofing, AutoCorrect, Add-ins, the AI status line) beside two real ones. Dead
 controls are what makes an app look unfinished, and every one of those pages
 could only ever be a sentence while the engines lack the feature; the engines
 already ship their own Settings surfaces, and good practice requires an honest
-About, not a second preferences surface to maintain in a fork. Doc's native
-dialog is untouched apart from About because every page on it works.
+About, not a second preferences surface to maintain in a fork. An interim
+Sheets gear footer and Slides Options About section were built, then dropped
+on the owner's word: no settings UI ships into Sheets or Slides.
 
-**What was removed:** `hosts/settings/`, the Settings gates in `check.py` and
-`.github/workflows/engines.yml`, the delegation patches
+**What was removed:** `hosts/settings/`; the Settings gates in `check.py` and
+`.github/workflows/engines.yml`; the delegation patches
 `patches/opencalc/0003-suite-settings.patch` and
-`patches/openpresent/0001-suite-settings.patch`. No engine behaviour changes;
-no page gains or loses a preference.
+`patches/openpresent/0001-suite-settings.patch`; and the About additions to
+Sheets' gear and Slides' File > Options (the `0003-about-hackabi.patch`
+OpenCalc patch and the `0001-about-hackabi.patch` OpenPresent patch). Doc's
+About gate stays, in `check.py`, since its About carries the organisation line.
 
 **Kept deliberately:** Doc's six pages (real controls); the AI dock; Doc's own
-Save button (ADR-REV-012).
+Save button (ADR-REV-012); Doc's organisation About.
 
-**Verification:** all three About patches apply in build order after the
-existing patches on a clean checkout of each pin; `check.py` and
-`.github/workflows/engines.yml` gate the organisation line (`office.hackabi.com`)
-in xlsx's `editor.html`, pptx's `ribbon.js` and opendoc's `editor.html`. Confirmed
-live in the browser after the deploy (Sheets' gear, Slides' File > Options,
-Doc's Settings > About); until that deploy lands, the line is gated by the
-build and CI, not by a render check.
+**Verification:** the remaining About patch applies in build order after the
+existing patches on a clean checkout of the pin; `check.py` gates the
+organisation line only in opendoc's `editor.html`. Until a fresh image is built
+and the frames render it, the line is gated by the build and CI, not by a
+render check.
 
-**Known limits:** the Version line is best-effort. It is read from
-`build-info.txt` beside `editor.html` when served; a page served without it
-shows "Apache-2.0" rather than inventing a number. Doc's version row keeps the
-engine's own `engineVersion()` value.
+**Known limits:** the version row shown in Doc's About panel is the engine's
+`engineVersion()`, unchanged; there is no per-build id in Sheets or Slides
+because they carry no About row at all.

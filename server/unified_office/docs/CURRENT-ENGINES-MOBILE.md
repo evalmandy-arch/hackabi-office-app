@@ -69,14 +69,11 @@ so a new build is a new URL and cannot be served from a stale cache.
 | OpenPresent (.pptx) | `/assets/suite/unified/pptx/` | `editor.html` (injected `suite-host.js`) | `hosts/openpresent/suite-host.js` + `frontend/src/utils/officeEngine.ts` | Yes — unversioned fallback (no `current.json` published yet) |
 
 All three carry the AI dock inside the engine tree (`patches/<engine>/ai/`,
-one tag in the page), and each answers "who ships this build?" from its own
-Settings surface instead of the engine's name: OpenCalc's gear popover gains an
-About footer (`patches/opencalc/0003-about-hackabi.patch`), OpenPresent's
-File ▸ Options gains an About section (`patches/openpresent/0001-about-hackabi.patch`)
-and OpenDoc's Settings About shows the same organisation line
-(`patches/opendoc/0003-about-hackabi.patch`). There is no shared Suite dialog:
-the engines ship their own Settings surfaces and they are what Sheets and Slides
-present now.
+one tag in the page). Sheets and Slides present their engines' own Settings
+surfaces unchanged. In Doc the engine-native Settings dialog is shared as before,
+with its About panel reworded to the organisation
+(`patches/opendoc/0003-about-hackabi.patch`); nothing Suite-authored was added
+to Sheets or Slides.
 
 The built trees are not committed; they are produced by `scripts/build-opencalc.sh`
 / `scripts/build-openpresent.sh` (pinned commits from `upstreams/upstreams.lock.json`; OpenCalc additionally takes
