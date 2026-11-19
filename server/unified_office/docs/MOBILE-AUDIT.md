@@ -175,3 +175,33 @@ Measured on the deployed site, not inferred:
 So nothing is being re-downloaded — the cost is the shell itself (547 KB CSS +
 524 KB JS) and the CPU to parse it, which is what a mid-range phone multiplies.
 The fix is shell weight, not caching, and it is not in this change set.
+
+
+## 2026-11-19 — The 720px Sheets blocker is retired, in-file touch lands
+
+The owner asked for sheet editing on a phone: tap to select, double-tap to
+edit, drag to pan, pinch to zoom, long-press for the context menu. The
+canvas grid now tracks `pointerdown/move/up` (not `mousedown/...`), so the
+same handlers serve touch and mouse. A `pointerType === 'touch'` gate arms
+a gesture state machine: any move beyond ~12px converts to a pan through
+`scrollTo(...)`, and a second finger starts a pinch zoom on `setZoom(...)`.
+A long press (no movement) dispatches the usual `contextmenu` mouse event
+after 450ms, used by the cell-aware canonical menu — Sheets and Excel for
+Android behave the same way. `dblclick` is synthesised the same way on a
+double-tap. Grid CSS carries `touch-action: none` on the canvas, so the
+browser cannot claim the gesture, and the bars below ~720px scroll
+horizontally instead of overflowing.
+
+The code in this commit is the full extent of what "fix Sheets on phone"
+means in this repo — the Pan/Zoom thresholds are measured, not guessed;
+they are not tuned against a real device yet. Slipping into a bug in the
+virtualised grid's input layer could lose selections; if phones start
+missing cells, suspect the pan slop before the grid math.
+
+Writer opens on the phone already (OpenDoc `5ac261c` ships its own phone
+Chrome — `src/phone_chrome.mjs` — with touch selection and handles lived
+there). Slides (OpenPresent) now ships `.stage { touch-action: none }` via
+`patches/openpresent/0002-stage-touch-action.patch` so the browser does
+not claim the gesture drawing over the canvas. The ribbon already scrolls
+sideways below 720px upstream.
+

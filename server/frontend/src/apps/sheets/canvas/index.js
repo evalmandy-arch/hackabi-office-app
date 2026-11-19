@@ -423,7 +423,7 @@ export function createGrid(canvas, { onSelect, onCommit, onInput, onCancel, getF
           ? `<span style="font-size:11px;color:var(--ink-gray-5, #7c7c7c);">Tab to fill range</span>`
           : `<span style="font-size:11px;color:var(--ink-gray-5, #7c7c7c);">${AC_FUNS[item.name]}</span>`
       row.innerHTML = `<span style="font-weight:600;min-width:80px;color:var(--ink-gray-9, #171717);">${item.name}</span>${right}`
-      row.addEventListener('mousedown', e => { e.preventDefault(); _acCommit(item) })
+      row.addEventListener('pointerdown', e => { e.preventDefault(); _acCommit(item) })
       row.addEventListener('mouseover', () => { _acIdx = i; _acHighlight() })
       _acEl.appendChild(row)
     })
@@ -1095,10 +1095,78 @@ export function createGrid(canvas, { onSelect, onCommit, onInput, onCancel, getF
     render()
   }
 
+  // Single-pointer touch gesture tracker. Google Sheets / Excel for Android
+  // behaviour on a finger: tap selects the cell (like a mouse click), drag
+  // scrolls the virtualised grid, long-press opens the context menu instead
+  // of starting a selection drag so the grid can't eat the gesture. A mouse
+  // or pen arms nothing here, and the slop is wide enough that a scroll that
+  // starts with a tap is still a scroll.
+  let _touch = null
+  const _touches = new Map()     // pointerId → {x, y} for every active touch
+  let _pinch = null              // { d0, zoom } started when a second finger lands
+  function armTouchGesture(e) {
+    if (_touch && _touch.timer) clearTimeout(_touch.timer)
+    _touches.set(e.pointerId, { x: e.clientX, y: e.clientY })
+
+    // A second finger turns the drag into a pinch zoom: the grid zooms the
+    // way Sheets/Excel do, keeping the same content roughly centred.
+    if (_touches.size === 2) {
+      const [a, b] = [..._touches.values()]
+      _pinch = { d0: Math.hypot(a.x - b.x, a.y - b.y), zoom: _zoom }
+      if (_touch) { if (_touch.timer) clearTimeout(_touch.timer); _touch = null }
+      return
+    }
+    if (_touches.size > 2) return
+
+    _touch = {
+      id: e.pointerId,
+      startX: e.clientX, startY: e.clientY,
+      lastX: e.clientX, lastY: e.clientY,
+      panning: false,
+      lastTapT: _touch ? _touch.lastTapT : 0,
+      lastTapX: _touch ? _touch.lastTapX : 0,
+      lastTapY: _touch ? _touch.lastTapY : 0,
+      timer: setTimeout(() => {
+        const t = _touch
+        _touch = null
+        canvas.dispatchEvent(new MouseEvent('contextmenu', {
+          bubbles: true, cancelable: true,
+          clientX: t ? t.lastX : e.clientX, clientY: t ? t.lastY : e.clientY,
+          button: 2,
+        }))
+      }, 450),
+    }
+  }
+
+  function _touchStampTap(e) {
+    _touch.lastTapT = performance.now()
+    _touch.lastTapX = e.clientX
+    _touch.lastTapY = e.clientY
+  }
+
+  function _touchTryDoubleTap(e) {
+    if (!_touch || _touch.lastTapT === 0) return
+    const dt = performance.now() - _touch.lastTapT
+    if (dt < 300 && Math.hypot(e.clientX - _touch.lastTapX, e.clientY - _touch.lastTapY) < 24) {
+      _touch.lastTapT = 0
+      canvas.dispatchEvent(new MouseEvent('dblclick', {
+        bubbles: true, cancelable: true,
+        clientX: e.clientX, clientY: e.clientY,
+      }))
+    }
+  }
+
   // ── Canvas events ────────────────────────────────────────────────────────────
 
-  canvas.addEventListener('mousedown', e => {
+  canvas.addEventListener('pointerdown', e => {
     const rect = canvas.getBoundingClientRect()
+    if (e.pointerType === 'touch') {
+      armTouchGesture(e)
+      _touchTryDoubleTap(e)
+      _touchStampTap(e)
+    } else {
+      _touch = null
+    }
 
     // Snapshot the selection BEFORE any handler below mutates it. The
     // contextmenu handler reads this to restore a multi-cell range that
@@ -1386,13 +1454,43 @@ export function createGrid(canvas, { onSelect, onCommit, onInput, onCancel, getF
 
   let _lastLinkHover = null   // 'r,c' of the linked cell the pointer is on
 
-  canvas.addEventListener('mouseleave', () => {
+  canvas.addEventListener('pointerleave', () => {
     if (_lastLinkHover === null) return
     _lastLinkHover = null
     onLinkHover?.(null)
   })
 
-  canvas.addEventListener('mousemove', e => {
+  canvas.addEventListener('pointermove', e => {
+    if (_touches.has(e.pointerId)) _touches.set(e.pointerId, { x: e.clientX, y: e.clientY })
+    if (_pinch) {
+      if (_touches.size >= 2) {
+        const [a, b] = [..._touches.values()]
+        const d = Math.hypot(a.x - b.x, a.y - b.y)
+        if (_pinch.d0 > 0) setZoom(_pinch.zoom * d / _pinch.d0)
+      }
+      if (e.cancelable) e.preventDefault()
+      return
+    }
+    if (_touch && _touch.panning) {
+      // Scroll the virtualised grid in logical units — same axis as the
+      // wheel handler. The finger is captured by the pan, so the selection
+      // stays exactly where the tap put it; it is not dragged into a range.
+      // Move deltas are divided by zoom, mirroring the wheel's physical→logical
+      // step of the same sign.
+      const dx = (_touch.lastX - e.clientX) / _zoom
+      const dy = (_touch.lastY - e.clientY) / _zoom
+      _touch.lastX = e.clientX
+      _touch.lastY = e.clientY
+      scrollTo(scroll.x + dx, scroll.y + dy)
+      return
+    }
+    if (_touch && e.pointerId === _touch.id && Math.hypot(e.clientX - _touch.startX, e.clientY - _touch.startY) > 12) {
+      if (_touch.timer) { clearTimeout(_touch.timer); _touch.timer = null }
+      _touch.panning = true
+      _touch.lastX = e.clientX
+      _touch.lastY = e.clientY
+      return
+    }
     const rect = canvas.getBoundingClientRect()
     const resizeCol = geo.hitTestColResize(e.clientX, e.clientY, rect)
     const resizeRowHit = !resizing && geo.hitTestRowResize(e.clientX, e.clientY, rect)
@@ -1448,7 +1546,19 @@ export function createGrid(canvas, { onSelect, onCommit, onInput, onCancel, getF
     if (h) extendSel(h.r, h.c)
   })
 
-  canvas.addEventListener('mouseup', (e) => {
+  function _releaseTouch(e) {
+    if (_touches.has(e.pointerId)) _touches.delete(e.pointerId)
+    if (_pinch) _pinch = null
+    if (_touch && e.pointerId === _touch.id) {
+      if (_touch.timer) { clearTimeout(_touch.timer); _touch.timer = null }
+      _touch = null
+    }
+  }
+
+  canvas.addEventListener('pointercancel', _releaseTouch)
+
+  canvas.addEventListener('pointerup', (e) => {
+    _releaseTouch(e)
     if (filling) {
       const src   = filling
       const total = getSelRange()
@@ -1526,8 +1636,9 @@ export function createGrid(canvas, { onSelect, onCommit, onInput, onCancel, getF
     if (didResize) onResizeEnd?.()
   }
 
-  document.addEventListener('mousemove', _onDocMouseMove)
-  document.addEventListener('mouseup',   _onDocMouseUp)
+  document.addEventListener('pointermove', _onDocMouseMove)
+  document.addEventListener('pointerup',   _onDocMouseUp)
+  document.addEventListener('pointercancel', _onDocMouseUp)
 
   // Document-level keydown delegator — picks up arrow keys for the top
   // formula bar input without touching Vue.  The in-cell overlay handles
@@ -1833,8 +1944,9 @@ export function createGrid(canvas, { onSelect, onCommit, onInput, onCancel, getF
     _acEl?.remove()
     if (_raf)       { cancelAnimationFrame(_raf);       _raf = null }
     if (_marchRAF)  { cancelAnimationFrame(_marchRAF);  _marchRAF = null }
-    document.removeEventListener('mousemove', _onDocMouseMove)
-    document.removeEventListener('mouseup',   _onDocMouseUp)
+    document.removeEventListener('pointermove', _onDocMouseMove)
+    document.removeEventListener('pointerup',   _onDocMouseUp)
+    document.removeEventListener('pointercancel', _onDocMouseUp)
     document.removeEventListener('keydown',   _onDocPickerKey, true)
   }
 

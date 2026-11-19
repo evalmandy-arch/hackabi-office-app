@@ -6279,7 +6279,28 @@ function toggleShowFormulas() {
 
 /* ── Canvas grid ─────────────────────────────────────────────────────────── */
 .sn-grid-wrap        { flex:1; overflow:hidden; position:relative; background:var(--surface-base); }
-.sn-grid-wrap canvas { display:block; outline:none; }
+/* The grid renders through a canvas, so the browser must not claim the
+   gesture: Excel/Sheets behave as if the page weren't scrollable there and
+   scroll the virtualised model instead of the document. */
+.sn-grid-wrap canvas { display:block; outline:none; touch-action:none; }
+
+/* Below ~720px the bars don't fit a phone. Let them scroll sideways (the
+   same direction-driven overflow OpenPresent falls back to under its
+   @media), hide the scrollbar — it's chrome, not content. */
+@media (max-width: 720px) {
+  .sn-topbar,
+  .sn-toolbar,
+  .sn-formula-bar {
+    overflow-x: auto;
+    scrollbar-width: none;
+    scroll-snap-type: x proximity;
+  }
+  .sn-topbar::-webkit-scrollbar,
+  .sn-toolbar::-webkit-scrollbar,
+  .sn-formula-bar::-webkit-scrollbar { display: none; }
+  .sn-topbar-right { flex: none; }
+  .sn-topbar-left  { flex: none; }
+}
 
 .sn-painting-format canvas { cursor: crosshair; }
 /* Lock canvas interactions while a past version is being previewed.  The

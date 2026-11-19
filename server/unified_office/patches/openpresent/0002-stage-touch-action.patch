@@ -1,0 +1,13 @@
+diff --git a/webapp/editor.css b/webapp/editor.css
+index 454485e..1f89967 100644
+--- a/webapp/editor.css
++++ b/webapp/editor.css
+@@ -183,7 +183,7 @@ body {
+ .stage-col { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+ .stage {
+   position: relative; flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center;
+-  overflow: hidden; outline: none;
++  overflow: hidden; outline: none; touch-action: none;
+ }
+ .stage.is-zoomed { overflow: auto; display: block; padding: 24px; box-sizing: border-box; }
+ .stage.is-zoomed .slide-frame { margin: 0 auto; }

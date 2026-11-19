@@ -32,6 +32,12 @@ in the shell. Every engine below runs inside the site today unless marked "plann
 
 1. **One native shell** (Capacitor 8) pointed at `https://office.hackabi.com/suite`.
    No second SPA build, no second file store, no Ionic rewrite of the web apps.
+   One install, but **each app inside is its own destination**: on the web every
+   launch opens a new tab; inside the shell every app opens as a separate Android
+   task pinned to its route (`Home Office — <App>` in Recents), so the user
+   minimises, switches between and uses the apps side by side, one login
+   session (Capacitor `BridgeActivity` subclass + `FLAG_ACTIVITY_MULTIPLE_TASK`).
+   See `mobile/README.md` "Every app is its own destination".
 2. **Writers/editors open inside the site**; the shell contributes only:
    deep links (`hackabi://`), "Open with"/"Share" intent filters that upload to
    `suite.drive.api.files.upload_file`, real downloads via `DownloadManager`,
