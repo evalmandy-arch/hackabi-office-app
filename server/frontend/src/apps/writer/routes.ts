@@ -21,10 +21,12 @@ export const routes: RouteRecordRaw[] = [
       {
         path: '',
         name: 'writer-home',
-        // The Writer index is the Word files you already have in Drive, not a
-        // separate list of Writer documents. Opening one goes to OpenDoc.
-        component: () => import('@/apps/drive/pages/OfficeHome.vue'),
-        props: { kind: 'word', title: 'Writer' },
+        // The Writer index is the engine's own File page, backed by Drive.
+        // Drive remains the single source of truth: the engine lists/opens
+        // files through the host bridge rather than a separate document store.
+        component: () => import('@/apps/writer/pages/OpenDocDocument.vue'),
+        props: { id: '', slug: '' },
+        meta: { documentPage: true },
       },
       {
         path: 'w/:id/:slug?',

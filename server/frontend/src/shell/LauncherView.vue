@@ -29,6 +29,13 @@
 
           <LauncherTile :logo="settingsLogo" :label="__('Settings')" @click="openSettings()" />
         </div>
+
+        <!-- Inside the installed shell only: what build this is. When a fix
+             lands it has to be visible here before you can tell whether the
+             phone is running it. Ink on the ink-gray palette, not a badge. -->
+        <div v-if="shellVersion" class="mt-10 text-center text-xs text-ink-gray-5 select-none">
+          Home Office {{ shellVersion }}
+        </div>
       </div>
     </div>
 
@@ -37,12 +44,13 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted } from 'vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 
 import { getLauncherApps } from '@/apps/registry'
 import { appEnabled, ensureAccess } from '@/apps/admin/access'
 import { openApp } from '@/composables/useAppSwitcher'
+import { getShellVersion } from '@/utils/native'
 import settingsLogo from '@/assets/app-logos/settings.svg'
 import brandLockupDark from '@/assets/brand/logo-lockup-dark.png'
 import brandLockupLight from '@/assets/brand/logo-lockup-light.png'
@@ -55,6 +63,8 @@ import { setupTheme } from '@/utils/setupTheme'
 const apps = computed(() => getLauncherApps())
 const router = useRouter()
 const root = useRootStore()
+// Non-null only inside the installed Android shell; renders the footer line.
+const shellVersion = ref<string | null>(null)
 
 // Every launch is its own destination — a new tab on the web, a separate
 // task inside the installed Android shell — so an app you start never
@@ -150,6 +160,9 @@ const unregisterPaletteGroups = root.registerPaletteGroups('suite-launcher', () 
 onMounted(() => {
   setupTheme()
   document.documentElement.style.overscrollBehavior = 'none'
+  getShellVersion().then((v) => {
+    shellVersion.value = v
+  })
   // Refresh app access so an admin's change lands without a reload.
   ensureAccess()
 })

@@ -190,6 +190,27 @@ const HANDLERS = {
     // handshake idempotent: whoever asks last still gets `ready`.
     if (engineReady) post({ type: 'ready' })
   },
+  async driveFiles(data) {
+    try {
+      window.__suiteDriveFiles = Array.isArray(data.files) ? data.files : []
+      window.dispatchEvent(new CustomEvent('suite-drive-files', { detail: window.__suiteDriveFiles }))
+    } catch {
+      // ignore
+    }
+  },
+  async showFilePage() {
+    try {
+      const ed = engine()
+      if (ed && typeof ed.runCommand === 'function') {
+        // Best-effort: engine command ids vary; try common ones.
+        for (const id of ['file.menu', 'file.home', 'ui.file', 'app.file']) {
+          try { await ed.runCommand(id); return } catch {}
+        }
+      }
+    } catch {
+      // ignore
+    }
+  },
 }
 
 if (framed) {
@@ -237,6 +258,9 @@ function watchDirty(ed) {
   dirtyTimer = window.setInterval(tick, 400)
 }
 
+const params = new URLSearchParams(location.search)
+const landing = params.get('landing') === '1' || params.get('suiteLanding') === '1'
+
 async function boot() {
   if (!framed) return
   const ed = await whenEngine()
@@ -247,7 +271,11 @@ async function boot() {
   // frames this page with `allow-scripts allow-same-origin` only. The header's
   // Save button drives this host's save through the engine's own `saveAs`.
   try {
-    ed.setCapabilities({ mode: 'wopi', canPrint: false, canSaveAs: true, canShare: true })
+    if (landing) {
+      ed.setCapabilities({ mode: 'wopi', canPrint: false, canSaveAs: true, canShare: true, landing: true })
+    } else {
+      ed.setCapabilities({ mode: 'wopi', canPrint: false, canSaveAs: true, canShare: true })
+    }
     // The Save button exists even in modes that hide the file surface; the
     // files menu's six Download entries do not — Suite owns the only file.
     const downloads = (typeof ed.listCommands === 'function' ? ed.listCommands() : [])
@@ -265,8 +293,9 @@ async function boot() {
   // looks, and none may sit between an open file and its editor.
   post({ type: 'ready' })
 
-  watchDirty(ed)
+  if (!landing) watchDirty(ed)
 }
+
 
 if (framed) {
   boot().catch((cause) => {

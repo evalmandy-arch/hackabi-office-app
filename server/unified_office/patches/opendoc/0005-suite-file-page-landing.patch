@@ -1,0 +1,21 @@
+diff --git a/webapp/src/editor_file_open.mjs b/webapp/src/editor_file_open.mjs
+--- a/webapp/src/editor_file_open.mjs
++++ b/webapp/src/editor_file_open.mjs
+@@ -149,6 +149,17 @@
+     ed.fileEl.disabled = false;
+     if (ed.openBtn) ed.openBtn.disabled = false;
+ 
++    // A host can ask for the File page on startup. The Suite's app entry uses
++    // this to land on the engine's own File page (Drive-backed, listed by the
++    // host) instead of a separate launcher: no document is opened here, and the
++    // File page is the surface the visitor sees first. Selected before the
++    // startup document is tried, because the File page is chrome, not content:
++    // a startup fetch that fails must not decide where the visitor lands.
++    const start = params.get("start") || params.get("suitelanding");
++    if (start === "file" || start === "1" || start === "true") {
++      try { ed.selectRibbonTab?.("file"); } catch { /* chrome not ready */ }
++    }
++
+     // A host that said it will send an identity (`awaitIdentity=1`, `docs/175`
+     // §3.2) gets it in before anything opens: a startup document, and above all a
+     // startup ROOM, opened first would be opened as somebody else. Bounded, so a

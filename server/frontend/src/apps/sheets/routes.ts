@@ -15,9 +15,8 @@ export const routes: RouteRecordRaw[] = [
   {
     path: '',
     name: 'sheets-home',
-    // The Sheets index is the spreadsheet files in Drive, not a separate list.
-    component: () => import('@/apps/drive/pages/OfficeHome.vue'),
-    props: { kind: 'cell', title: 'Sheets' },
+    // Sheets entry: engine landing backed by Drive (single source of truth).
+    component: () => import('@/apps/sheets/pages/OpenCalcHome.vue'),
   },
   {
     path: 'trash',

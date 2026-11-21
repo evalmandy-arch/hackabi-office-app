@@ -23,7 +23,15 @@ const withPresentationProps = (route: RouteLocationNormalized) => {
 
 export const routes: RouteRecordRaw[] = [
   {
+    // Slides entry: engine landing backed by Drive (single source of truth).
+    // Sibling of the presentation shell, not a child: the engine landing draws
+    // its own surface and must not be nested under SlidesShell.
     path: '',
+    name: 'slides-home',
+    component: () => import('@/apps/slides/pages/OpenPresentHome.vue'),
+  },
+  {
+    path: 'presentation',
     component: () => import('@/apps/slides/SlidesShell.vue'),
     // before the route components resolve, so the whole graph loads as slides
     beforeEnter: async () => {
@@ -32,48 +40,40 @@ export const routes: RouteRecordRaw[] = [
     },
     children: [
       {
-        path: '',
-        name: 'slides-home',
-        // The Slides index is the presentation files in Drive, not a separate
-        // list. Opening one goes to OpenPresent.
-        component: () => import('@/apps/drive/pages/OfficeHome.vue'),
-        props: { kind: 'slide', title: 'Slides' },
-      },
-      {
-        path: 'presentation/new',
+        path: 'new',
         name: 'slides-editor-new',
         component: () => import('@/apps/slides/pages/PresentationEditor.vue'),
         props: withPresentationProps,
       },
       {
-        path: 'presentation/:presentationId/:slug?',
+        path: ':presentationId/:slug?',
         name: 'slides-editor',
         component: () => import('@/apps/slides/pages/PresentationEditor.vue'),
         props: withPresentationProps,
         meta: { allowGuest: true },
       },
       {
-        path: 'presentation/view/:presentationId/:slug?',
+        path: 'view/:presentationId/:slug?',
         redirect: (route: RouteLocationNormalized) => ({
           name: 'slides-editor',
           params: route.params,
           query: route.query,
         }),
       },
-      {
-        path: 'slideshow/:presentationId/:slug?',
-        name: 'slides-slideshow',
-        component: () => import('@/apps/slides/pages/Slideshow.vue'),
-        props: withPresentationProps,
-        meta: { allowGuest: true },
-      },
-      {
-        path: 'not-permitted',
-        name: 'slides-not-permitted',
-        component: () => import('@/apps/slides/pages/errorPages/NotPermitted.vue'),
-        meta: { allowGuest: true },
-      },
     ],
+  },
+  {
+    path: 'slideshow/:presentationId/:slug?',
+    name: 'slides-slideshow',
+    component: () => import('@/apps/slides/pages/Slideshow.vue'),
+    props: withPresentationProps,
+    meta: { allowGuest: true },
+  },
+  {
+    path: 'not-permitted',
+    name: 'slides-not-permitted',
+    component: () => import('@/apps/slides/pages/errorPages/NotPermitted.vue'),
+    meta: { allowGuest: true },
   },
   {
     // PPTX decks opened with the OpenPresent engine (owned Rust/WASM static

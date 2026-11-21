@@ -94,5 +94,22 @@ git diff --cached --binary > 0001-host-io-contract.patch
 
 Keep the sequence above; the build script applies it on top of the pin and
 fails loudly if it does not apply cleanly. Their unit suite (`node --test
-webapp/tests/*.test.mjs`) passes with the patch — including the contract
+webapp/tests/*.test.mjs`) passes with the patch - including the contract
 parity test and the embedding/package freshness tests.
+
+## The other patches in this directory
+
+Applied in filename order by `scripts/build-opendoc.sh`, so they must stay
+`git apply`-clean against the pin *in that order*.
+
+| Patch | What it does | Why |
+|---|---|---|
+| `0002-header-save-button.patch` | the header's Save runs the host write path instead of a download | a host-owned document is saved to Drive, never to the Downloads folder |
+| `0003-about-hackabi.patch` | About says Home Office / Hackabi, not OpenDoc upstream | the editor is the Suite's, not a link back to the project that wrote it |
+| `0004-settings-under-file.patch` | hides `#settingsBtn` (CSS only) while the File band is present | Settings is a File-page pane, exactly as in Present; the gear was a second door. It cannot be composed away with `?chrome=-settings`, because that region owns `#settingsPanel` too and would empty File > Settings |
+
+`0004` is deliberately one rule and no JavaScript: `#settingsBtn` stays in the
+DOM (so `editor_settings.mjs`'s `aria-expanded` bookkeeping and the
+`view.settings` command keep working), it is only not painted. A host that
+withholds `band.file` keeps the gear, because then File > Settings is not a way
+in.

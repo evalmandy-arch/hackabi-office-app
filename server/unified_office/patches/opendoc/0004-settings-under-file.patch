@@ -1,0 +1,19 @@
+diff --git a/webapp/src/style.css b/webapp/src/style.css
+--- a/webapp/src/style.css
++++ b/webapp/src/style.css
+@@ -15665,3 +15665,15 @@
+ .link-popover-actions { display: flex; align-items: center; justify-content: flex-end; gap: var(--space-2); }
+ .link-popover-actions .dialog-button-utility { margin-inline-end: auto; }
+ /* ==== end L8 Link popover ==== */
++
++/* ---- Settings is a File-page pane (Suite) --------------------------------
++ * ONLYOFFICE has no Settings dialog at all: "Advanced Settings" is a File-page
++ * pane (`FileMenu.js:412`), and Word's home for it is File > Options. The File
++ * page already renders that pane (`file_pane.mjs`, `view.settings`), so the
++ * header's gear was a second door to the same room. It is hidden here rather
++ * than composed away with `?chrome=-settings`, because that region owns the
++ * PANEL as well (the `chrome-no-settings` rule) and withholding it would empty
++ * File > Settings. A host that withholds the File band keeps the gear, which
++ * is then the only way in.
++ */
++body:not(.chrome-no-band-file) #settingsBtn { display: none; }

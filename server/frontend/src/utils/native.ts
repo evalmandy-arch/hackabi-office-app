@@ -39,6 +39,7 @@ type NativePlugin = {
   ) => Promise<ListenerHandle> | ListenerHandle
   minimizeApp?: () => Promise<void> | void
   getLaunchUrl?: () => Promise<{ url?: string } | null | undefined>
+  getInfo?: () => Promise<{ name?: string; id?: string; version?: string; build?: string } | null | undefined>
   pendingShare?: () => Promise<{ items?: SharedItem[] } | null | undefined>
   uploadPending?: (options: { csrfToken: string }) => Promise<UploadResult>
   openApp?: (options: OpenAppOptions) => Promise<void> | void
@@ -58,6 +59,23 @@ function capacitor(): CapacitorGlobal | null {
 /** True only inside the installed app, never in a browser tab. */
 export function isNativeApp(): boolean {
   return capacitor() !== null
+}
+
+/**
+ * The installed shell's own version, for surfaces that answer "am I running
+ * the current build?" — the About panel and the launcher's footer. Returns
+ * null outside the shell or when the App plugin is absent.
+ */
+export async function getShellVersion(): Promise<string | null> {
+  const app = plugin('App')
+  if (typeof app?.getInfo !== 'function') return null
+  try {
+    const info = await app.getInfo()
+    if (!info?.version) return null
+    return info.version === info.build ? info.version : `${info.version} (build ${info.build ?? '?'})`
+  } catch {
+    return null
+  }
 }
 
 /**

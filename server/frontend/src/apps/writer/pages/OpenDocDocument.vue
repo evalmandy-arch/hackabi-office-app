@@ -1,4 +1,4 @@
-<template>
+﻿<template>
   <div class="flex h-full w-full flex-col overflow-hidden bg-surface-white">
     <div class="relative flex-1 overflow-hidden">
       <iframe
@@ -40,20 +40,21 @@
 <script setup lang="ts">
 import { Button, call, toast } from 'frappe-ui'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
-
+import { useRouter } from 'vue-router'
 
 /**
  * DOCX documents opened with OpenDoc (the owned Rust/WASM engine, served as
  * static assets at /assets/suite/unified/opendoc/).
  *
- * The Vue host owns authentication and storage, exactly as with Casual Docs —
- * nothing about Drive permissions changes. What changed is the engine, and it
- * arrived with the host-I/O bridge built in (see `patches/opendoc/README.md`):
- * the document bytes go over `host.io.open`, the saved bytes come back on
- * `export-bytes` (the editor's own save path) or on `execute('host.io.export')`
- * (this page's Save button), and both are POSTed to
- * `suite.drive.api.unified.save_docx` with the expected content hash — the
- * optimistic concurrency check.
+ * The Vue host owns authentication and storage, exactly as with Casual Docs --
+ * nothing about Drive permissions changes. The engine is owned: document bytes
+ * go over `host.io.open`, saved bytes come back on `export-bytes` (the editor's
+ * own save path) or on `execute('host.io.export')`, and both are POSTed to
+ * `suite.drive.api.unified.save_docx` with the expected content hash.
+ *
+ * When mounted without `id`, this page is the app's File/landing page: the
+ * engine boots to its File tab and the host provides the Drive document list,
+ * so Drive remains the single source of truth.
  */
 
 interface DocumentInfo {
@@ -85,11 +86,27 @@ interface OpenDocSession {
   on(name: string, listener: (event: { detail: Record<string, unknown> }) => void): () => void
   /** Who this editor's person is, said once before a shared room is joined. */
   identify(identity: { id: string; name: string }): { ok: boolean; refusal?: { code: string; message: string } }
+  /** Host-provided Drive file list for the engine File page (landing bridge). */
+  setDriveFiles?(files: DriveEntry[]): void
+  /** Engine asks the host to open/create a Drive document. */
+  onDriveAction?(listener: (action: { type: string; id?: string; name?: string }) => void): () => void
+}
+
+interface DriveEntry {
+  name: string
+  file_name: string
+  modified?: string
+  file_size?: number
 }
 
 interface OpenDocWindow extends Window {
   opendoc?: OpenDocSession
   OPENDOC_COLLABORATION?: unknown
+  __suiteDriveHost?: {
+    setFiles(files: DriveEntry[]): void
+    onOpen(cb: (entry: DriveEntry) => void): void
+    onCreate(cb: () => void): void
+  }
 }
 
 interface CollabVersion { id: string; revision: number; createdAt: number; author: { id: string; name: string }; name?: string; kind: string }
@@ -105,12 +122,19 @@ interface CollabWindow extends OpenDocWindow {
   }
 }
 
+const router = useRouter()
+
+function slugFor(name: string) {
+  return String(name || '')
+    .replace(/\.[^.]+$/, '')
+    .replace(/[^a-zA-Z0-9._-]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 60)
+}
+
 /**
  * The engine reads `globalThis.OPENDOC_COLLABORATION` on first Share. This
- * page hosts the collaboration service behind `/collab` (see the
- * `suite-addons` compose and services/opendoc-share): it authenticates every
- * call with the session cookie and decides permissions against the Drive
- * file, exactly the same permission model as `save_docx`.
+ * page hosts the collaboration service behind `/collab`.
  */
 const collabProvider = (): NonNullable<CollabWindow['OPENDOC_COLLABORATION']> => ({
   async credentialsFor({ room }) {
@@ -127,11 +151,6 @@ const collabProvider = (): NonNullable<CollabWindow['OPENDOC_COLLABORATION']> =>
   },
 
   async createShare({ bytes, format, name }) {
-    // The room stores the collab snapshot, not the file, so the format this
-    // document must be read and saved as travels WITH THE ROOM: the service keeps
-    // it and replays it as `X-Document-Format` on every snapshot response, which
-    // is the only place the engine looks (`declaredDocumentFacts`). Without it a
-    // `.docx` room describes itself as JSON and Save writes JSON into the file.
     const params = new URLSearchParams({ file: String(props.id) })
     if (format) params.set('format', format)
     if (name) params.set('name', name)
@@ -223,32 +242,24 @@ const collabProvider = (): NonNullable<CollabWindow['OPENDOC_COLLABORATION']> =>
   },
 })
 
-/** Injects the provider into the frame as soon as it loads.
- *
- *  The frame's `editor.html` ships a stand-alone provider (`share-provider.js`)
- *  because a share link has no host page — that is what makes a bare tab able to
- *  join a room. This page HAS a host, so ours must win: the stand-alone one
- *  submits with an empty file id (the frame URL carries no room) and its share
- *  is a guaranteed 404. The stand-alone stays as the fallback — it is inert the
- *  moment this assignment lands. */
+/** Injects the provider into the frame as soon as it loads. */
 function injectCollaboration() {
   const frame = frameEl.value
   if (!frame) return
   const win = frame.contentWindow as CollabWindow | null
   try {
-    if (win) win.OPENDOC_COLLABORATION = collabProvider()
+    if (win && props.id) win.OPENDOC_COLLABORATION = collabProvider()
   } catch (cause) {
-    // Collab is optional — the document still opens when unavailable.
     console.warn('Could not inject the collaboration provider', cause)
   }
 }
 
-const props = defineProps<{ id: string; slug?: string }>()
+const props = defineProps<{ id?: string; slug?: string }>()
+
+const isLanding = computed(() => !props.id)
 
 const DOCX_MIME = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
-/** The engine's id for a Word document, which is the only thing Drive stores here. */
 const DOCX_FORMAT = 'org.openxmlformats.wordprocessingml.document'
-/** The engine's id for a PDF — accepted on the export path only, stored as a new file. */
 const PDF_FORMAT = 'application.pdf'
 
 const frameEl = ref<HTMLIFrameElement | null>(null)
@@ -258,56 +269,35 @@ const saving = ref(false)
 const dirty = ref(false)
 const ready = ref(false)
 const error = ref('')
-/** The file moved on the server; nothing may be written until it is reloaded. */
 const conflict = ref(false)
 
 let session: OpenDocSession | null = null
 let unsubscribers: Array<() => void> = []
 let revision = ''
-/** Who this editor's person is, from Frappe, before the engine opens a room. */
 const identity = ref<{ id: string; name: string } | null>(null)
-/** The one poll for the engine's API, cleared when it lands or gives up. */
 let identifyTimer: number | null = null
 
 // The frame gets the host-I/O contract and no more than editing needs: scripts
-// and same-origin access, and NOT downloads or popups. Suite's Save is the only
-// save surface there is (`?chrome=-brand,-band.file`).
+// and same-origin access, and NOT downloads or popups. The engine's own chrome
+// keeps every band including File: that page is where Settings, Properties,
+// Print and Export live, the same place Present puts them.
 const sandbox = 'allow-scripts allow-same-origin'
 const ENGINE_ROOT = '/assets/suite/unified/opendoc'
 const editorSrc = ref('')
-/** The engine's own download percentage, shown while the frame boots. */
 const bootProgress = ref('')
 
 const loadingLabel = computed(() =>
-  bootProgress.value ? `Starting the editor · ${bootProgress.value}` : 'Opening document…',
+  bootProgress.value ? `Starting the editor -- ${bootProgress.value}` : (isLanding.value ? 'Starting Writer...' : 'Opening document...'),
 )
 
-/**
- * Which engine build to mount, from `current.json`.
- *
- * Two things here are load-bearing:
- *
- * `mode=owner` — `host.io.open` requires the `open` capability, and the `edit`
- * role does not grant it (`capabilities.mjs`: `edit` is save/download/print/
- * edit/comment/autosave; only `owner` and `standalone` hold the full set). A
- * page opened with `mode=edit` refuses `host.io.open` with `capability-withheld`
- * and no document can ever reach the editor. `chrome=-brand,-band.file` still
- * withholds the parts of `owner` this page composes away.
- *
- * The build id in the path — a fixed path cannot be repaired once a browser has
- * cached it. The first deploy served `src/*.mjs` as `application/octet-stream`;
- * after nginx was fixed, every cached entry kept answering from a stored response
- * with its old Content-Type, so the module graph stayed rejected in every
- * profile that had visited the bad build. A new build is a new URL, and
- * `no-store` makes the build itself current.
- */
-async function resolveEngineSrc(promisesIdentity: boolean): Promise<string> {
-  const query = '?mode=owner&chrome=-brand,-band.file&hostIo=1&hostOrigin='
+async function resolveEngineSrc(promisesIdentity: boolean, landing: boolean): Promise<string> {
+  let query = '?mode=owner&chrome=-brand&hostIo=1&hostOrigin='
     + encodeURIComponent(window.location.origin)
-    // A shared room refuses a join that is not the grant's subject, and the
-    // subject is this Frappe user. `awaitIdentity=1` makes the engine hold its
-    // startup until `identify` lands, so the room is never opened as "You".
-    + (promisesIdentity ? '&awaitIdentity=1' : '')
+  if (promisesIdentity) query += '&awaitIdentity=1'
+  // `blank=1`: a landing boot has no document to open. Without it the engine
+  // falls back to its demo `sample.docx`, which this deployment does not ship,
+  // and the failed fetch is a 404 on every visit to the app entry.
+  if (landing) query += '&start=file&suiteLanding=1&blank=1'
   try {
     const response = await fetch(`${ENGINE_ROOT}/current.json`, { cache: 'no-store' })
     if (response.ok) {
@@ -316,19 +306,13 @@ async function resolveEngineSrc(promisesIdentity: boolean): Promise<string> {
       if (/^[0-9a-z]{6,64}$/i.test(build)) return `${ENGINE_ROOT}/${build}/editor.html${query}`
     }
   } catch {
-    // A missing manifest must not block the editor: fall through to the
-    // unversioned path, which is what older deploys served.
+    // fall through to unversioned path
   }
   return `${ENGINE_ROOT}/editor.html${query}`
 }
 
-/**
- * Who this editor's person is, asked of the same authority that mints the room
- * grant: Frappe, through `collab_access` (the helper the share service itself
- * calls). Null when the caller has no access to the file — the document still
- * opens and saves exactly as before; only collaboration is unavailable.
- */
 async function loadIdentity(): Promise<{ id: string; name: string } | null> {
+  if (!props.id) return null
   try {
     const response = await fetch(
       `/api/method/suite.drive.api.unified.collab_access?file=${encodeURIComponent(props.id)}`,
@@ -344,7 +328,6 @@ async function loadIdentity(): Promise<{ id: string; name: string } | null> {
   }
 }
 
-/** Frappe wraps thrown messages in `_server_messages` (a JSON string of JSON strings). */
 function saveErrorMessage(payload: Record<string, unknown>, status: number): string {
   const raw = payload._server_messages || payload.exception
   if (typeof raw === 'string' && raw.trim().startsWith('[')) {
@@ -353,7 +336,7 @@ function saveErrorMessage(payload: Record<string, unknown>, status: number): str
       const parsed = JSON.parse(first) as { message?: string }
       if (parsed.message) return parsed.message.replace(/<[^>]+>/g, '')
     } catch {
-      // fall through to the generic message
+      // fall through
     }
   }
   if (payload.exc_type === 'PermissionError') {
@@ -362,41 +345,23 @@ function saveErrorMessage(payload: Record<string, unknown>, status: number): str
   return `The document could not be saved (${status}).`
 }
 
-/** Re-read size/hash after a save so the header is not stale. Never fatal. */
 async function refreshInfo(): Promise<void> {
+  if (!props.id) return
   try {
     info.value = await call('suite.drive.api.unified.document_info', { file: props.id })
   } catch {
-    // The save already succeeded; a stale header is not worth an error banner.
+    // stale header is not fatal
   }
 }
 
-/**
- * POST the bytes to Drive. The one write path, both Save buttons route here.
- *
- * `format` is the format the bytes ARE, as the editor reports it on
- * `host.io.export` and on `export-bytes`. Drive's Writer file is a DOCX, and a
- * room's storage form is not: refusing a non-DOCX export here is what stops a
- * shared room from writing its collab snapshot — JSON — into the `.docx`. The
- * engine stops the same mistake from its own end by honouring the format the host
- * declares on open (`X-Document-Format`); this is the lock that holds even for a
- * room minted before that header existed.
- */
 const PDF_MIME = 'application/pdf'
 
-/**
- * Write an exported PDF next to the document, as a new Drive file.
- *
- * The PDF export the writer produces is a different document, not the file
- * you opened — committing it back over the DOCX would destroy it. The server
- * creates `<stem>.pdf` beside the source.
- */
 async function writePdf(bytes: Uint8Array): Promise<void> {
   const form = new FormData()
   form.append('document', new Blob([bytes.slice()], { type: PDF_MIME }), 'export.pdf')
 
   const response = await fetch(
-    `/api/method/suite.drive.api.unified.save_pdf?file=${encodeURIComponent(props.id)}`,
+    `/api/method/suite.drive.api.unified.save_pdf?file=${encodeURIComponent(props.id!)}`,
     {
       method: 'POST',
       credentials: 'include',
@@ -414,6 +379,7 @@ async function writePdf(bytes: Uint8Array): Promise<void> {
 }
 
 async function writeBytes(bytes: Uint8Array, format?: string): Promise<void> {
+  if (!props.id) throw new Error('No document is open.')
   if (format && format !== DOCX_FORMAT) {
     throw new Error(
       'The editor exported this document as JSON rather than DOCX, so nothing was saved. '
@@ -445,20 +411,14 @@ async function writeBytes(bytes: Uint8Array, format?: string): Promise<void> {
   await refreshInfo()
 }
 
-/**
- * The editor's own save path (Cmd/Ctrl+S) - with `?hostIo=1` its bytes are not
- * downloaded, they come to us on this event.
- */
 async function onExportBytes(event: { detail: Record<string, unknown> }) {
-  if (saving.value || conflict.value) return
+  if (saving.value || conflict.value || !props.id) return
   saving.value = true
   try {
     const bytes = event.detail?.bytes
     if (!bytes) throw new Error('The editor produced no bytes to save.')
     const format = event.detail?.format
     const buffer = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes as ArrayBuffer)
-    // A `file.export.pdf` raises this same event for the PDF writer; it is
-    // a sibling file in Drive, never the document being edited.
     if (format === PDF_FORMAT) {
       await writePdf(buffer)
       return
@@ -476,10 +436,9 @@ async function onExportBytes(event: { detail: Record<string, unknown> }) {
   }
 }
 
-/** Frappe wraps document bytes: `get_file_content` with `no-store`. */
 async function readDocument(): Promise<ArrayBuffer> {
   const response = await fetch(
-    `/api/method/suite.drive.api.files.get_file_content?entity_name=${encodeURIComponent(props.id)}&trigger_download=0`,
+    `/api/method/suite.drive.api.files.get_file_content?entity_name=${encodeURIComponent(props.id!)}&trigger_download=0`,
     { credentials: 'include', headers: { Accept: 'application/octet-stream' }, cache: 'no-store' },
   )
   if (!response.ok) {
@@ -488,12 +447,7 @@ async function readDocument(): Promise<ArrayBuffer> {
   return response.arrayBuffer()
 }
 
-/** The frame's boot state, from the engine's own contract (`engine_boot.mjs`). */
 function frameState(): 'booting' | 'ready' | 'failed' {
-  // `contentDocument` is non-null as soon as the iframe element exists, but its
-  // `documentElement` is null until the very first parse — and this is polled
-  // from the moment the frame mounts, so "no root yet" is the normal first tick,
-  // not an error.
   const root = frameEl.value?.contentDocument?.documentElement
   if (!root) return 'booting'
   if (root.classList.contains('engine-ready')) return 'ready'
@@ -501,21 +455,11 @@ function frameState(): 'booting' | 'ready' | 'failed' {
   return 'booting'
 }
 
-/** The engine's own reason, when it failed to start. Already localised. */
 function frameFailure(): string {
   const detail = frameEl.value?.contentDocument?.getElementById('bootFailureDetail')?.textContent?.trim()
   return detail || 'The editor engine could not start.'
 }
 
-/**
- * Waits until the engine can accept a document.
- *
- * The signal is `engine-ready` on the frame's `<html>`, deliberately NOT
- * `session.ping().ready`: the session reports ready only after a document has
- * been opened and painted (`noteReady()` in `editor_file_open.mjs`), so waiting
- * for it before pushing the bytes in is a deadlock — a healthy engine times out
- * on every open. Two different questions, two different signals.
- */
 async function waitForEngine(timeoutMs = 180000): Promise<OpenDocSession> {
   const started = Date.now()
   for (;;) {
@@ -533,7 +477,6 @@ async function waitForEngine(timeoutMs = 180000): Promise<OpenDocSession> {
   }
 }
 
-/** Waits for the document that was pushed in to be parsed and painted. */
 async function waitForDocument(live: OpenDocSession, timeoutMs = 60000): Promise<void> {
   const started = Date.now()
   for (;;) {
@@ -553,21 +496,207 @@ async function waitForDocument(live: OpenDocSession, timeoutMs = 60000): Promise
   }
 }
 
-/**
- * The bytes as the EDITOR's own `Uint8Array`.
- *
- * The host page and the frame are separate realms, and the engine's parse path
- * treats its input as one of its own typed arrays (`isPdfBytes`, wasm-bindgen's
- * array copy). Building the view in the frame's realm removes the question; the
- * copy is one document, not the engine.
- */
 function intoFrame(bytes: Uint8Array): Uint8Array {
   const copy = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer
   const ctor = (frameEl.value?.contentWindow as unknown as { Uint8Array?: Uint8ArrayConstructor } | null)?.Uint8Array
   return ctor ? new ctor(copy) : new Uint8Array(copy)
 }
 
-async function open() {
+async function listDriveFiles(): Promise<DriveEntry[]> {
+  try {
+    const result = await call('suite.drive.api.office.list_files', { kind: 'word', limit: 200 })
+    return Array.isArray(result) ? result as DriveEntry[] : []
+  } catch {
+    return []
+  }
+}
+
+let driveBridgeObserver: MutationObserver | null = null
+
+async function pushDriveFilesToFrame() {
+  const win = frameEl.value?.contentWindow as OpenDocWindow | null
+  if (!win) return
+  const files = await listDriveFiles()
+  try {
+    ;(win as any).__suiteDriveFiles = files
+    if (typeof session?.setDriveFiles === 'function') {
+      session.setDriveFiles(files)
+    } else if (win.__suiteDriveHost && typeof (win.__suiteDriveHost as any).setFiles === 'function') {
+      ;(win.__suiteDriveHost as any).setFiles(files)
+    }
+    win.dispatchEvent(new CustomEvent('suite-drive-files', { detail: files }))
+  } catch {
+    // ignore
+  }
+  if (isLanding.value) renderDrivePaneInFrame()
+}
+
+function openDriveEntry(entry: DriveEntry | { id?: string; name?: string; file_name?: string }) {
+  const id = (entry as any).name || (entry as any).id
+  if (!id) return
+  const fileName = (entry as any).file_name || ''
+  router.push({ name: 'writer-docx', params: { id, slug: slugFor(fileName) } })
+}
+
+async function createDriveDocument() {
+  try {
+    const result = await call('suite.drive.api.office.create', { kind: 'docx' }) as any
+    if (result?.name) {
+      router.push({ name: 'writer-docx', params: { id: result.name, slug: slugFor(result.file_name || '') } })
+    } else if (result?.url) {
+      window.location.assign(result.url)
+    }
+  } catch (cause) {
+    toast.error(cause instanceof Error ? cause.message : 'Could not create the document.')
+  }
+}
+
+function renderDrivePaneInFrame() {
+  const win = frameEl.value?.contentWindow as any
+  const doc = frameEl.value?.contentDocument
+  if (!win || !doc) return
+  try {
+    const detail = doc.getElementById('filePageDetail')
+    if (!detail) return
+    let host = doc.getElementById('suite-drive-section') as HTMLElement | null
+    if (!host) {
+      host = doc.createElement('section')
+      host.id = 'suite-drive-section'
+      host.style.marginTop = '24px'
+      host.style.maxWidth = '760px'
+
+      const header = doc.createElement('div')
+      header.style.display = 'flex'
+      header.style.alignItems = 'center'
+      header.style.justifyContent = 'space-between'
+      header.style.gap = '12px'
+      header.style.marginBottom = '8px'
+
+      const h = doc.createElement('h3')
+      h.textContent = 'Drive documents'
+      h.style.margin = '0'
+      h.style.fontSize = '14px'
+      h.style.fontWeight = '600'
+
+      const newBtn = doc.createElement('button')
+      newBtn.type = 'button'
+      newBtn.textContent = 'New document'
+      newBtn.style.padding = '8px 12px'
+      newBtn.style.border = '1px solid var(--color-border, #e5e7eb)'
+      newBtn.style.borderRadius = '8px'
+      newBtn.style.background = 'var(--color-surface, #fff)'
+      newBtn.style.cursor = 'pointer'
+      newBtn.style.font = 'inherit'
+      newBtn.addEventListener('click', () => { void createDriveDocument() })
+
+      header.append(h, newBtn)
+
+      const list = doc.createElement('div')
+      list.id = 'suite-drive-list'
+      list.style.display = 'grid'
+      list.style.gap = '6px'
+      host.append(header, list)
+      detail.insertBefore(host, detail.firstChild)
+    }
+
+    // On landing (no doc open) keep File page visible and hide "Back to document"
+    // which would reveal an empty editor state.
+    if (isLanding.value) {
+      const back = doc.getElementById('filePageBack') as HTMLElement | null
+      if (back) back.style.display = 'none'
+    }
+
+    const list = doc.getElementById('suite-drive-list')
+    if (!list) return
+    const files: DriveEntry[] = Array.isArray(win.__suiteDriveFiles) ? win.__suiteDriveFiles : []
+    list.replaceChildren()
+    if (!files.length) {
+      const empty = doc.createElement('div')
+      empty.textContent = 'No Word documents in Drive yet. Create one to get started.'
+      empty.style.color = 'var(--color-text-secondary, #666)'
+      empty.style.fontSize = '13px'
+      empty.style.padding = '8px 0'
+      list.appendChild(empty)
+      return
+    }
+    for (const file of files) {
+      const btn = doc.createElement('button')
+      btn.type = 'button'
+      btn.textContent = file.file_name || (file as any).name || 'Untitled'
+      btn.style.display = 'block'
+      btn.style.width = '100%'
+      btn.style.textAlign = 'left'
+      btn.style.padding = '10px 12px'
+      btn.style.border = '1px solid var(--color-border, #e5e7eb)'
+      btn.style.borderRadius = '8px'
+      btn.style.background = 'var(--color-surface, #fff)'
+      btn.style.cursor = 'pointer'
+      btn.style.font = 'inherit'
+      btn.addEventListener('click', () => openDriveEntry(file))
+      list.appendChild(btn)
+    }
+  } catch {
+    // best-effort DOM injection
+  }
+}
+
+function installDriveBridge() {
+  const win = frameEl.value?.contentWindow as any
+  if (!win) return
+  try {
+    win.__suiteDriveOpen = (entry: any) => openDriveEntry(entry)
+    win.__suiteDriveCreate = () => { void createDriveDocument() }
+    win.__suiteDriveHost = {
+      setFiles(files: DriveEntry[]) { win.__suiteDriveFiles = files; renderDrivePaneInFrame() },
+      onOpen: (cb: any) => { win.__suiteDriveOpen = cb },
+      onCreate: (cb: any) => { win.__suiteDriveCreate = cb },
+      refresh: () => { void pushDriveFilesToFrame() },
+    }
+
+    win.addEventListener('suite-drive-open', (e: any) => { if (e?.detail) openDriveEntry(e.detail) })
+    win.addEventListener('suite-drive-create', () => { void createDriveDocument() })
+    win.addEventListener('suite-drive-files', () => renderDrivePaneInFrame())
+
+    if (typeof session?.onDriveAction === 'function') {
+      unsubscribers.push(session.onDriveAction((action: any) => {
+        if (action.type === 'open' && action.id) openDriveEntry({ name: action.id, file_name: action.name || '' })
+        else if (action.type === 'create') void createDriveDocument()
+      }))
+    }
+
+    // Re-render injected Drive list when the engine re-renders its File pane.
+    const doc = frameEl.value?.contentDocument
+    const detail = doc?.getElementById('filePageDetail')
+    if (detail && !driveBridgeObserver) {
+      driveBridgeObserver = new MutationObserver(() => {
+        if (!doc?.getElementById('suite-drive-section')) renderDrivePaneInFrame()
+        else {
+          // keep list fresh if files changed marker missing; lightweight
+          const list = doc.getElementById('suite-drive-list')
+          if (list && !list.childElementCount && Array.isArray(win.__suiteDriveFiles) && win.__suiteDriveFiles.length) {
+            renderDrivePaneInFrame()
+          }
+        }
+      })
+      driveBridgeObserver.observe(detail, { childList: true, subtree: false })
+    }
+  } catch {
+    // ignore
+  }
+}
+
+function showEngineFilePage() {
+  const doc = frameEl.value?.contentDocument
+  if (!doc) return
+  try {
+    const tab = doc.getElementById('tabFile') as HTMLButtonElement | null
+    if (tab) tab.click()
+  } catch {
+    // ignore
+  }
+}
+
+async function openLanding() {
   loading.value = true
   error.value = ''
   dirty.value = false
@@ -578,7 +707,49 @@ async function open() {
   identity.value = null
 
   try {
-    // The engine build and the document bytes are independent requests.
+    editorSrc.value = await resolveEngineSrc(false, true)
+    session = await waitForEngine()
+    installDriveBridge()
+    await pushDriveFilesToFrame()
+
+    // Show the engine's File page as the landing surface.
+    try {
+      const win = frameEl.value?.contentWindow as any
+      if (typeof win?.__suiteShowFilePage === 'function') win.__suiteShowFilePage()
+      else if (typeof session?.execute === 'function') {
+        await session.execute('ui.file', []).catch(() => {})
+      }
+    } catch {
+      // best-effort
+    }
+    showEngineFilePage()
+    // Re-apply after a tick in case chrome finishes initializing late.
+    setTimeout(() => { showEngineFilePage(); renderDrivePaneInFrame() }, 150)
+    setTimeout(() => { showEngineFilePage(); renderDrivePaneInFrame() }, 600)
+
+    ready.value = true
+  } catch (cause) {
+    error.value = cause instanceof Error ? cause.message : 'Unable to start Writer'
+  } finally {
+    loading.value = false
+  }
+}
+
+async function open() {
+  if (!props.id) {
+    await openLanding()
+    return
+  }
+  loading.value = true
+  error.value = ''
+  dirty.value = false
+  ready.value = false
+  conflict.value = false
+  bootProgress.value = ''
+  revision = ''
+  identity.value = null
+
+  try {
     const [documentInfo, who] = await Promise.all([
       call('suite.drive.api.unified.document_info', { file: props.id }),
       loadIdentity(),
@@ -588,10 +759,7 @@ async function open() {
     revision = info.value?.content_hash || ''
 
     const bytes = new Uint8Array(await readDocument())
-    // The engine is told an identity is coming only when one was actually
-    // obtained, so a caller with no access never pays the wait.
-    const src = await resolveEngineSrc(Boolean(who))
-    // Mount (or reuse) the frame; Vue owns its lifetime from here.
+    const src = await resolveEngineSrc(Boolean(who), false)
     editorSrc.value = src
     session = await waitForEngine()
 
@@ -602,8 +770,6 @@ async function open() {
     if (!opened.ok) {
       throw new Error(opened.refusal?.message || 'The document could not be opened in the editor.')
     }
-    // `host.io.open` hands the bytes over and returns; the parse is the frame's
-    // own async work, so "opened" is only true once the session says so.
     await waitForDocument(session)
 
     unsubscribers.push(
@@ -623,25 +789,17 @@ async function open() {
   }
 }
 
-/**
- * The iframe lifecycle: inject the provider as soon as the engine loads, then
- * tell the engine who is here. The engine only reads
- * `globalThis.OPENDOC_COLLABORATION` when a room is opened, shared or versioned,
- * so this is the last safe moment to attach it; the identity is what the room
- * join checks against the grant, so it must land before that join.
- */
 function onFrameLoad() {
-  // The element's first `load` can be the blank document it was created with;
-  // only the real navigation has the engine in it.
   const win = frameEl.value?.contentWindow
   if (!win || win.location.href === 'about:blank') return
   injectCollaboration()
   identifyFrame()
+  if (isLanding.value) {
+    installDriveBridge()
+    void pushDriveFilesToFrame()
+  }
 }
 
-/** Hands the host identity to the engine once, polling for its API if needed.
- *  The engine's own wait is bounded; so is this, so a failed boot costs a poll
- *  and not a hung page. */
 function identifyFrame() {
   if (identifyTimer !== null) {
     window.clearInterval(identifyTimer)
@@ -666,15 +824,9 @@ function identifyFrame() {
   }, 50)
 }
 
-/** Set while a reload is intentional, so the unload guard does not fight it. */
 let reloading = false
 
 function reload() {
-  // A full reload is the honest "reload latest" path: the freshest bytes are
-  // fetched with no-store, the iframe reboots cleanly, and the stale editor
-  // state is never reused. It is also an explicit discard: the visitor has just
-  // been told their edits cannot be written over someone else's, so the guard
-  // below must not ask them to confirm the thing they asked for.
   reloading = true
   window.location.reload()
 }
@@ -694,6 +846,10 @@ onBeforeUnmount(() => {
   window.removeEventListener('beforeunload', warnBeforeUnload)
   if (identifyTimer !== null) window.clearInterval(identifyTimer)
   identifyTimer = null
+  if (driveBridgeObserver) {
+    try { driveBridgeObserver.disconnect() } catch {}
+    driveBridgeObserver = null
+  }
   for (const unsubscribe of unsubscribers) unsubscribe()
   unsubscribers = []
   session = null
