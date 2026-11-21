@@ -31,7 +31,10 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  # `contents: write` is for the release-asset hand-off below. Actions artifact
+  # storage has a hard quota that, once hit, refuses uploads until GitHub
+  # recalculates usage hours later; a release asset is not subject to it.
+  contents: write
 
 concurrency:
   group: spa-${{ github.ref }}
@@ -107,7 +110,27 @@ jobs:
 
       - name: Upload SPA
         uses: actions/upload-artifact@v4
+        continue-on-error: true
         with:
           name: suite-spa
           path: server/dist-suite
           retention-days: 7
+
+      # The artifact above is the normal hand-off, but it fails closed when the
+      # account's artifact storage quota is full (and stays failed until the
+      # quota is recalculated hours later). A release asset is served by a
+      # different quota, so a run that cannot upload an artifact can still be
+      # downloaded and deployed. Force-push style: one release per run id.
+      - name: Publish SPA tarball as a release asset
+        if: github.event_name == 'workflow_dispatch'
+        working-directory: server
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          tar czf spa.tgz -C dist-suite .
+          tag="spa-build-${{ github.run_id }}"
+          gh release create "$tag" spa.tgz \
+            --title "SPA build ${{ github.run_id }}" \
+            --notes "commit ${{ github.sha }}" || \
+          gh release upload "$tag" spa.tgz --clobber
+          echo "release: $tag"
