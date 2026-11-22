@@ -8,6 +8,7 @@
         title="OpenCalc"
         :sandbox="sandbox"
         :src="frameSrc"
+        @load="onFrameLoad"
       />
       <div
         v-if="loading"
@@ -26,10 +27,10 @@
         </div>
       </div>
 
-      <!-- Drive-backed file page/landing: shown until the engine's own File page
-           natively lists Drive documents. Kept visually consistent with the
-           other Office app entries. -->
-      <div v-if="ready" class="absolute inset-0 z-10 flex flex-col bg-surface-white">
+      <!-- Fallback only. The landing surface is the engine's own File page (as
+           Writer and Present land); this host-drawn list appears if a build
+           fails to open that page, so the app entry is never a blank workbook. -->
+      <div v-if="fallback" class="absolute inset-0 z-10 flex flex-col bg-surface-white">
         <header class="shrink-0 border-b border-outline-gray-1 bg-surface-base">
           <div class="mx-auto flex w-full max-w-5xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
             <div class="min-w-0">
@@ -68,22 +69,39 @@
 
 <script setup lang="ts">
 import { Button, call, toast } from 'frappe-ui'
-import { onMounted, ref } from 'vue'
+import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
+
+/**
+ * Sheets entry. The landing surface is the engine's own File page, backed by
+ * Drive — the same arrangement Writer and Present use. The engine's host bridge
+ * (`hosts/opencalc/editor-host.js`) opens that page and draws the workbook list
+ * from the `driveFiles` message this page sends; every open/create comes back
+ * as an event, and this page owns the route because it owns the URL.
+ *
+ * Drive stays the single source of truth: the list is
+ * `suite.drive.api.office.list_files`, and new workbooks come from
+ * `suite.drive.api.office.create`.
+ */
 
 const router = useRouter()
 const frameEl = ref<HTMLIFrameElement | null>(null)
 const frameSrc = ref('')
 const loading = ref(true)
-const ready = ref(false)
 const error = ref('')
 const loadingLabel = ref('Starting Sheets…')
 const files = ref<any[]>([])
 const filesLoading = ref(false)
 const creating = ref(false)
+/** Only when the engine's own File page never appears. */
+const fallback = ref(false)
 
 const sandbox = 'allow-scripts allow-same-origin'
 const ENGINE_ROOT = '/assets/suite/unified/xlsx'
+const CHANNEL = 'suiteOffice'
+
+let wiredFrame: Window | null = null
+let fallbackTimer: number | null = null
 
 function slugFor(name: string) {
   return String(name || '')
@@ -145,17 +163,89 @@ async function createNew() {
   }
 }
 
+function postToFrame(message: Record<string, unknown>) {
+  try {
+    frameEl.value?.contentWindow?.postMessage({ suite: CHANNEL, ...message }, window.location.origin)
+  } catch {
+    // The frame left; the next `ready` asks again.
+  }
+}
+
+/** The engine is up: hand it Drive's list and open its File page. */
+function onEngineReady() {
+  loading.value = false
+  postToFrame({ type: 'driveFiles', files: files.value })
+  postToFrame({ type: 'showFilePage' })
+  watchForFilePage()
+}
+
+function onMessage(event: MessageEvent) {
+  if (event.origin !== window.location.origin) return
+  if (frameEl.value && event.source !== frameEl.value.contentWindow) return
+  const data = (event.data || {}) as { suite?: string; type?: string; message?: string }
+  if (data.suite !== CHANNEL) return
+  if (data.type === 'ready') {
+    onEngineReady()
+  } else if (data.type === 'error' && loading.value) {
+    // A boot failure: the engine never became usable, so the entry must say so
+    // rather than sit on "Starting Sheets…".
+    error.value = data.message || 'The editor could not start.'
+    loading.value = false
+  }
+}
+
+/** If the engine's own File page does not appear, show the host list instead. */
+function watchForFilePage() {
+  if (fallbackTimer !== null) window.clearInterval(fallbackTimer)
+  let tries = 0
+  fallbackTimer = window.setInterval(() => {
+    tries += 1
+    const backstage = frameEl.value?.contentDocument?.querySelector('.rb-backstage:not([hidden])')
+    if (backstage) {
+      if (fallbackTimer !== null) window.clearInterval(fallbackTimer)
+      fallbackTimer = null
+      return
+    }
+    if (tries >= 12) {
+      if (fallbackTimer !== null) window.clearInterval(fallbackTimer)
+      fallbackTimer = null
+      fallback.value = true
+    }
+  }, 1000)
+}
+
+function onFrameLoad() {
+  const win = frameEl.value?.contentWindow
+  if (!win || win.location.href === 'about:blank') return
+  if (wiredFrame === win) return
+  wiredFrame = win
+  // The engine's File page asks the host to route; this page owns the router.
+  win.addEventListener('suite-drive-open', (event: Event) => {
+    const detail = (event as CustomEvent).detail
+    if (detail) openFile(detail)
+  })
+  win.addEventListener('suite-drive-create', () => { void createNew() })
+  // A warm engine can post `ready` before this hook runs.
+  postToFrame({ type: 'hello' })
+}
+
 function reload() { window.location.reload() }
 
 onMounted(async () => {
+  window.addEventListener('message', onMessage)
   try {
-    frameSrc.value = await resolveFrameSrc()
     await loadFiles()
-    ready.value = true
+    frameSrc.value = await resolveFrameSrc()
   } catch (cause) {
     error.value = cause instanceof Error ? cause.message : 'Unable to start Sheets'
-  } finally {
     loading.value = false
   }
+})
+
+onBeforeUnmount(() => {
+  window.removeEventListener('message', onMessage)
+  if (fallbackTimer !== null) window.clearTimeout(fallbackTimer)
+  fallbackTimer = null
+  wiredFrame = null
 })
 </script>

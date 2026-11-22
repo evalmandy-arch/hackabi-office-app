@@ -125,6 +125,155 @@ function message(cause, fallback) {
   return cause instanceof Error && cause.message ? cause.message : fallback
 }
 
+/* ── The landing surface: the engine's own File page, backed by Drive ─────────
+ *
+ * Sheets, Writer and Present all land on the engine's own File page, not on a
+ * host-drawn list. OpenCalc's File tab opens a real backstage (`openBackstage()`
+ * in `ribbon.js`), but nothing exports it: the tab button is the only way in,
+ * so the host clicks it. The rail's first page ("New") is empty under the
+ * `wopi` preset, which is exactly where Drive's workbooks belong. */
+
+/** Drive's workbooks, as the parent last sent them. */
+let driveFiles = []
+/** One render per frame, however many mutations arrive in between. */
+let driveRenderQueued = false
+
+function driveIcon(id) {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+  svg.setAttribute('viewBox', '0 0 20 20')
+  svg.setAttribute('width', '20')
+  svg.setAttribute('height', '20')
+  svg.setAttribute('aria-hidden', 'true')
+  svg.setAttribute('class', 'rb-ico')
+  const use = document.createElementNS('http://www.w3.org/2000/svg', 'use')
+  use.setAttribute('href', `#fi-${id}`)
+  svg.appendChild(use)
+  return svg
+}
+
+function driveRow(iconId, label, desc, onClick) {
+  const button = document.createElement('button')
+  button.type = 'button'
+  button.className = 'rb-page-item'
+  const text = document.createElement('span')
+  text.className = 'rb-item-text'
+  const name = document.createElement('span')
+  name.className = 'rb-item-label'
+  name.textContent = label
+  text.appendChild(name)
+  if (desc) {
+    const detail = document.createElement('span')
+    detail.className = 'rb-item-desc'
+    detail.textContent = desc
+    text.appendChild(detail)
+  }
+  button.append(driveIcon(iconId), text)
+  button.addEventListener('click', onClick)
+  return button
+}
+
+/** A list row is the only thing the parent needs to route; it owns the URL. */
+function askToOpen(file) {
+  try {
+    window.dispatchEvent(new CustomEvent('suite-drive-open', { detail: file }))
+  } catch {
+    // The parent is gone; nothing to route.
+  }
+}
+
+function askToCreate() {
+  try {
+    window.dispatchEvent(new CustomEvent('suite-drive-create'))
+  } catch {
+    // The parent is gone; nothing to route.
+  }
+}
+
+function sizeText(bytes) {
+  const size = Number(bytes) || 0
+  if (size < 1024) return `${size} B`
+  if (size < 1024 * 1024) return `${Math.round(size / 1024)} KB`
+  return `${(size / (1024 * 1024)).toFixed(1)} MB`
+}
+
+/** Draw Drive's workbooks into the engine's File page. Idempotent. */
+function renderDrivePage() {
+  if (!landing) return
+  const backstage = document.querySelector('.rb-backstage')
+  if (!backstage) return
+  const rail = backstage.querySelector('.rb-rail')
+  const pane = backstage.querySelector('.rb-pane')
+  if (!rail || !pane) return
+
+  let page = pane.querySelector('[data-suite-drive="open"]')
+  if (!page) {
+    page = pane.querySelector('.rb-page')
+    if (!page) return
+    page.setAttribute('data-suite-drive', 'open')
+    // The wopi preset withdraws New/Open, so the first page is empty; it is the
+    // page Drive's list turns into "Open".
+    const label = rail.querySelector('.rb-rail-item span')
+    if (label) label.textContent = 'Open'
+    const title = page.querySelector('.rb-page-title')
+    if (title) title.textContent = 'Open'
+    page.querySelector('.rb-tiles')?.remove()
+  }
+
+  // A landing has no document behind the page: going back would reveal an empty
+  // workbook that Drive never stored.
+  const back = backstage.querySelector('.rb-back')
+  if (back instanceof HTMLElement) back.style.display = 'none'
+
+  let section = page.querySelector('#suite-drive-open')
+  if (!(section instanceof HTMLElement)) {
+    section = document.createElement('div')
+    section.id = 'suite-drive-open'
+    section.className = 'rb-section'
+    page.appendChild(section)
+  }
+  section.replaceChildren()
+
+  const list = document.createElement('div')
+  list.className = 'rb-page-list'
+  list.appendChild(driveRow('document_add', 'New spreadsheet', 'A blank workbook in Drive', askToCreate))
+  for (const file of driveFiles) {
+    list.appendChild(
+      driveRow(
+        'grid',
+        file.file_name || file.name || 'Untitled',
+        sizeText(file.file_size),
+        () => askToOpen(file),
+      ),
+    )
+  }
+  section.appendChild(list)
+  if (!driveFiles.length) {
+    const empty = document.createElement('p')
+    empty.textContent = 'No spreadsheets in Drive yet.'
+    empty.style.margin = '12px 0 0'
+    empty.style.color = 'var(--ink-gray-6, #666)'
+    section.appendChild(empty)
+  }
+}
+
+/** Re-render on the next frame: a ribbon rebuild emits many mutations. */
+function scheduleDriveRender() {
+  if (driveRenderQueued) return
+  driveRenderQueued = true
+  requestAnimationFrame(() => {
+    driveRenderQueued = false
+    renderDrivePage()
+  })
+}
+
+/** The File tab is the only way into the engine's backstage. */
+function openEngineFilePage() {
+  const file = document.querySelector('.rb-file')
+  if (!(file instanceof HTMLElement)) return false
+  file.click()
+  return true
+}
+
 async function open(bytes, name) {
   if (name) fileName = name
   const ed = engine()
@@ -192,24 +341,17 @@ const HANDLERS = {
   },
   async driveFiles(data) {
     try {
-      window.__suiteDriveFiles = Array.isArray(data.files) ? data.files : []
-      window.dispatchEvent(new CustomEvent('suite-drive-files', { detail: window.__suiteDriveFiles }))
+      driveFiles = Array.isArray(data.files) ? data.files : []
+      window.__suiteDriveFiles = driveFiles
+      window.dispatchEvent(new CustomEvent('suite-drive-files', { detail: driveFiles }))
+      scheduleDriveRender()
     } catch {
       // ignore
     }
   },
   async showFilePage() {
-    try {
-      const ed = engine()
-      if (ed && typeof ed.runCommand === 'function') {
-        // Best-effort: engine command ids vary; try common ones.
-        for (const id of ['file.menu', 'file.home', 'ui.file', 'app.file']) {
-          try { await ed.runCommand(id); return } catch {}
-        }
-      }
-    } catch {
-      // ignore
-    }
+    openEngineFilePage()
+    renderDrivePage()
   },
 }
 
@@ -293,7 +435,28 @@ async function boot() {
   // looks, and none may sit between an open file and its editor.
   post({ type: 'ready' })
 
-  if (!landing) watchDirty(ed)
+  if (landing) {
+    // The landing surface is the engine's own File page, exactly as Writer and
+    // Present land. The parent sends Drive's list after `ready`; this opens the
+    // page now and reopens it if a ribbon rebuild closed it.
+    const ensureFilePage = () => {
+      const backstage = document.querySelector('.rb-backstage')
+      if (!backstage || backstage.hidden) openEngineFilePage()
+      renderDrivePage()
+    }
+    ensureFilePage()
+    let tries = 0
+    const timer = window.setInterval(() => {
+      tries += 1
+      ensureFilePage()
+      if (tries >= 20) window.clearInterval(timer)
+    }, 500)
+    // A capabilities change or a resize can rebuild the ribbon, which replaces
+    // the backstage; redraw Drive's list when it does.
+    new MutationObserver(scheduleDriveRender).observe(document.body, { childList: true, subtree: true })
+  } else {
+    watchDirty(ed)
+  }
 }
 
 

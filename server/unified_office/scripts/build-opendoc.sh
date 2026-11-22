@@ -25,11 +25,32 @@ PY
 )"
 echo "opendoc @ $PIN"
 
-echo "== clone pinned source =="
-rm -rf "$WORK"
-git clone --quiet --depth 1 https://github.com/CasualOffice/opendoc.git "$WORK"
-ACTUAL="$(git -C "$WORK" rev-parse HEAD)"
-[ "$ACTUAL" = "$PIN" ] || { echo "pin mismatch: $ACTUAL != $PIN" >&2; exit 1; }
+echo "== pinned source =="
+if [ -n "${SOURCE_DIR:-}" ]; then
+  # A tree already fetched. With a `.git` directory the pin is verified exactly.
+  echo "using SOURCE_DIR=$SOURCE_DIR"
+  if [ -d "$SOURCE_DIR/.git" ]; then
+    ACTUAL="$(git -C "$SOURCE_DIR" rev-parse HEAD)"
+    [ "$ACTUAL" = "$PIN" ] || { echo "pin mismatch: $ACTUAL != $PIN" >&2; exit 1; }
+  else
+    echo "SOURCE_DIR has no .git; cannot verify the pin" >&2
+    exit 1
+  fi
+  rm -rf "$WORK"
+  mkdir -p "$WORK"
+  cp -a "$SOURCE_DIR/." "$WORK/"
+else
+  # Fetch the exact commit, not the branch tip: `--depth 1` of HEAD is whatever
+  # the default branch is today, which is not the pin.
+  rm -rf "$WORK"
+  mkdir -p "$WORK"
+  git -C "$WORK" init --quiet
+  git -C "$WORK" remote add origin https://github.com/CasualOffice/opendoc.git
+  git -C "$WORK" fetch --quiet --depth 1 origin "$PIN"
+  git -C "$WORK" checkout --quiet FETCH_HEAD
+  ACTUAL="$(git -C "$WORK" rev-parse HEAD)"
+  [ "$ACTUAL" = "$PIN" ] || { echo "pin mismatch: $ACTUAL != $PIN" >&2; exit 1; }
+fi
 
 echo "== apply host-IO patch =="
 for patch in "$ROOT"/patches/opendoc/*.patch; do
@@ -90,7 +111,7 @@ wasm-pack build "$WORK/crates/casual-doc-wasm" \
 echo "== assemble served tree =="
 rm -rf "$OUT"
 mkdir -p "$OUT"
-for item in editor.html src dict locales generated assets pkg; do
+for item in editor.html src dict locales generated assets pkg opendoc-mark.svg plugins; do
   if [ ! -e "$WORK/webapp/$item" ]; then
     echo "missing build output: $item" >&2
     exit 1
