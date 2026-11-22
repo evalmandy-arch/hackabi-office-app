@@ -266,12 +266,21 @@ function scheduleDriveRender() {
   })
 }
 
-/** The File tab is the only way into the engine's backstage. */
+/** The File tab is the only way into the engine's backstage. Desktop has a
+ *  `.rb-file` tab; the phone bar has a `.rb-mchip` labelled File. */
 function openEngineFilePage() {
-  const file = document.querySelector('.rb-file')
-  if (!(file instanceof HTMLElement)) return false
-  file.click()
-  return true
+  const tab = document.querySelector('.rb-file')
+  if (tab instanceof HTMLElement) {
+    tab.click()
+    return true
+  }
+  const chip = [...document.querySelectorAll('.rb-mchip')]
+    .find((button) => (button.textContent || '').trim() === 'File')
+  if (chip instanceof HTMLElement) {
+    chip.click()
+    return true
+  }
+  return false
 }
 
 async function open(bytes, name) {
