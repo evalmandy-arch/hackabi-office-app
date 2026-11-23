@@ -100,6 +100,11 @@ function showBackstage(doc: Document) {
   try {
     const fileBtn = [...doc.querySelectorAll('button')].find(b => (b.textContent || '').trim() === 'File') as HTMLButtonElement | undefined
     fileBtn?.click()
+    // A landing has no document behind the page: going back would reveal an
+    // empty deck that Drive never stored. Writer and Sheets hide the same
+    // control on their landings.
+    const back = doc.querySelector('.rb-back') as HTMLElement | null
+    if (back) back.style.display = 'none'
     const openItem = [...doc.querySelectorAll('.rb-rail-item')].find(b => (b.textContent || '').trim() === 'Open') as HTMLButtonElement | undefined
     openItem?.click()
   } catch {}

@@ -691,6 +691,10 @@ function showEngineFilePage() {
   try {
     const tab = doc.getElementById('tabFile') as HTMLButtonElement | null
     if (tab) tab.click()
+    // A landing has no document behind the page: going back would reveal an
+    // empty editor that Drive never stored, so the back control hides.
+    const back = doc.getElementById('filePageBack') as HTMLElement | null
+    if (back) back.style.display = 'none'
   } catch {
     // ignore
   }
