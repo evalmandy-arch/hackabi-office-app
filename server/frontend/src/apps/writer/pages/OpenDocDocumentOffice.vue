@@ -358,10 +358,34 @@ function applyFilePage() {
   const doc = frameEl.value?.contentDocument
   if (!doc) return
   try {
-    const openItem = Array.from(doc.querySelectorAll('.rb-rail-item')).find(
-      (b) => (b.textContent || '').trim() === 'Open',
-    ) as HTMLButtonElement | undefined
-    if (openItem && !openItem.classList.contains('is-on')) openItem.click()
+    // Present's rail is `.rb-rail-item`; OpenDoc's is `.file-rail-item`. The
+    // engine's row runs `file.open`, which is the visitor's local file picker —
+    // a Suite frame has no local file to pick. Select it visually and show the
+    // Drive-backed list instead; intercept its click before the engine handles
+    // it so the row can never open a blocked picker.
+    const openItem = (doc.querySelector('[data-rail="file.open"]') ||
+      Array.from(doc.querySelectorAll('.rb-rail-item, .file-rail-item')).find(
+        (b) => (b.textContent || '').trim() === 'Open',
+      )) as HTMLElement | undefined
+    if (openItem) {
+      for (const current of doc.querySelectorAll('[aria-current="true"]')) {
+        current.setAttribute('aria-current', 'false')
+      }
+      openItem.setAttribute('aria-current', 'true')
+      if (!openItem.dataset.suiteOpenBound) {
+        openItem.dataset.suiteOpenBound = '1'
+        openItem.addEventListener(
+          'click',
+          (event) => {
+            event.preventDefault()
+            event.stopPropagation()
+            applyFilePage()
+            injectDriveIntoOpenPane()
+          },
+          true,
+        )
+      }
+    }
 
     const back = (doc.querySelector('.rb-back') || doc.getElementById('filePageBack')) as HTMLElement | null
     if (back) back.style.display = 'none'
@@ -405,6 +429,11 @@ function injectDriveIntoOpenPane() {
     } else {
       page = doc.getElementById('filePageDetail') as HTMLElement | null
       if (!page) return
+      if (!page.querySelector('#suite-drive-open')) {
+        // The File page opens on Export by default. On a landing there is no
+        // document to export, so the Drive list replaces that pane entirely.
+        page.replaceChildren()
+      }
     }
 
     let host = doc.getElementById('suite-drive-open') as HTMLElement | null

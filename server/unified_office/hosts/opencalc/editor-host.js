@@ -212,12 +212,18 @@ function renderDrivePage() {
     page.setAttribute('data-suite-drive', 'open')
     // The wopi preset withdraws New/Open, so the first page is empty; it is the
     // page Drive's list turns into "Open".
-    const label = rail.querySelector('.rb-rail-item span')
-    if (label) label.textContent = 'Open'
     const title = page.querySelector('.rb-page-title')
     if (title) title.textContent = 'Open'
     page.querySelector('.rb-tiles')?.remove()
   }
+
+  // The wopi preset withdraws the native Open row. A capability change or a
+  // resize can rebuild the rail later, restoring "New" — relabel on EVERY
+  // render, not just the first one, or the landing loses its only way in.
+  const first = rail.querySelector('.rb-rail-item')
+  const label = first && first.querySelector('span')
+  if (label && (label.textContent || '').trim() !== 'Open') label.textContent = 'Open'
+  if (first) first.setAttribute('aria-current', 'true')
 
   // A landing has no document behind the page: going back would reveal an empty
   // workbook that Drive never stored.
