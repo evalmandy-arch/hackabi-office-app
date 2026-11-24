@@ -9,7 +9,7 @@
 } from 'vue-router'
 import { createResource } from 'frappe-ui'
 
-import { SUITE_APPS, SUITE_FAVICON, isInstallableApp } from '@/apps/registry'
+import { SUITE_APPS, SUITE_EXTERNAL_APPS, SUITE_FAVICON, isInstallableApp } from '@/apps/registry'
 import { appEnabled, ensureAccess, isDeskAdmin } from '@/apps/admin/access'
 import { lastAppPrefix, rememberLastApp } from '@/utils/lastApp'
 import { routes as calendarRoutes } from '@/apps/calendar/routes'
@@ -167,6 +167,18 @@ const routes: RouteRecordRaw[] = [
     path: '/f',
     redirect: '/forms',
   },
+  // Service-backed apps are launched by path. Traefik sends these paths to the
+  // real engine once the service is installed; until then the SPA answers with
+  // a setup page instead of a 404 from the website router.
+  ...(['duet', 'sign'] as const).map((id): RouteRecordRaw => {
+    const app = SUITE_EXTERNAL_APPS.find((item) => item.id === id)!
+    return {
+      path: `/${id}/:pathMatch(.*)*`,
+      name: `${id}-home`,
+      component: () => import('@/apps/service/ServiceLanding.vue'),
+      meta: { appId: id, title: app.name, favicon: app.logo },
+    }
+  }),
   ...appGroups,
   {
     path: '/:pathMatch(.*)*',
