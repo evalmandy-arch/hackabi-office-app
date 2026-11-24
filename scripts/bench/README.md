@@ -66,6 +66,48 @@ bash /tmp/deploy-assets-office.sh <spa.tgz>   # NOT ./scripts/... on the server
 The desk script is `/tmp/deploy-assets-desk.sh` and targets the desk bench by
 explicit container name; deploying there never touches `office-*`.
 
+## Duet and Sign (service-backed suite apps)
+
+Two pinned upstream services are part of the suite. They are separate
+compose services, not Frappe apps, and are reached by path on the office host:
+
+| App | Path | Upstream (pinned in `server/unified_office/upstreams/upstreams.lock.json`) |
+|---|---|---|
+| Duet | `/duet` | `CopilotKit/OpenDuet` @ `55f1ef113584e748bc2abb7c0d8d97753e9748db` |
+| Sign | `/sign` | `NYLLON-SOFTWARE/SignuDoc` @ `4d16b882ae87a227fccb062a03244a4399473606` |
+
+Both appear on the apps dashboard and in every account's Admin ▸ Apps switches,
+and their deployment state is shown on the Admin home page.
+
+Install once on the server:
+
+```bash
+cd scripts/bench
+cp .env.apps.example .env.apps          # fill in the keys
+bash build-app-images.sh                # exact pins + /duet and /sign base paths
+sudo -n docker compose -f office-apps-compose.yml --env-file .env.apps up -d
+```
+
+Duet needs a CopilotKit Intelligence key and a model key; its service is in the
+`duet` compose profile, so it only starts with
+`docker compose ... --profile duet up -d`. SignuDoc runs with `EMAIL_DRIVER=capture`
+until `SIGN_EMAIL_DRIVER=resend` and `SIGN_RESEND_API_KEY` are set — that is the
+production-signing switch. Its seal key is generated on first use and kept in
+the database; keep `SIGN_AUTH_SECRET` stable across redeploys.
+
+Then mirror the keys into site config so the Admin status cards read Ready:
+
+```bash
+sudo -n docker exec -it office-backend-1 bench --site office.hackabi.com set-config suite_duet_intelligence_key '<key>'
+sudo -n docker exec -it office-backend-1 bench --site office.hackabi.com set-config suite_duet_model_key '<key>'
+sudo -n docker exec -it office-backend-1 bench --site office.hackabi.com set-config suite_sign_resend_key '<key>'
+```
+
+Traefik routers with priority 30 take `/duet` and `/sign` ahead of the SPA's
+Host-only router. `app_services()` in `suite/suite_core/desk_admin.py` reports
+`Ready`, `Needs setup` or `Offline` from those config keys and a short internal
+probe; a service being down never blocks the Admin console.
+
 ## Verification
 
 `verify-office-bench.sh` health-checks the office bench: containers up, site

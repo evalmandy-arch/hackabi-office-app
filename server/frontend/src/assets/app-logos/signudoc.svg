@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="SignuDoc">
+  <rect width="64" height="64" rx="14" fill="#0E7490"/>
+  <path d="M18 12h20l10 10v30H18V12Z" fill="#fff"/>
+  <path d="M38 12v10h10" fill="#BFE6EF"/>
+  <path d="M25 38c3-8 5-11 8-11 2 0 2 3 0 6-2 4-5 7-8 9l-5 1 5-5Z" fill="#0E7490"/>
+  <path d="M24 46h18" stroke="#0E7490" stroke-width="3" stroke-linecap="round"/>
+</svg>

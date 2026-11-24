@@ -136,6 +136,28 @@
       "maturity": "pre-alpha; Rust/WASM engine; fidelity-first",
       "role": "PPTX engine for Slides M4 (selected 2026-11-15, docs/ENGINE-DECISION.md). Corpus-verification required before Slides ships. Host-I/O bridge patch expected for M4, mirroring patches/opendoc."
     },
+    "openduet": {
+      "repo": "CopilotKit/OpenDuet",
+      "url": "https://github.com/CopilotKit/OpenDuet.git",
+      "path": "upstreams/openduet",
+      "branch": "main",
+      "commit": "55f1ef113584e748bc2abb7c0d8d97753e9748db",
+      "commit_date": "2026-11-24T08:51:49Z",
+      "license": "MIT",
+      "maturity": "unmaintained upstream; self-hosted proactive agent built on CopilotKit OpenBot",
+      "role": "Pinned service-backed suite app at /duet. Requires CopilotKit Intelligence and a model key; host patch adds the /duet Vite base path."
+    },
+    "signudoc": {
+      "repo": "NYLLON-SOFTWARE/SignuDoc",
+      "url": "https://github.com/NYLLON-SOFTWARE/SignuDoc.git",
+      "path": "upstreams/signudoc",
+      "branch": "main",
+      "commit": "4d16b882ae87a227fccb062a03244a4399473606",
+      "commit_date": "2026-11-22T19:40:47Z",
+      "license": "MIT",
+      "maturity": "active; release 0.9.0, Vercel-native Next.js e-signature service",
+      "role": "Pinned service-backed suite app at /sign, replacing the disabled OpenSeal placeholder for production signing. Host patch adds the /sign Next.js basePath."
+    },
     "openseal": {
       "repo": "CasualOffice/openseal",
       "url": "https://github.com/CasualOffice/openseal.git",

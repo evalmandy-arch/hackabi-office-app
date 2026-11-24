@@ -1,0 +1,124 @@
+# Pinned service-backed apps for the office suite: Duet at /duet and Sign at
+# /sign on office.hackabi.com. Kept in a separate compose project from the
+# Frappe bench so an app image rebuild cannot recreate the site containers.
+#
+#   cd scripts/bench
+#   cp .env.apps.example .env.apps   # fill in keys
+#   bash build-app-images.sh         # pin-checkout + base-path patch + build
+#   docker compose -f office-apps-compose.yml --env-file .env.apps up -d
+#
+# More specific Traefik routers (priority 30) take /duet and /sign ahead of
+# the suite SPA's Host-only router. Both apps are built with a base path so
+# their own links stay under the prefix.
+name: office-apps
+
+services:
+  office-duet-db:
+    restart: unless-stopped
+    image: postgres:16-alpine
+    container_name: office-duet-db-1
+    environment:
+      POSTGRES_USER: ${DUET_DB_USER:-openduet}
+      POSTGRES_PASSWORD: ${DUET_DB_PASSWORD:?set DUET_DB_PASSWORD in .env.apps}
+      POSTGRES_DB: ${DUET_DB_NAME:-openduet}
+    volumes:
+      - duet_db:/var/lib/postgresql/data
+    networks:
+      - frappe_default
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DUET_DB_USER:-openduet}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  office-duet:
+    restart: unless-stopped
+    image: hackabi-duet:latest
+    platform: linux/arm64
+    container_name: office-duet-1
+    environment:
+      APP_BASE_PATH: /duet
+      OPENBOT_PUBLIC_URL: https://office.hackabi.com/duet
+      SERVER_PORT: "3001"
+      APP_PORT: "3010"
+      INTELLIGENCE_API_KEY: ${DUET_INTELLIGENCE_API_KEY:?set DUET_INTELLIGENCE_API_KEY in .env.apps}
+      OPENAI_API_KEY: ${DUET_MODEL_API_KEY:?set DUET_MODEL_API_KEY in .env.apps}
+      DATABASE_URL: postgres://${DUET_DB_USER:-openduet}:${DUET_DB_PASSWORD}@office-duet-db:5432/${DUET_DB_NAME:-openduet}
+      COPILOTKIT_TELEMETRY_DISABLED: "true"
+    labels:
+      traefik.enable: "true"
+      traefik.http.routers.office-duet.entrypoints: websecure
+      traefik.http.routers.office-duet.rule: Host(`office.hackabi.com`) && PathPrefix(`/duet`)
+      traefik.http.routers.office-duet.priority: "30"
+      traefik.http.routers.office-duet.tls.certresolver: main-resolver
+      traefik.http.routers.office-duet.service: office-duet
+      traefik.http.services.office-duet.loadbalancer.server.port: "3010"
+    networks:
+      - frappe_default
+    depends_on:
+      office-duet-db:
+        condition: service_healthy
+        required: true
+    profiles:
+      - duet
+
+  office-signudoc-db:
+    restart: unless-stopped
+    image: postgres:16-alpine
+    container_name: office-signudoc-db-1
+    environment:
+      POSTGRES_USER: ${SIGN_DB_USER:-signudoc}
+      POSTGRES_PASSWORD: ${SIGN_DB_PASSWORD:?set SIGN_DB_PASSWORD in .env.apps}
+      POSTGRES_DB: ${SIGN_DB_NAME:-signudoc}
+    volumes:
+      - sign_db:/var/lib/postgresql/data
+    networks:
+      - frappe_default
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${SIGN_DB_USER:-signudoc}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  office-signudoc:
+    restart: unless-stopped
+    image: hackabi-signudoc:latest
+    platform: linux/arm64
+    container_name: office-signudoc-1
+    environment:
+      APP_BASE_PATH: /sign
+      APP_URL: https://office.hackabi.com/sign
+      BETTER_AUTH_URL: https://office.hackabi.com/sign
+      BETTER_AUTH_SECRET: ${SIGN_AUTH_SECRET:?set SIGN_AUTH_SECRET in .env.apps}
+      DATABASE_URL: postgres://${SIGN_DB_USER:-signudoc}:${SIGN_DB_PASSWORD}@office-signudoc-db:5432/${SIGN_DB_NAME:-signudoc}
+      EMAIL_DRIVER: ${SIGN_EMAIL_DRIVER:-capture}
+      RESEND_API_KEY: ${SIGN_RESEND_API_KEY:-}
+      STORAGE_DRIVER: local
+      STORAGE_LOCAL_DIR: /data/storage
+      HOSTED_MODE: ""
+      NODE_ENV: production
+    volumes:
+      - sign_storage:/data/storage
+    labels:
+      traefik.enable: "true"
+      traefik.http.routers.office-sign.entrypoints: websecure
+      traefik.http.routers.office-sign.rule: Host(`office.hackabi.com`) && PathPrefix(`/sign`)
+      traefik.http.routers.office-sign.priority: "30"
+      traefik.http.routers.office-sign.tls.certresolver: main-resolver
+      traefik.http.routers.office-sign.service: office-sign
+      traefik.http.services.office-sign.loadbalancer.server.port: "3000"
+    networks:
+      - frappe_default
+    depends_on:
+      office-signudoc-db:
+        condition: service_healthy
+        required: true
+
+networks:
+  frappe_default:
+    external: true
+
+volumes:
+  duet_db: {}
+  sign_db: {}
+  sign_storage: {}

@@ -330,13 +330,20 @@ def sign_status():
 	one that sends the bytes inline.
 	"""
 	config = _sign_config()
+	# Production signing is the pinned SignuDoc service at /sign. The old
+	# external-file-source path is still unavailable, but the app itself is a
+	# first-class suite app and reports itself configured once its site keys
+	# are set (see suite.suite_core.desk_admin.app_services).
+	signudoc_ready = bool(frappe.conf.get("suite_sign_url") or frappe.conf.get("suite_sign_resend_key"))
 	return {
-		"configured": False,
-		"provider": config.get("provider") or "",
+		"configured": signudoc_ready,
+		"provider": config.get("provider") or ("signudoc" if signudoc_ready else ""),
 		"mode": config.get("mode") or "pdf-signature-fields",
+		"path": "/sign" if signudoc_ready else "",
 		"note": (
-			"PDF signature fields work in the editor today; sending a file to an "
-			"external e-signature provider is not available in this build."
+			"SignuDoc is installed at /sign. Open it to send, sign and seal envelopes."
+			if signudoc_ready
+			else "SignuDoc is not configured on this site yet."
 		),
 	}
 
@@ -351,9 +358,8 @@ def sign_request(file: str):
 			frappe.ValidationError,
 		)
 	frappe.throw(
-		"Sending a file to an external e-signature provider is not available "
-		"in this build: the external file source that provider would need is "
-		"not implemented.",
+		"Use the Sign app at /sign to send this PDF for signature. The older "
+		"inline Drive sign_request path is not implemented.",
 		frappe.ValidationError,
 	)
 

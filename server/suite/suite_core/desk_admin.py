@@ -54,6 +54,11 @@ DESK_APPS = [
 	{"id": "calendar", "name": "Calendar", "description": "Calendars and events"},
 		{"id": "teams", "name": "Teams", "description": "Chat and channels"},
 	{"id": "raven", "name": "Chat", "description": "Chat and direct messages"},
+	# Pinned upstream services integrated into the suite at /duet and /sign.
+	# Their access switches live here with every other app; their deployment
+	# state is reported by app_services() below.
+	{"id": "duet", "name": "Duet", "description": "Proactive AI teammate"},
+	{"id": "sign", "name": "Sign", "description": "Send, sign and seal documents"},
 ]
 APP_IDS = [app["id"] for app in DESK_APPS]
 
@@ -750,6 +755,64 @@ def get_overview() -> dict:
 		),
 		"current_user": frappe.session.user,
 	}
+
+
+# Pinned services served under paths on this site. Their admin switches are in
+# DESK_APPS above; this list is what the Admin console reports as deployment
+# state. Keys are read from site config (`bench set-config ...`), never from
+# the image, and are never returned to the browser.
+APP_SERVICES = [
+	{
+		"id": "duet",
+		"name": "Duet",
+		"path": "/duet",
+		"description": "Proactive AI teammate (CopilotKit/OpenDuet)",
+		"url_key": "suite_duet_url",
+		"default_url": "http://office-duet:3010",
+		"required_keys": ["suite_duet_intelligence_key", "suite_duet_model_key"],
+	},
+	{
+		"id": "sign",
+		"name": "Sign",
+		"path": "/sign",
+		"description": "Send, sign and seal documents (NYLLON-SOFTWARE/SignuDoc)",
+		"url_key": "suite_sign_url",
+		"default_url": "http://office-signudoc:3000",
+		"required_keys": ["suite_sign_resend_key"],
+	},
+]
+
+
+def app_services() -> list[dict]:
+	"""Deployment state of the two service-backed apps, for the Admin console.
+
+	`configured` is a site-config question (are the keys present); `reachable`
+	is a short, best-effort probe of the internal service URL. A failure here
+	never breaks the console: it is a status card, not a login gate.
+	"""
+	require_admin()
+	result = []
+	for service in APP_SERVICES:
+		configured = all(frappe.conf.get(key) for key in service["required_keys"])
+		url = frappe.conf.get(service["url_key"]) or service["default_url"]
+		reachable = False
+		try:
+			reachable = httpx.get(url, timeout=1.5, follow_redirects=False).status_code < 500
+		except Exception:
+			reachable = False
+		status = "Ready" if configured and reachable else ("Needs setup" if not configured else "Offline")
+		result.append(
+			{
+				"id": service["id"],
+				"name": service["name"],
+				"path": service["path"],
+				"description": service["description"],
+				"configured": bool(configured),
+				"reachable": bool(reachable),
+				"status": status,
+			}
+		)
+	return result
 
 
 def _mail_domains() -> list[dict]:

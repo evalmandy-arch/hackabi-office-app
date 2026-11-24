@@ -28,6 +28,12 @@ def get_overview() -> dict:
 
 
 @frappe.whitelist()
+def get_app_services() -> list[dict]:
+	"""Deployment state of the service-backed apps, for the Admin console."""
+	return admin.app_services()
+
+
+@frappe.whitelist()
 def create_account(
 	email: str,
 	full_name: str,

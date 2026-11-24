@@ -10,7 +10,9 @@
  * imported so Vite fingerprints them into the shared shell bundle.
  */
 import calendarLogo from '@/assets/app-logos/calendar.svg'
+import duetLogo from '@/assets/app-logos/duet.svg'
 import driveLogo from '@/assets/app-logos/drive.svg'
+import signudocLogo from '@/assets/app-logos/signudoc.svg'
 import mailLogo from '@/assets/app-logos/mail.svg'
 import meetLogo from '@/assets/app-logos/meet.svg'
 import ravenLogo from '@/assets/app-logos/raven.svg'
@@ -85,6 +87,10 @@ export const SUITE_APPS: SuiteApp[] = [
 export const SUITE_EXTERNAL_APPS: SuiteApp[] = [
       { id: 'teams', name: 'Teams', prefix: '/g', href: '/g', logo: teamsLogo },
     { id: 'raven', name: 'Chat', prefix: '/raven', href: '/raven', logo: ravenLogo },
+    // Pinned upstream services, served by Traefik under paths on this site.
+    // Each has an Admin app-access switch like every other app.
+    { id: 'duet', name: 'Duet', prefix: '/duet', href: '/duet', logo: duetLogo },
+    { id: 'sign', name: 'Sign', prefix: '/sign', href: '/sign', logo: signudocLogo },
 ]
 
 /** What the '/suite' launcher shows, in order. */

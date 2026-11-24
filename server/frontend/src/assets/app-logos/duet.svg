@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Duet">
+  <rect width="64" height="64" rx="14" fill="#5B4BD6"/>
+  <path d="M14 22a7 7 0 0 1 7-7h16a7 7 0 0 1 7 7v10a7 7 0 0 1-7 7h-8l-8 7v-7h-0a7 7 0 0 1-7-7V22Z" fill="#fff" opacity=".95"/>
+  <path d="M25 31a7 7 0 0 1 7-7h12a7 7 0 0 1 7 7v10a7 7 0 0 1-7 7h-3l-6 6v-6h-3a7 7 0 0 1-7-7V31Z" fill="#B9B0FF"/>
+  <circle cx="24" cy="27" r="2" fill="#5B4BD6"/>
+  <circle cx="31" cy="27" r="2" fill="#5B4BD6"/>
+  <circle cx="38" cy="27" r="2" fill="#5B4BD6"/>
+</svg>
