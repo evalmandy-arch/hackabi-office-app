@@ -1,0 +1,15 @@
+diff --git a/webapp/src/editor_file_page.mjs b/webapp/src/editor_file_page.mjs
+index 4783d67..cbe94b8 100644
+--- a/webapp/src/editor_file_page.mjs
++++ b/webapp/src/editor_file_page.mjs
+@@ -62,7 +62,9 @@ export function createFilePage(ed) {
+     { pane: "export", icon: "arrow_forward" },
+     { command: "file.print", icon: "print" },
+     { command: "collab.share", icon: "person_add" },
+-    { pane: "settings", icon: "settings" },
++    // Present calls this destination Options; the pane is still the engine's
++    // Settings form, reached under File like every other app.
++    { pane: "settings", icon: "settings", label: "Options" },
+   ]);
+ 
+   function renderFileRail(host, registry) {

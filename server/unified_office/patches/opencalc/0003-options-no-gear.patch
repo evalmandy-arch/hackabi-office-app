@@ -1,0 +1,47 @@
+diff --git a/webapp/editor.core.js b/webapp/editor.core.js
+index 9e784e2..2d09fbc 100644
+--- a/webapp/editor.core.js
++++ b/webapp/editor.core.js
+@@ -11136,7 +11136,7 @@ function wireEvents() {
+         // first — and in desktop chrome there is no header to un-collapse
+         // (`UX-DESK-01`). `openSettings()` is the one entry point and picks
+         // its own presentation.
+-        ["Settings…", () => openSettings()],
++        ["Options…", () => openSettings()]
+       ]],
+       ["Insert", [
+         ["Rows above", () => tryEdit(() => { const r = rng(); wasm.session_insert_rows(state.sheet, r.r0, r.r1 - r.r0 + 1); })],
+@@ -11274,7 +11274,7 @@ function wireEvents() {
+         // first — and in desktop chrome there is no header to un-collapse
+         // (`UX-DESK-01`). `openSettings()` is the one entry point and picks
+         // its own presentation.
+-        ["Settings…", () => openSettings()],
++        ["Options…", () => openSettings()]
+         ["Name manager…", () => openNameManager()],
+         "sep",
+         // Excel's Formulas ▸ Calculation Options. A workbook saved with
+diff --git a/webapp/editor.html b/webapp/editor.html
+index 4d0bd43..208e56c 100644
+--- a/webapp/editor.html
++++ b/webapp/editor.html
+@@ -102,11 +102,6 @@
+            in `listCommands()` in desktop chrome with the header hidden, so
+            the list named a command with nothing to click. Deleting the button
+            deletes the id — `listCommands()` is derived from the live DOM. -->
+-      <div class="settings">
+-        <button id="tb-settings" class="tb-icon" title="Settings" aria-label="Settings">
+-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" class="icon"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+-        </button>
+-      </div>
+       </div>
+     </header>
+ 
+@@ -137,7 +132,7 @@
+       <!-- Shown only in the dialog form; a popover hanging off its own gear
+            needs no title telling the user what they just clicked. -->
+       <div class="settings-head">
+-        <h2 class="settings-title" id="settings-title">Settings</h2>
++        <h2 class="settings-title" id="settings-title">Options</h2>
+         <button class="settings-close" id="settings-close" type="button" title="Close (Esc)" aria-label="Close"><svg viewBox="0 0 20 20" width="16" height="16" fill="currentColor" aria-hidden="true"><use href="#fi-dismiss"/></svg></button>
+       </div>
+       <!-- **Theme is not here any more; it is `View ▸ Theme`** (`UX-CHR-01`).

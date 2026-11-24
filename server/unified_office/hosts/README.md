@@ -15,6 +15,13 @@ from the host bridge.
 | `opencalc/suite.html` + `suite-host.js` | the frame page, at `/assets/suite/unified/xlsx/<build>/suite.html` | The element arrangement: OpenCalc ships `<opencalc-sheet>` with a real API (`open`, `save`, `on`, `configure`, `chrome`, `commands`), and the host page mounts it and translates for its parent. Kept as the fallback and as the build's proof that the element contract still holds. |
 | `openpresent/suite-host.js` | a script injected into OpenPresent's own `editor.html` | OpenPresent has the seam its desktop shell uses: `window.__openpresentNative.open/save` and `globalThis.openpresentEditor`. The injected script implements those two hooks over `postMessage`. |
 
+The three editors share one header sequence: a borderless Quick Access Save at
+the left of the document name (with Undo/Redo beside it where the engine has
+them), and an accent Share pill at the far right. Settings is not a second door
+in the header: on Sheets the header gear is removed by
+`patches/opencalc/0003-options-no-gear.patch`, and on every engine the File
+page destination is labelled **Options**, as in Present.
+
 OpenDoc is the third engine and the exception: it has no such seam, so it ships
 `patches/opendoc/0001-host-io-contract.patch` instead, and its host is
 `frontend/src/apps/writer/pages/OpenDocDocument.vue`. `0006-suite-chrome.patch`
