@@ -119,26 +119,32 @@ for item in editor.html src dict locales generated assets pkg opendoc-mark.svg p
   cp -r "$WORK/webapp/$item" "$OUT/"
 done
 
-echo "== share provider =="
+echo "== share provider and Suite host bridge =="
 # A share link has no host page behind it: the provider and the identity
 # handshake are shipped with the engine and injected here, at build time, so a
 # new build is self-contained and a container recreate cannot lose them.
 SHARE_PROVIDER="$ROOT/share/share-provider.js"
 [ -f "$SHARE_PROVIDER" ] || { echo "missing $SHARE_PROVIDER" >&2; exit 1; }
 cp "$SHARE_PROVIDER" "$OUT/share-provider.js"
+# The same suiteOffice frame bridge the other two engines carry. OpenDoc keeps
+# its in-process session; this only puts that session behind postMessage so all
+# three editors are driven by the one host contract.
+SUITE_HOST="$ROOT/hosts/opendoc/suite-host.js"
+[ -f "$SUITE_HOST" ] || { echo "missing $SUITE_HOST" >&2; exit 1; }
+cp "$SUITE_HOST" "$OUT/suite-host.js"
 python3 - "$OUT/editor.html" <<'PY'
 import sys
 from pathlib import Path
 
 path = Path(sys.argv[1])
-tag = '<script src="./share-provider.js" defer></script>'
 text = path.read_text(encoding="utf-8")
-if tag not in text:
-    if "</head>" not in text:
-        raise SystemExit("editor.html has no </head>")
-    text = text.replace("</head>", f"    {tag}\n</head>", 1)
-    path.write_text(text, encoding="utf-8")
-print("   share-provider.js injected into editor.html")
+for tag in ('<script src="./share-provider.js" defer></script>', '<script src="./suite-host.js" defer></script>'):
+    if tag not in text:
+        if "</head>" not in text:
+            raise SystemExit("editor.html has no </head>")
+        text = text.replace("</head>", f"    {tag}\n</head>", 1)
+path.write_text(text, encoding="utf-8")
+print("   share-provider.js and suite-host.js injected into editor.html")
 PY
 
 echo "== gates =="
@@ -146,6 +152,7 @@ test -f "$OUT/editor.html" || { echo "no editor.html" >&2; exit 1; }
 test -f "$OUT/pkg/casual_doc_wasm_bg.wasm" || { echo "no wasm module" >&2; exit 1; }
 test -f "$OUT/src/main.js" || { echo "no main.js" >&2; exit 1; }
 grep -q 'share-provider.js' "$OUT/editor.html" || { echo "share provider not injected" >&2; exit 1; }
+grep -q 'suite-host.js' "$OUT/editor.html" || { echo "Suite host bridge not injected" >&2; exit 1; }
 # The PDF module is not built on purpose; if the wasm got built anyway, drop it.
 rm -rf "$OUT/pkg-pdf"
 # Stamp provenance next to the bundle.
