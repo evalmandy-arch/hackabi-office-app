@@ -110,6 +110,7 @@ Applied in filename order by `scripts/build-opendoc.sh`, so they must stay
 | `0005-suite-file-page-landing.patch` | boot selects the File tab when `start`/`suiteLanding` asks for it | a suite app entry lands on the engine's own File page backed by Drive, not on an empty document |
 | `0006-suite-chrome.patch` | PDF and Help become horizontal ribbon tabs; Save moves into the title row beside Share; `src/suite.css` ports the Sheets/Present chrome geometry and backstage styling | the three editors must read as one product: same tab strip, title row and File page, with OpenDoc keeping its own blue |
 | `0007-present-file-page.patch` | the File page becomes a flat, accent-filled icon rail plus a white tile pane; Save goes to the left of the document name as a borderless QAT icon | the File page must mirror present's backstage, not a nested list of repeated band names and chevrons |
+| `0008-calm-rail.patch` | lightens the rail from the full accent toward white and left-aligns every icon+label pair | the sibling's rail is a muted teal with a single left text column, not a saturated blue band with labels pushed to the right edge |
 
 `0004` is deliberately one rule and no JavaScript: `#settingsBtn` stays in the
 DOM (so `editor_settings.mjs`'s `aria-expanded` bookkeeping and the
