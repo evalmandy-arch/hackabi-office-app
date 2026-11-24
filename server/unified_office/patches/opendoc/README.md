@@ -109,6 +109,7 @@ Applied in filename order by `scripts/build-opendoc.sh`, so they must stay
 | `0004-settings-under-file.patch` | hides `#settingsBtn` (CSS only) while the File band is present | Settings is a File-page pane, exactly as in Present; the gear was a second door. It cannot be composed away with `?chrome=-settings`, because that region owns `#settingsPanel` too and would empty File > Settings |
 | `0005-suite-file-page-landing.patch` | boot selects the File tab when `start`/`suiteLanding` asks for it | a suite app entry lands on the engine's own File page backed by Drive, not on an empty document |
 | `0006-suite-chrome.patch` | PDF and Help become horizontal ribbon tabs; Save moves into the title row beside Share; `src/suite.css` ports the Sheets/Present chrome geometry and backstage styling | the three editors must read as one product: same tab strip, title row and File page, with OpenDoc keeping its own blue |
+| `0007-present-file-page.patch` | the File page becomes a flat, accent-filled icon rail plus a white tile pane; Save goes to the left of the document name as a borderless QAT icon | the File page must mirror present's backstage, not a nested list of repeated band names and chevrons |
 
 `0004` is deliberately one rule and no JavaScript: `#settingsBtn` stays in the
 DOM (so `editor_settings.mjs`'s `aria-expanded` bookkeeping and the
@@ -128,3 +129,11 @@ underline, captions visually hidden but still named for assistive technology,
 and a tinted File rail with a filled selected row. Every measurement is in
 `rem`, so the engine's design-scale and chrome-unit gates still pass; the
 accent remains OpenDoc's `#3355c4`.
+
+`0007` replaces the File page's generated list with the sibling engine's
+navigation shape: a 252px accent rail of flat icon-and-label items (New, Open,
+Info, Export, Print, Share, Settings) and a white pane of titled tiles. No band
+headings, no `chevron_right` category rows, and no Save row — the QAT icon sits
+to the LEFT of the document name, where OpenPresent puts it, while Share stays
+the accent pill at the far right. The compact chrome's File dropdown remains
+the full `FILE_SURFACE` roster; only the page's navigation changed.
