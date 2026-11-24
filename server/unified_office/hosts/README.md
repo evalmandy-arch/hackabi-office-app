@@ -17,7 +17,12 @@ from the host bridge.
 
 OpenDoc is the third engine and the exception: it has no such seam, so it ships
 `patches/opendoc/0001-host-io-contract.patch` instead, and its host is
-`frontend/src/apps/writer/pages/OpenDocDocument.vue`.
+`frontend/src/apps/writer/pages/OpenDocDocument.vue`. `0006-suite-chrome.patch`
+brings its editor chrome into line with the other two: a 44px title row with
+Save and Share at the right, a 34px tab strip carrying PDF and Help as tabs,
+an 80px band with hidden group captions, and a File backstage in the same
+shape. OpenDoc keeps its own accent; only the geometry and design style are
+shared.
 
 ## The contract
 

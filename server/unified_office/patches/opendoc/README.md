@@ -107,9 +107,24 @@ Applied in filename order by `scripts/build-opendoc.sh`, so they must stay
 | `0002-header-save-button.patch` | the header's Save runs the host write path instead of a download | a host-owned document is saved to Drive, never to the Downloads folder |
 | `0003-about-hackabi.patch` | About says Home Office / Hackabi, not OpenDoc upstream | the editor is the Suite's, not a link back to the project that wrote it |
 | `0004-settings-under-file.patch` | hides `#settingsBtn` (CSS only) while the File band is present | Settings is a File-page pane, exactly as in Present; the gear was a second door. It cannot be composed away with `?chrome=-settings`, because that region owns `#settingsPanel` too and would empty File > Settings |
+| `0005-suite-file-page-landing.patch` | boot selects the File tab when `start`/`suiteLanding` asks for it | a suite app entry lands on the engine's own File page backed by Drive, not on an empty document |
+| `0006-suite-chrome.patch` | PDF and Help become horizontal ribbon tabs; Save moves into the title row beside Share; `src/suite.css` ports the Sheets/Present chrome geometry and backstage styling | the three editors must read as one product: same tab strip, title row and File page, with OpenDoc keeping its own blue |
 
 `0004` is deliberately one rule and no JavaScript: `#settingsBtn` stays in the
 DOM (so `editor_settings.mjs`'s `aria-expanded` bookkeeping and the
 `view.settings` command keep working), it is only not painted. A host that
 withholds `band.file` keeps the gear, because then File > Settings is not a way
 in.
+
+`0006` keeps the two promoted bands in `FILE_SURFACE`: the compact chrome's
+File **dropdown** (the only navigation axis on a phone) still lists PDF and
+Help, while the File **page** renders `filePageSections()`, which omits them.
+Their ribbon bands are built at tab-selection time from the same live command
+registry the dropdown uses (`help.commands`, `help.shortcuts`, `help.about`,
+`file.pdf.*`), so labels, enablement and each disabled command's reason cannot
+drift between the surfaces. `suite.css` is loaded last: 44px title row + 34px
+tab strip + 80px band, 30px tabs with a 6px top radius and a 3px accent
+underline, captions visually hidden but still named for assistive technology,
+and a tinted File rail with a filled selected row. Every measurement is in
+`rem`, so the engine's design-scale and chrome-unit gates still pass; the
+accent remains OpenDoc's `#3355c4`.
