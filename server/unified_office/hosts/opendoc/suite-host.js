@@ -31,6 +31,12 @@
 
   const CHANNEL = 'suiteOffice'
   const ORIGIN = location.origin
+  // The engine reports its source format by OOXML identifier; the host's saver
+  // whitelist speaks file extensions. Normalise here so one byte-carrying
+  // message is accepted by exactly the same contract as Present's.
+  const FORMATS = Object.freeze({
+    'org.openxmlformats.wordprocessingml.document': 'docx',
+  })
   let session = null
   let fileName = ''
   let readyPosted = false
@@ -119,7 +125,8 @@
           const value = result.value
           const bytes = owned(value.bytes)
           const name = String(value.name || fileName || 'document.docx')
-          const format = String(value.format || 'docx')
+          const rawFormat = String(value.format || 'docx')
+          const format = FORMATS[rawFormat] || rawFormat
           post({ type: 'bytes', bytes, name, format }, [bytes])
         } catch (cause) {
           post({ type: 'error', message: message(cause, 'The document could not be saved.') })

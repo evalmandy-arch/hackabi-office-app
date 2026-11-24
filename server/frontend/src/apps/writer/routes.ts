@@ -24,7 +24,7 @@ export const routes: RouteRecordRaw[] = [
         // The Writer index is the engine's own File page, backed by Drive.
         // Drive remains the single source of truth: the engine lists/opens
         // files through the host bridge rather than a separate document store.
-        component: () => import('@/apps/writer/pages/OpenDocDocument.vue'),
+        component: () => import('@/apps/writer/pages/OpenDocDocumentOffice.vue'),
         props: { id: '', slug: '' },
         meta: { documentPage: true },
       },
@@ -36,12 +36,12 @@ export const routes: RouteRecordRaw[] = [
         meta: { documentPage: true, allowGuest: true },
       },
       {
-        // DOCX files opened with the OpenDoc engine (owned Rust/WASM static
-        // site + host-I/O bridge). Kept as its own route while we verify the
-        // engine against the compatibility corpus.
+        // DOCX files opened with the OpenDoc engine over the shared
+        // `suiteOffice` transport (same as Present). The previous host page is
+        // left in place for rollback while the engine is verified.
         path: 'docx/:id/:slug?',
         name: 'writer-docx',
-        component: () => import('@/apps/writer/pages/OpenDocDocument.vue'),
+        component: () => import('@/apps/writer/pages/OpenDocDocumentOffice.vue'),
         props: true,
         meta: { documentPage: true },
       },
