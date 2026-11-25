@@ -97,6 +97,9 @@ beforeEach(() => {
   mocks.useOfficeEngine.mockReset()
   mocks.call.mockReset()
   mocks.push.mockReset()
+  mocks.confirmLeave.mockReset()
+  mocks.confirmLeave.mockResolvedValue(true)
+  mocks.onBeforeRouteLeave.mockReset()
   mocks.toast.error.mockReset()
   mocks.useOfficeEngine.mockImplementation((received: Record<string, any>) => {
     options = received
@@ -136,6 +139,14 @@ describe('OpenDocDocumentOffice engine wiring', () => {
     // Present grants modals so File ▸ Print is not silently ignored.
     expect(host.querySelector('iframe')?.getAttribute('sandbox')).toContain('allow-modals')
     expect(mocks.onBeforeRouteLeave).toHaveBeenCalledTimes(1)
+    const guard = mocks.onBeforeRouteLeave.mock.calls[0][0] as () => Promise<boolean>
+    engine.dirty.value = false
+    expect(await guard()).toBe(true)
+    expect(mocks.confirmLeave).not.toHaveBeenCalled()
+    engine.dirty.value = true
+    mocks.confirmLeave.mockResolvedValueOnce(false)
+    expect(await guard()).toBe(false)
+    expect(mocks.confirmLeave).toHaveBeenCalledTimes(1)
     expect(engine.mount).toHaveBeenCalledTimes(1)
     expect(engine.open).toHaveBeenCalledTimes(1)
 

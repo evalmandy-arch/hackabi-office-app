@@ -111,6 +111,7 @@ const {
   loading,
   error,
   conflict,
+  dirty,
   frameSrc,
   frameReady,
   ready,
