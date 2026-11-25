@@ -117,6 +117,7 @@ Applied in filename order by `scripts/build-opendoc.sh`, so they must stay
 | `0012-word-file-rail.patch` | the File rail gains Present's New / Save As / Export rows and the font list is normal weight | the Word File page must show the same eight navigation rows as Present, and font specimens must read as regular faces |
 | `0013-present-typography.patch` | aligns the chrome's font stack, caption/line heights, button label weight, tab radius and File-page text metrics with Present | font and line weight must be the same across the three editors, not merely similar geometry |
 | `0014-export-pane-getter.patch` | the Export rail row reads the active File pane through its exported getter | the pane state lives in `file_pane.mjs`; reading a module-local name threw at boot |
+| `0015-rail-data.patch` | each File rail row carries `data-rail` so the SPA host can bind New and Open | the host looked for the attribute the renderer never wrote, so those rows were inert |
 
 `0004` is deliberately one rule and no JavaScript: `#settingsBtn` stays in the
 DOM (so `editor_settings.mjs`'s `aria-expanded` bookkeeping and the

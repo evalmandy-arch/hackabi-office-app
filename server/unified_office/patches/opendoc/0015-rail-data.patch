@@ -1,0 +1,12 @@
+diff --git a/webapp/src/editor_file_page.mjs b/webapp/src/editor_file_page.mjs
+index 49afd24..f5acb0d 100644
+--- a/webapp/src/editor_file_page.mjs
++++ b/webapp/src/editor_file_page.mjs
+@@ -77,6 +77,7 @@ export function createFilePage(ed) {
+       const button = document.createElement("button");
+       button.type = "button";
+       button.className = "file-page-item file-rail-item";
++      button.dataset.rail = item.pane ?? item.command;
+       button.setAttribute("aria-current", String(!item.command && activeFilePane() === item.pane));
+       if (command && command.enabled === false) {
+         button.disabled = true;
