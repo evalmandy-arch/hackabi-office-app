@@ -121,6 +121,7 @@ Applied in filename order by `scripts/build-opendoc.sh`, so they must stay
 | `0016-open-cancel.patch` | a cancelled or blocked local file picker returns to the File page instead of stranding the visitor on the drop card | an empty editor must always have a way back into File |
 | `0017-rule-weights.patch` | group rules use Present's `#e1e4e6`, control edges `#cbd1d4`, and ribbon buttons lose their transparent border | line weight must match Present, not just the font stack |
 | `0018-file-rail-no-doc.patch` | Print and Share stay in the File rail on an empty editor, disabled with "Open a document first" instead of vanishing | Present's backstage always shows its eight rows; dropping two of them silently broke parity |
+| `0019-present-parity.patch` | pane headings match their rail labels (New / Info / Save As / Export / Options), File opens on New, QAT gains Undo/Redo, Present's Open-page typography is applied, and Writer-only header switches are hidden | the File page and title row must read as the same product as Present, not just share a rail shape |
 
 `0004` is deliberately one rule and no JavaScript: `#settingsBtn` stays in the
 DOM (so `editor_settings.mjs`'s `aria-expanded` bookkeeping and the
