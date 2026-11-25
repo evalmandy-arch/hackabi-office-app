@@ -78,7 +78,7 @@ function frameDocument(iframe: HTMLIFrameElement): Document {
 function paintPresentBackstage(doc: Document) {
   doc.body.innerHTML = `
     <div class="rb-backstage">
-      <div class="rb-rail"><button class="rb-rail-item is-on">Open</button></div>
+      <div class="rb-rail"><button class="rb-rail-item" data-rail="new">New</button><button class="rb-rail-item is-on" data-rail="file.open">Open</button></div>
       <div class="rb-pane">
         <section class="rb-page" data-page="open"><h1 class="rb-page-title">Open</h1></section>
       </div>
@@ -163,15 +163,14 @@ describe('OpenDocDocumentOffice landing Drive list', () => {
     expect(doc.querySelector('.rb-page-title')?.textContent).toBe('Open')
     const rows = [...doc.querySelectorAll('#suite-drive-open button')]
     expect(rows.map((button) => button.querySelector('.rb-item-label')?.textContent)).toEqual([
+      'Browse',
       'Alpha.docx',
       'Beta.docx',
     ])
-    const newButton = [...doc.querySelectorAll('button')].find(
-      (button) => button.textContent?.trim() === 'New document',
-    ) as HTMLButtonElement
+    const newButton = doc.querySelector('[data-rail="new"]') as HTMLButtonElement
     expect(newButton).toBeTruthy()
 
-    rows[0].click()
+    rows[1].click()
     expect(mocks.push).toHaveBeenCalledWith({
       name: 'writer-docx',
       params: { id: 'A-1', slug: 'Alpha' },
@@ -206,7 +205,7 @@ describe('OpenDocDocumentOffice landing Drive list', () => {
       [...detail.querySelectorAll('#suite-drive-open button')].map(
         (b) => b.querySelector('.rb-item-label')?.textContent,
       ),
-    ).toEqual(['Alpha.docx', 'Beta.docx'])
+    ).toEqual(['Browse', 'Alpha.docx', 'Beta.docx'])
     expect(back.style.display).toBe('none')
 
     app.unmount()

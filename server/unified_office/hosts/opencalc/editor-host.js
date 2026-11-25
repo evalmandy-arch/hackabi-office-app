@@ -354,6 +354,19 @@ function renderDrivePage() {
   }
   section.replaceChildren()
 
+  // Present's Open page is a primary Browse/New row above a Recent section.
+  // Keep the same sequence here: the blank workbook is reachable from Open
+  // as well as from the New rail page.
+  const actions = document.createElement('div')
+  actions.className = 'rb-page-list'
+  actions.appendChild(driveRow('document_add', 'New spreadsheet', 'A blank workbook in Drive', askToCreate))
+  section.appendChild(actions)
+
+  const recentTitle = document.createElement('h2')
+  recentTitle.className = 'rb-section-title'
+  recentTitle.textContent = 'Recent'
+  section.appendChild(recentTitle)
+
   const list = document.createElement('div')
   list.className = 'rb-page-list'
   for (const file of driveFiles) {

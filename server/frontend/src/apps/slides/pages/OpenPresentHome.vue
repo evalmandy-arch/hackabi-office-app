@@ -110,85 +110,116 @@ function showBackstage(doc: Document) {
   } catch {}
 }
 
+function openPageRow(
+  doc: Document,
+  iconId: string,
+  label: string,
+  desc: string,
+  onClick: () => void,
+): HTMLButtonElement {
+  const button = doc.createElement('button')
+  button.type = 'button'
+  button.className = 'rb-page-item suite-drive-row'
+  const icon = doc.createElementNS('http://www.w3.org/2000/svg', 'svg')
+  icon.setAttribute('viewBox', '0 0 20 20')
+  icon.setAttribute('width', '20')
+  icon.setAttribute('height', '20')
+  icon.setAttribute('aria-hidden', 'true')
+  icon.setAttribute('class', 'rb-ico')
+  const use = doc.createElementNS('http://www.w3.org/2000/svg', 'use')
+  use.setAttribute('href', `#fi-${iconId}`)
+  icon.appendChild(use)
+  const text = doc.createElement('span')
+  text.className = 'rb-item-text'
+  const name = doc.createElement('span')
+  name.className = 'rb-item-label'
+  name.textContent = label
+  const detail = doc.createElement('span')
+  detail.className = 'rb-item-desc'
+  detail.textContent = desc
+  text.append(name, detail)
+  button.append(icon, text)
+  button.addEventListener('click', onClick)
+  return button
+}
+
+function renderPresentOpenPage(
+  doc: Document,
+  page: HTMLElement,
+  onOpen: (entry: any) => void,
+  onBrowse: () => void,
+): void {
+  page.replaceChildren()
+  const title = doc.createElement('h1')
+  title.className = 'rb-page-title'
+  title.textContent = 'Open'
+
+  const section = doc.createElement('div')
+  section.id = 'suite-drive-open'
+  section.className = 'rb-section'
+
+  const actions = doc.createElement('div')
+  actions.className = 'rb-page-list'
+  actions.appendChild(
+    openPageRow(doc, 'folder_open', 'Browse', 'Open a PowerPoint presentation (.pptx) from Drive. It stays in this browser.', onBrowse),
+  )
+  section.appendChild(actions)
+
+  const recent = doc.createElement('h2')
+  recent.className = 'rb-section-title'
+  recent.textContent = 'Recent'
+  section.appendChild(recent)
+
+  const list = doc.createElement('div')
+  list.className = 'rb-page-list'
+  for (const file of files.value) {
+    list.appendChild(
+      openPageRow(
+        doc,
+        'presentation',
+        file.file_name || file.name || 'Untitled',
+        'In Drive',
+        () => onOpen(file),
+      ),
+    )
+  }
+  if (!files.value.length) {
+    const empty = doc.createElement('p')
+    empty.textContent = 'No presentations in Drive yet.'
+    empty.style.margin = '12px 0 0'
+    empty.style.color = 'var(--ink-gray-5, #666)'
+    list.appendChild(empty)
+  }
+  section.appendChild(list)
+  page.append(title, section)
+}
+
 function injectDriveIntoOpenPane() {
   const doc = frameEl.value?.contentDocument
   if (!doc) return
   try {
     const pane = doc.querySelector('.rb-pane') as HTMLElement | null
     if (!pane) return
-    // If Open pane isn't active, try to activate it.
-    const openActive = !![...doc.querySelectorAll('.rb-rail-item')].find(b => (b.textContent || '').trim() === 'Open' && b.classList.contains('is-on'))
-    if (!openActive) return
 
-    let host = doc.getElementById('suite-drive-open') as HTMLElement | null
-    if (!host) {
-      // Replace local browse UI with Drive-backed list inside the Open page only.
-      let page = pane.querySelector('section[data-page="open"], .rb-page-open') as HTMLElement | null
-      if (!page) {
-        // Fallback: find page section that looks like Open, or create one.
-        page = [...pane.querySelectorAll('section.rb-page')].find(s => (s.querySelector('.rb-page-title')?.textContent || '').trim() === 'Open') as HTMLElement | null
-      }
-      if (!page) {
-        page = doc.createElement('section')
-        page.className = 'rb-page'
-        page.setAttribute('data-page', 'open')
-        const title = doc.createElement('h1')
-        title.className = 'rb-page-title'
-        title.textContent = 'Open'
-        page.appendChild(title)
-        pane.appendChild(page)
-      }
-      page.innerHTML = ''
-      const title = doc.createElement('h1')
-      title.className = 'rb-page-title'
-      title.textContent = 'Open'
-      const section = doc.createElement('div')
-      section.className = 'rb-section'
-      const head = doc.createElement('div')
-      head.style.display = 'flex'
-      head.style.alignItems = 'center'
-      head.style.justifyContent = 'space-between'
-      head.style.gap = '12px'
-      head.style.marginBottom = '12px'
-      const desc = doc.createElement('div')
-      desc.textContent = 'Open a presentation from Drive.'
-      desc.style.color = 'var(--ink-gray-6, #666)'
-      const newBtn = doc.createElement('button')
-      newBtn.type = 'button'
-      newBtn.className = 'op-btn primary'
-      newBtn.textContent = 'New presentation'
-      newBtn.addEventListener('click', () => { void createNew() })
-      head.append(desc, newBtn)
-      host = doc.createElement('div')
-      host.id = 'suite-drive-open'
-      host.style.display = 'grid'
-      host.style.gap = '8px'
-      section.append(head, host)
-      page.append(title, section)
-      page.removeAttribute('hidden')
+    let page = pane.querySelector('section[data-page="open"], .rb-page-open') as HTMLElement | null
+    if (!page) {
+      page = [...pane.querySelectorAll('section.rb-page')].find(
+        (s) => (s.querySelector('.rb-page-title')?.textContent || '').trim() === 'Open',
+      ) as HTMLElement | null
     }
-
-    host.replaceChildren()
-    if (!files.value.length) {
-      const empty = doc.createElement('div')
-      empty.textContent = 'No presentations in Drive yet.'
-      empty.style.padding = '12px 0'
-      host.appendChild(empty)
-      return
+    if (!page) {
+      page = doc.createElement('section')
+      page.className = 'rb-page'
+      page.setAttribute('data-page', 'open')
+      pane.appendChild(page)
     }
-    for (const file of files.value) {
-      const btn = doc.createElement('button')
-      btn.type = 'button'
-      btn.textContent = file.file_name || file.name || 'Untitled'
-      btn.style.textAlign = 'left'
-      btn.style.padding = '12px 14px'
-      btn.style.border = '1px solid rgba(0,0,0,0.12)'
-      btn.style.borderRadius = '8px'
-      btn.style.background = 'white'
-      btn.style.cursor = 'pointer'
-      btn.addEventListener('click', () => openFile(file))
-      host.appendChild(btn)
-    }
+    page.removeAttribute('hidden')
+    renderPresentOpenPage(
+      doc,
+      page,
+      (entry) => openFile(entry),
+      () => { void loadFiles().then(() => injectDriveIntoOpenPane()) },
+    )
   } catch {}
 }
 

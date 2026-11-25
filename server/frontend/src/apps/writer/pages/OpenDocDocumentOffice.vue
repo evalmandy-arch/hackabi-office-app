@@ -434,6 +434,87 @@ function applyFilePage() {
   }
 }
 
+/** Present's Open page is a Browse row above a Recent list. Build that exact
+ *  DOM with Drive's documents, so the three editors share one flow. */
+function openPageRow(
+  doc: Document,
+  icon: string,
+  label: string,
+  desc: string,
+  onClick: () => void,
+): HTMLButtonElement {
+  const button = doc.createElement('button')
+  button.type = 'button'
+  button.className = 'rb-page-item suite-drive-row'
+  const mark = doc.createElement('span')
+  mark.className = 'rb-item-icon'
+  mark.setAttribute('aria-hidden', 'true')
+  mark.textContent = icon
+  const text = doc.createElement('span')
+  text.className = 'rb-item-text'
+  const name = doc.createElement('span')
+  name.className = 'rb-item-label'
+  name.textContent = label
+  const detail = doc.createElement('span')
+  detail.className = 'rb-item-desc'
+  detail.textContent = desc
+  text.append(name, detail)
+  button.append(mark, text)
+  button.addEventListener('click', onClick)
+  return button
+}
+
+function renderPresentOpenPage(
+  doc: Document,
+  page: HTMLElement,
+  onOpen: (entry: DriveEntry) => void,
+  onBrowse: () => void,
+): void {
+  page.replaceChildren()
+  const title = doc.createElement('h1')
+  title.className = 'rb-page-title'
+  title.textContent = 'Open'
+
+  const section = doc.createElement('div')
+  section.id = 'suite-drive-open'
+  section.className = 'rb-section'
+
+  const actions = doc.createElement('div')
+  actions.className = 'rb-page-list'
+  actions.appendChild(
+    openPageRow(doc, 'folder_open', 'Browse', 'Open a Word document (.docx) from Drive.', onBrowse),
+  )
+  section.appendChild(actions)
+
+  const recent = doc.createElement('h2')
+  recent.className = 'rb-section-title'
+  recent.textContent = 'Recent'
+  section.appendChild(recent)
+
+  const list = doc.createElement('div')
+  list.className = 'rb-page-list'
+  for (const file of driveFiles.value) {
+    list.appendChild(
+      openPageRow(
+        doc,
+        'article',
+        file.file_name || file.name || 'Untitled',
+        file.modified || 'In Drive',
+        () => onOpen(file),
+      ),
+    )
+  }
+  if (!driveFiles.value.length) {
+    const empty = doc.createElement('p')
+    empty.textContent = 'No documents in Drive yet.'
+    empty.style.margin = '12px 0 0'
+    empty.style.color = 'var(--ink-gray-5, #666)'
+    list.appendChild(empty)
+  }
+  section.appendChild(list)
+  page.append(title, section)
+}
+
 /**
  * Draw Drive's Word documents into the engine's Open surface using Present's
  * DOM shape (`.rb-pane` → `.rb-page` → `#suite-drive-open`). OpenDoc's own File
@@ -465,79 +546,17 @@ function injectDriveIntoOpenPane() {
         pane.appendChild(page)
       }
       // Present replaces the local browse UI with the Drive-backed list.
-      page.replaceChildren()
-      const title = doc.createElement('h1')
-      title.className = 'rb-page-title'
-      title.textContent = 'Open'
-      page.appendChild(title)
     } else {
       page = doc.getElementById('filePageDetail') as HTMLElement | null
       if (!page) return
-      if (!page.querySelector('#suite-drive-open')) {
-        // The File page opens on Export by default. On a landing there is no
-        // document to export, so the Drive list replaces that pane entirely.
-        page.replaceChildren()
-      }
     }
 
-    let host = doc.getElementById('suite-drive-open') as HTMLElement | null
-    if (!host) {
-      const section = doc.createElement('div')
-      section.className = 'rb-section'
-
-      const head = doc.createElement('div')
-      head.style.display = 'flex'
-      head.style.alignItems = 'center'
-      head.style.justifyContent = 'space-between'
-      head.style.gap = '12px'
-      head.style.marginBottom = '12px'
-      const desc = doc.createElement('div')
-      desc.textContent = 'Open a document from Drive.'
-      desc.style.color = 'var(--ink-gray-6, #666)'
-      const newBtn = doc.createElement('button')
-      newBtn.type = 'button'
-      newBtn.className = 'op-btn primary'
-      newBtn.textContent = 'New document'
-      newBtn.addEventListener('click', () => { void createDriveDocument() })
-      head.append(desc, newBtn)
-
-      host = doc.createElement('div')
-      host.id = 'suite-drive-open'
-      host.style.display = 'grid'
-      host.style.gap = '8px'
-      section.append(head, host)
-      page.appendChild(section)
-    }
-
-    host.replaceChildren()
-    if (!driveFiles.value.length) {
-      const empty = doc.createElement('div')
-      empty.textContent = 'No documents in Drive yet.'
-      empty.style.padding = '12px 0'
-      host.appendChild(empty)
-      return
-    }
-    for (const file of driveFiles.value) {
-      const btn = doc.createElement('button')
-      btn.type = 'button'
-      btn.className = 'rb-page-item suite-drive-row'
-      const icon = doc.createElement('span')
-      icon.className = 'rb-item-icon'
-      icon.setAttribute('aria-hidden', 'true')
-      icon.textContent = '▤'
-      const text = doc.createElement('span')
-      text.className = 'rb-item-text'
-      const label = doc.createElement('span')
-      label.className = 'rb-item-label'
-      label.textContent = file.file_name || file.name || 'Untitled'
-      const desc = doc.createElement('span')
-      desc.className = 'rb-item-desc'
-      desc.textContent = file.modified || 'In Drive'
-      text.append(label, desc)
-      btn.append(icon, text)
-      btn.addEventListener('click', () => openDriveEntry(file))
-      host.appendChild(btn)
-    }
+    renderPresentOpenPage(
+      doc,
+      page,
+      (entry) => openDriveEntry(entry),
+      () => { void loadDriveFiles().then(() => injectDriveIntoOpenPane()) },
+    )
   } catch {
     // best-effort DOM injection
   }
