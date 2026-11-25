@@ -40,8 +40,9 @@
 <script setup lang="ts">
 import { Button, call, toast } from 'frappe-ui'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { onBeforeRouteLeave, useRouter } from 'vue-router'
 
+import { confirmLeave } from '@/utils/confirmLeave'
 import { useOfficeEngine } from '@/utils/officeEngine'
 
 /**
@@ -93,7 +94,10 @@ const isLanding = computed(() => !props.id)
 
 const ENGINE_ROOT = '/assets/suite/unified/opendoc'
 const DOCX_MIME = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
-const sandbox = 'allow-scripts allow-same-origin'
+// Present's frame grants `allow-modals` too: OpenDoc's File ▸ Print calls
+// `window.print()`, which a sandbox without it silently ignores. The same
+// origin frame is ours, so this does not widen access to the host page.
+const sandbox = 'allow-scripts allow-same-origin allow-modals'
 
 // `hostIo=1` grants the engine's host-only `host.io.open`/`host.io.export`
 // commands; the landing additionally asks it to pick the File tab and to skip
@@ -130,6 +134,10 @@ const {
   frameEl,
 )
 
+/** File ▸ Open and File ▸ New are router pushes now, so they cross the same
+ *  unsaved-edits boundary as any other navigation away from a Drive document. */
+onBeforeRouteLeave(async () => !dirty.value || confirmLeave())
+
 const displayedLoadingLabel = computed(() =>
   isLanding.value
     ? (frameReady.value ? 'Opening Writer…' : 'Starting Writer…')
@@ -137,9 +145,9 @@ const displayedLoadingLabel = computed(() =>
 )
 
 const driveFiles = ref<DriveEntry[]>([])
-/** The landing starts on the Drive-backed Open pane. Once the visitor picks
- *  another File row, that pane belongs to the engine until they pick Open again. */
-let drivePaneRequested = true
+/** The landing starts on the Drive-backed Open pane. A document route starts on
+ *  the engine's own File pane: only an explicit Open click hands it to Drive. */
+let drivePaneRequested = isLanding.value
 let openInitiallySelected = false
 let injectTimer: number | null = null
 let observer: MutationObserver | null = null
@@ -355,9 +363,11 @@ async function openLanding(): Promise<void> {
   }
 }
 
-/** Present shows the File backstage and its Open pane; a landing has no document
- *  behind it, so the control that would take the visitor back to an empty editor
- *  is hidden. */
+/** Present shows the File backstage and its Open pane. The rail is claimed on
+ *  every route: with a document open, the engine's own Open and New rows open a
+ *  local picker and a local template, and the host's next Save would write
+ *  those bytes into the Drive file the visitor started from. Only the landing
+ *  hides the back control (there is no editor behind it) and pre-selects Open. */
 function applyFilePage() {
   const doc = frameEl.value?.contentDocument
   if (!doc) return
@@ -374,7 +384,7 @@ function applyFilePage() {
     // Only claim the pane on the FIRST paint. Re-selecting Open on every
     // retry used to overwrite Info, Export, Print, Share and Options the
     // moment somebody clicked them.
-    if (openItem && !openInitiallySelected) {
+    if (isLanding.value && openItem && !openInitiallySelected) {
       openInitiallySelected = true
       openItem.setAttribute('aria-current', 'true')
     }
@@ -410,7 +420,10 @@ function applyFilePage() {
               current.setAttribute('aria-current', 'false')
             }
             openRow.setAttribute('aria-current', 'true')
-            injectDriveIntoOpenPane()
+            // A document route never called `openLanding`, so its Drive list
+            // has not been fetched. Refresh on every Open click: the list the
+            // visitor sees must be the current one, on either route.
+            void loadDriveFiles().then(() => injectDriveIntoOpenPane())
             return
           }
           // Any other File row hands the pane back to the engine.
@@ -421,7 +434,9 @@ function applyFilePage() {
     }
 
     const back = (doc.querySelector('.rb-back') || doc.getElementById('filePageBack')) as HTMLElement | null
-    if (back) back.style.display = 'none'
+    // With a document open the back control is the way out of the Open pane;
+    // only the landing has nowhere to go back to.
+    if (back && isLanding.value) back.style.display = 'none'
   } catch {
     // best effort: the engine's chrome may not be painted yet
   }
@@ -557,10 +572,12 @@ function injectDriveIntoOpenPane() {
 
 function onFrameLoad() {
   injectCollaboration()
-  if (!isLanding.value) return
-
+  // The capture-phase rail binding is needed on a document route too: that is
+  // where a visitor actually meets File ▸ Open / New. The Drive list itself is
+  // only drawn on the landing or after an explicit Open click (see
+  // `drivePaneRequested`), so the engine's own File panes are left alone.
   applyFilePage()
-  injectDriveIntoOpenPane()
+  if (isLanding.value) injectDriveIntoOpenPane()
   // The engine paints its backstage progressively; Present retries the same
   // way, and a MutationObserver keeps the list fresh when the File page
   // re-renders. Disconnect while injecting so our own DOM writes cannot
@@ -570,7 +587,7 @@ function onFrameLoad() {
   injectTimer = window.setInterval(() => {
     tries += 1
     applyFilePage()
-    injectDriveIntoOpenPane()
+    if (isLanding.value) injectDriveIntoOpenPane()
     if (tries > 20) {
       window.clearInterval(injectTimer as number)
       injectTimer = null

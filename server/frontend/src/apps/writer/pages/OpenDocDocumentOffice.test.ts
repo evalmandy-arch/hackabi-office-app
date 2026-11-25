@@ -9,16 +9,22 @@ const mocks = vi.hoisted(() => ({
   useOfficeEngine: vi.fn(),
   call: vi.fn(),
   push: vi.fn(),
+  onBeforeRouteLeave: vi.fn(),
+  confirmLeave: vi.fn().mockResolvedValue(true),
   toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() },
 }))
 
 vi.mock('@/utils/officeEngine', () => ({ useOfficeEngine: mocks.useOfficeEngine }))
+vi.mock('@/utils/confirmLeave', () => ({ confirmLeave: mocks.confirmLeave }))
 vi.mock('frappe-ui', () => ({
   Button: { render: () => null },
   call: mocks.call,
   toast: mocks.toast,
 }))
-vi.mock('vue-router', () => ({ useRouter: () => ({ push: mocks.push }) }))
+vi.mock('vue-router', () => ({
+  useRouter: () => ({ push: mocks.push }),
+  onBeforeRouteLeave: mocks.onBeforeRouteLeave,
+}))
 
 import Page from './OpenDocDocumentOffice.vue'
 
@@ -110,7 +116,8 @@ beforeEach(() => {
 
 describe('OpenDocDocumentOffice engine wiring', () => {
   it('opens a DOCX through useOfficeEngine with Present\'s transport', async () => {
-    const { app } = mountPage({ id: 'FILE-1', slug: 'notes' })
+    const { app, host } = mountPage({ id: 'FILE-1', slug: 'notes' })
+    engine.frameSrc.value = '/editor.html'
     await nextTick()
 
     expect(mocks.useOfficeEngine).toHaveBeenCalledTimes(1)
@@ -126,6 +133,9 @@ describe('OpenDocDocumentOffice engine wiring', () => {
     })
     expect(options.frameQuery).toContain('hostIo=1')
     expect(options.frameQuery).not.toContain('suiteLanding')
+    // Present grants modals so File ▸ Print is not silently ignored.
+    expect(host.querySelector('iframe')?.getAttribute('sandbox')).toContain('allow-modals')
+    expect(mocks.onBeforeRouteLeave).toHaveBeenCalledTimes(1)
     expect(engine.mount).toHaveBeenCalledTimes(1)
     expect(engine.open).toHaveBeenCalledTimes(1)
 
@@ -207,6 +217,52 @@ describe('OpenDocDocumentOffice landing Drive list', () => {
       ),
     ).toEqual(['Browse', 'Alpha.docx', 'Beta.docx'])
     expect(back.style.display).toBe('none')
+
+    app.unmount()
+  })
+})
+
+describe('OpenDocDocumentOffice document route', () => {
+  it('keeps File ▸ Open and New Drive-backed while a document is open', async () => {
+    const { app, host } = mountPage({ id: 'FILE-1' })
+    engine.frameSrc.value = '/editor.html'
+    await nextTick()
+
+    const iframe = host.querySelector('iframe') as HTMLIFrameElement
+    const doc = frameDocument(iframe)
+    doc.body.innerHTML = `
+      <div id="filePageBody">
+        <button data-rail="file.open">Open</button>
+        <button data-rail="new">New</button>
+      </div>
+      <div id="filePageDetail"></div>
+      <button id="filePageBack">Back</button>`
+    iframe.dispatchEvent(new Event('load'))
+    await nextTick()
+    await nextTick()
+
+    // The engine's own Open pane is left alone until Open is chosen; the back
+    // control stays available on a document route.
+    expect(doc.querySelector('#suite-drive-open')).toBeNull()
+    expect((doc.getElementById('filePageBack') as HTMLElement).style.display).toBe('')
+
+    ;(doc.querySelector('[data-rail="file.open"]') as HTMLElement).click()
+    await vi.waitFor(() => expect(doc.querySelectorAll('#suite-drive-open button')).toHaveLength(3))
+    const rows = [...doc.querySelectorAll('#suite-drive-open button')]
+    expect(rows.map((b) => b.querySelector('.rb-item-label')?.textContent)).toEqual([
+      'Browse', 'Alpha.docx', 'Beta.docx',
+    ])
+    expect(mocks.push).not.toHaveBeenCalled()
+
+    rows[1].click()
+    expect(mocks.push).toHaveBeenCalledWith({
+      name: 'writer-docx', params: { id: 'A-1', slug: 'Alpha' },
+    })
+
+    ;(doc.querySelector('[data-rail="new"]') as HTMLElement).click()
+    await vi.waitFor(() => expect(mocks.push).toHaveBeenCalledWith({
+      name: 'writer-docx', params: { id: 'NEW-1', slug: 'Untitled' },
+    }))
 
     app.unmount()
   })
