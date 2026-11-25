@@ -33,6 +33,28 @@ def get_app_services() -> list[dict]:
 	return admin.app_services()
 
 
+@frappe.whitelist(allow_guest=True)
+def service_gate(app: str | None = None) -> dict:
+	"""Traefik forwardAuth gate for the two path-routed suite apps.
+
+	Once `/duet` and `/sign` are served by Traefik, the SPA no longer sees the
+	request, so the per-account switches need an edge check. Traefik allows the
+	request only on a 2xx from here. Guests get 401 and an account with this app
+	disabled gets 403; both are denied by the router.
+	"""
+	app_id = str(app or "").strip()
+	if app_id not in [service["id"] for service in admin.APP_SERVICES]:
+		frappe.local.response["status_code"] = 404
+		return {"ok": False}
+	if frappe.session.user == "Guest":
+		frappe.local.response["status_code"] = 401
+		return {"ok": False}
+	if app_id in admin.disabled_apps():
+		frappe.local.response["status_code"] = 403
+		return {"ok": False}
+	return {"ok": True}
+
+
 @frappe.whitelist()
 def create_account(
 	email: str,

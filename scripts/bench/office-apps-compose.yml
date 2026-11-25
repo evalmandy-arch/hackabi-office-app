@@ -52,7 +52,9 @@ services:
       traefik.http.routers.office-duet.priority: "30"
       traefik.http.routers.office-duet.tls.certresolver: main-resolver
       traefik.http.routers.office-duet.service: office-duet
+      traefik.http.routers.office-duet.middlewares: office-app-host,office-app-auth-duet
       traefik.http.services.office-duet.loadbalancer.server.port: "3010"
+      traefik.http.middlewares.office-app-auth-duet.forwardauth.address: http://office-backend-1:8000/api/method/suite.suite_core.api.service_gate?app=duet
     networks:
       - frappe_default
     depends_on:
@@ -106,7 +108,10 @@ services:
       traefik.http.routers.office-sign.priority: "30"
       traefik.http.routers.office-sign.tls.certresolver: main-resolver
       traefik.http.routers.office-sign.service: office-sign
+      traefik.http.routers.office-sign.middlewares: office-app-host,office-app-auth-sign
       traefik.http.services.office-sign.loadbalancer.server.port: "3000"
+      traefik.http.middlewares.office-app-host.headers.customrequestheaders.Host: office.hackabi.com
+      traefik.http.middlewares.office-app-auth-sign.forwardauth.address: http://office-backend-1:8000/api/method/suite.suite_core.api.service_gate?app=sign
     networks:
       - frappe_default
     depends_on:

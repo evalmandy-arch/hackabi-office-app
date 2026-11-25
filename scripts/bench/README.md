@@ -113,11 +113,11 @@ Host-only router. `app_services()` in `suite/suite_core/desk_admin.py` reports
 `Ready`, `Needs setup` or `Offline` from those config keys and a short internal
 probe; a service being down never blocks the Admin console.
 
-Note: once Traefik sends a path straight to the upstream service, the SPA no
-longer sees the request. The per-account Admin switches therefore guard the
-launcher and the setup routes, but not a direct `/duet` or `/sign` URL. Enforce
-that at the edge (Traefik `forwardAuth` against a Frappe session/access check)
-before relying on the switches as an access-control boundary.
+Both routers carry Traefik `forwardAuth` middlewares. They call
+`suite.suite_core.api.service_gate` on the Frappe backend, which returns 401
+for a guest and 403 when the account has that app disabled. The SPA's switches
+and the edge gate therefore agree. The `office-app-host` middleware restores
+the site's Host header so Frappe resolves `office.hackabi.com` correctly.
 
 ## Verification
 
