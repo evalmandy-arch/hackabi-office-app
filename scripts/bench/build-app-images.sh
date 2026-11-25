@@ -52,6 +52,11 @@ RUN npm ci --omit=dev
 COPY --from=build /app/.next ./.next
 COPY --from=build /app/public ./public
 COPY --from=build /app/next.config.ts ./next.config.ts
+# next.config.ts imports a type module at runtime, and `db:migrate` needs the
+# migration runner and SQL files. Copy the source the build stage already has
+# so `npm start` and the container CMD both find their files.
+COPY --from=build /app/src ./src
+COPY --from=build /app/db ./db
 RUN mkdir -p /data/storage
 EXPOSE 3000
 CMD ["sh", "-c", "npm run db:migrate && npm start"]
