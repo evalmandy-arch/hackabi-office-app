@@ -123,6 +123,7 @@ Applied in filename order by `scripts/build-opendoc.sh`, so they must stay
 | `0018-file-rail-no-doc.patch` | Print and Share stay in the File rail on an empty editor, disabled with "Open a document first" instead of vanishing | Present's backstage always shows its eight rows; dropping two of them silently broke parity |
 | `0019-present-parity.patch` | pane headings match their rail labels (New / Info / Save As / Export / Options), File opens on New, QAT gains Undo/Redo, Present's Open-page typography is applied, and Writer-only header switches are hidden | the File page and title row must read as the same product as Present, not just share a rail shape |
 | `0020-icon-text-weight.patch` | small ribbon icons are 16px at `opsz 20 / wght 400`, combo labels 12px, captions `#5f6364` — the same size and stroke weight as Present's 16px SVG glyphs | 0017 matched rules and 0013 matched the font stack, but the Material Symbols were still 20px/opsz 24 and read heavier |
+| `0021-icon-set-and-menus.patch` | ships Present's Fluent sprite and maps 143 Doc glyphs onto it; menu surfaces take Present's hairline edge, radius, shadow, padding and 13px body | same size and weight is not enough — the glyph shapes and menu chrome must be the same too |
 
 `0004` is deliberately one rule and no JavaScript: `#settingsBtn` stays in the
 DOM (so `editor_settings.mjs`'s `aria-expanded` bookkeeping and the
