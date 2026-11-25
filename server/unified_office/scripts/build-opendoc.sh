@@ -111,7 +111,7 @@ wasm-pack build "$WORK/crates/casual-doc-wasm" \
 echo "== assemble served tree =="
 rm -rf "$OUT"
 mkdir -p "$OUT"
-for item in editor.html src dict locales generated assets pkg opendoc-mark.svg plugins; do
+for item in editor.html src dict locales generated assets pkg opendoc-mark.svg plugins icons.fluent.svg; do
   if [ ! -e "$WORK/webapp/$item" ]; then
     echo "missing build output: $item" >&2
     exit 1
