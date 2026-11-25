@@ -133,6 +133,11 @@ cp -r "$WORK/webapp/." "$OUT/"
 rm -f "$OUT"/index.html "$OUT"/docs.html "$OUT"/deploy.html \
       "$OUT"/download.html "$OUT"/embed.html "$OUT"/site.js "$OUT"/style.css
 
+echo "== precompress the WebAssembly module =="
+# nginx serves *.wasm.gz with gzip_static for versioned engine builds; without
+# it a cold Sheets open compresses and ships ~9 MB on every request.
+gzip -9 -k -f "$OUT/pkg/casual_calc_wasm_bg.wasm"
+
 echo "== host pages =="
 # `suite.html` is the element arrangement: Suite draws the chrome and the frame
 # is only the grid. `editor.html` (upstream's own page) is the full arrangement
@@ -193,7 +198,7 @@ echo "== gates =="
 for required in \
   editor.html editor.js editor.core.js embed.js suite.html suite-host.js editor-host.js \
   editor.css ribbon.css ribbon.tokens.css pkg/casual_calc_wasm.js \
-  pkg/casual_calc_wasm_bg.wasm fonts \
+  pkg/casual_calc_wasm_bg.wasm pkg/casual_calc_wasm_bg.wasm.gz fonts \
   ai/ai_init.mjs ai/ai_panel.mjs ai/ai_adapter.mjs ai/ai_dock.css
 do
   [ -e "$OUT/$required" ] || { echo "missing build output: $required" >&2; exit 1; }

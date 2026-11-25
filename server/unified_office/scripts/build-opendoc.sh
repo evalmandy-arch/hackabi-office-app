@@ -119,6 +119,12 @@ for item in editor.html src dict locales generated assets pkg opendoc-mark.svg p
   cp -r "$WORK/webapp/$item" "$OUT/"
 done
 
+echo "== precompress the WebAssembly module =="
+# nginx has gzip_static on for versioned engine builds: serving this file
+# avoids compressing ~28 MB on every cold editor open. -k keeps the original
+# for clients that cannot accept gzip.
+gzip -9 -k -f "$OUT/pkg/casual_doc_wasm_bg.wasm"
+
 echo "== share provider and Suite host bridge =="
 # A share link has no host page behind it: the provider and the identity
 # handshake are shipped with the engine and injected here, at build time, so a
@@ -150,6 +156,7 @@ PY
 echo "== gates =="
 test -f "$OUT/editor.html" || { echo "no editor.html" >&2; exit 1; }
 test -f "$OUT/pkg/casual_doc_wasm_bg.wasm" || { echo "no wasm module" >&2; exit 1; }
+test -f "$OUT/pkg/casual_doc_wasm_bg.wasm.gz" || { echo "no precompressed wasm module" >&2; exit 1; }
 test -f "$OUT/src/main.js" || { echo "no main.js" >&2; exit 1; }
 grep -q 'share-provider.js' "$OUT/editor.html" || { echo "share provider not injected" >&2; exit 1; }
 grep -q 'suite-host.js' "$OUT/editor.html" || { echo "Suite host bridge not injected" >&2; exit 1; }

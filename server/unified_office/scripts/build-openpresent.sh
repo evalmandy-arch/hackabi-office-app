@@ -128,6 +128,11 @@ cp -r "$WORK/webapp/." "$OUT/"
 rm -f "$OUT"/index.html "$OUT"/docs.html "$OUT"/deploy.html \
       "$OUT"/download.html "$OUT"/site.js "$OUT"/style.css
 
+echo "== precompress the WebAssembly module =="
+# nginx serves *.wasm.gz with gzip_static for versioned engine builds; a cold
+# Slides open otherwise recompresses ~21 MB on every request.
+gzip -9 -k -f "$OUT/pkg/casual_slide_wasm_bg.wasm"
+
 echo "== host bridge =="
 cp "$ROOT/hosts/openpresent/suite-host.js" "$OUT/suite-host.js"
 python3 - "$OUT/editor.html" <<'PY'
@@ -160,7 +165,8 @@ python3 "$ROOT/scripts/wire-ai-dock.py" "$OUT/editor.html"
 echo "== gates =="
 for required in \
   editor.html editor.js editor.core.js suite-host.js presenter.html \
-  editor.css ribbon.css pkg/casual_slide_wasm.js pkg/casual_slide_wasm_bg.wasm fonts \
+  editor.css ribbon.css pkg/casual_slide_wasm.js pkg/casual_slide_wasm_bg.wasm \
+  pkg/casual_slide_wasm_bg.wasm.gz fonts \
   ai/ai_init.mjs ai/ai_panel.mjs ai/ai_adapter.mjs ai/ai_dock.css
 do
   [ -e "$OUT/$required" ] || { echo "missing build output: $required" >&2; exit 1; }
