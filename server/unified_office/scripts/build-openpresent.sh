@@ -17,7 +17,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 OUT="$ROOT/../suite/public/unified/pptx"
 WORK="${WORK_DIR:-/tmp/openpresent-build}"
-export PATH="$HOME/.cargo/bin:$HOME/.wasm-pack:/usr/local/bin:$PATH"
+export PATH="$HOME/.local/bin:$HOME/.cargo/bin:$HOME/.wasm-pack:/usr/local/bin:$PATH"
 
 PIN="$(python3 - "$ROOT/upstreams/upstreams.lock.json" <<'PY'
 import json, sys

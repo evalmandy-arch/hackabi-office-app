@@ -22,7 +22,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 OUT="$ROOT/../suite/public/unified/xlsx"
 WORK="${WORK_DIR:-/tmp/opencalc-build}"
-export PATH="$HOME/.cargo/bin:$HOME/.wasm-pack:/usr/local/bin:$PATH"
+export PATH="$HOME/.local/bin:$HOME/.cargo/bin:$HOME/.wasm-pack:/usr/local/bin:$PATH"
 
 PIN="$(python3 - "$ROOT/upstreams/upstreams.lock.json" <<'PY'
 import json, sys
