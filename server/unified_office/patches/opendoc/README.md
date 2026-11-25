@@ -126,6 +126,7 @@ Applied in filename order by `scripts/build-opendoc.sh`, so they must stay
 | `0021-icon-set-and-menus.patch` | ships Present's Fluent sprite and maps 143 Doc glyphs onto it; menu surfaces take Present's hairline edge, radius, shadow, padding and 13px body | same size and weight is not enough — the glyph shapes and menu chrome must be the same too |
 | `0022-band-geometry.patch` | the band panel is inset 9px / 894px wide / 100px tall, groups 90px, small controls 24px, File pane padding 36px 56px — measured against Present at 912x626 | positions and sizes must match, not just weights and faces |
 | `0023-rail-and-icons.patch` | removes the Export rail row (PDF is already a Save As format) and extends the Fluent mapping to all 194 icon names used in markup and scripts | a mixed Material/Fluent rail reads with uneven line weight, and Save As already covers PDF |
+| `0024-rail-order-and-weight.patch` | rail order is New · Open · Share · Save As · Print · Info · Options, and only the selected row is 600 (others 400) | Present bolds only the current destination; bolding all seven made the text read unevenly |
 
 `0004` is deliberately one rule and no JavaScript: `#settingsBtn` stays in the
 DOM (so `editor_settings.mjs`'s `aria-expanded` bookkeeping and the
