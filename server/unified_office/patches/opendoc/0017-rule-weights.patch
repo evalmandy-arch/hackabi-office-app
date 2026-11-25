@@ -1,0 +1,31 @@
+diff --git a/webapp/src/suite.css b/webapp/src/suite.css
+index 17b80d0..b267e66 100644
+--- a/webapp/src/suite.css
++++ b/webapp/src/suite.css
+@@ -405,3 +405,26 @@ select {
+   font-weight: 400;
+   line-height: 1.171875rem;
+ }
++
++/* ---- Present rule weights (0017) ------------------------------------------ */
++/* Present draws group rules in #e1e4e6 and control edges in #cbd1d4, both at
++   the same 0.8px weight. Doc's darker #d5d9e0 rules read as heavier lines. */
++.ribbon-panel .rgroup {
++  border-right-color: #e1e4e6;
++}
++
++.ribbon-panel .fmt {
++  border: 0;
++  border-radius: 0.25rem;
++}
++
++.ribbon-panel .font-family-trigger,
++.ribbon-panel .ctl.size > input,
++.ribbon-panel .styles-trigger {
++  border-color: #cbd1d4;
++}
++
++.ribbon-tab[aria-selected="true"],
++.ribbon-tab-file[aria-selected="true"] {
++  border-radius: 0.375rem 0.375rem 0 0;
++}
