@@ -130,6 +130,7 @@ Applied in filename order by `scripts/build-opendoc.sh`, so they must stay
 | `0025-phone-backstage.patch` | at 600px or less the File rail becomes a horizontal scrollable row and the pane takes the full width; the phone header drops Present's absent properties/mode controls | Doc kept a 252px column on a 390px phone, leaving 138px of content — unlike Present's and Sheets' mobile flow |
 | `0026-phone-ribbon.patch` | phones keep the tab strip and sideways-scrolling band instead of switching to a second compact chrome with a bottom toolbar | Present's mobile flow is one scrollable ribbon axis; Doc's forced compact mode was a different product |
 | `0027-phone-header.patch` | phone header is Present's 44px title row + 34px tab strip, no app-menu button or state chip, doc name fills the row | the phone grid gave the tab strip an undefined area and overlapped the band |
+| `0028-present-home-ribbon.patch` | Home is Present's nine folded groups — 42px wide, 72px tall, 24px Fluent icon + label + caret — with Doc's real controls in each group's popover | arrangement and icons must mirror Present, not just the line weights and band geometry |
 
 `0004` is deliberately one rule and no JavaScript: `#settingsBtn` stays in the
 DOM (so `editor_settings.mjs`'s `aria-expanded` bookkeeping and the
