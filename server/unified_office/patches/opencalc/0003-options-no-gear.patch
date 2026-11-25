@@ -1,5 +1,5 @@
 diff --git a/webapp/editor.core.js b/webapp/editor.core.js
-index 9e784e2..e7eeaa6 100644
+index 9e784e2..bd26c11 100644
 --- a/webapp/editor.core.js
 +++ b/webapp/editor.core.js
 @@ -11136,7 +11136,7 @@ function wireEvents() {
@@ -20,6 +20,15 @@ index 9e784e2..e7eeaa6 100644
          ["Name manager…", () => openNameManager()],
          "sep",
          // Excel's Formulas ▸ Calculation Options. A workbook saved with
+@@ -11693,7 +11693,7 @@ function wireSettings() {
+   };
+   openSettings = open;
+ 
+-  gear.addEventListener("click", (e) => {
++  if (gear) gear.addEventListener("click", (e) => {
+     e.stopPropagation();
+     if (panel.hidden) open();
+     else close();
 diff --git a/webapp/editor.html b/webapp/editor.html
 index 4d0bd43..208e56c 100644
 --- a/webapp/editor.html
