@@ -115,6 +115,7 @@ Applied in filename order by `scripts/build-opendoc.sh`, so they must stay
 | `0010-present-ribbon.patch` | restores visible group captions, 24px control rows, a 78px band, a wider font list and removes the Writer-only A−/A+ steppers | the Home ribbon must use Present's typography, icon scale and group composition, not a reskinned docs toolbar |
 | `0011-file-fonts.patch` | the File backstage covers the whole window like Present, a fresh editor opens on File instead of the drop card, and the font menu carries Present's common faces | an empty editor must not show a local-file drop page, and the font list must match the other editors |
 | `0012-word-file-rail.patch` | the File rail gains Present's New / Save As / Export rows and the font list is normal weight | the Word File page must show the same eight navigation rows as Present, and font specimens must read as regular faces |
+| `0013-present-typography.patch` | aligns the chrome's font stack, caption/line heights, button label weight, tab radius and File-page text metrics with Present | font and line weight must be the same across the three editors, not merely similar geometry |
 
 `0004` is deliberately one rule and no JavaScript: `#settingsBtn` stays in the
 DOM (so `editor_settings.mjs`'s `aria-expanded` bookkeeping and the
