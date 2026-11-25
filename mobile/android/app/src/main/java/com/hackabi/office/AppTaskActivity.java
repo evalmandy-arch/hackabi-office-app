@@ -40,6 +40,7 @@ public class AppTaskActivity extends BridgeActivity {
         setTaskLabel(title == null || title.isEmpty() ? "Home Office" : title);
         // Same web layer, plugins and session as the launcher.
         registerPlugin(SuiteNativePlugin.class);
+        registerPlugin(MeetNativePlugin.class);
         super.onCreate(savedInstanceState);
         SuiteChrome.installEdgeToEdgeBars(this);
         SuiteChrome.installBackGesture(this);

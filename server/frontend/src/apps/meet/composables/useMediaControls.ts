@@ -25,7 +25,15 @@ import {
 } from "../utils/media/LocalCaptureSession";
 import type { MediaAttachmentFacade } from "../utils/media/VideoElementManager";
 import notificationContextManager from "../utils/notificationContext";
-import { isMobileDevice, screenShareHint } from "../utils/device";
+import {
+	isMobileDevice,
+	isNativeScreenShareAvailable,
+	screenShareHint,
+} from "../utils/device";
+import {
+	startNativeScreenShare,
+	stopNativeScreenShare,
+} from "../utils/nativeScreenShare";
 import type { SFUClient } from "../utils/SFUClient";
 import type { SFUMeetingManager } from "../utils/SFUMeetingManager";
 import type { ConnectionState } from "./useConnectionState";
@@ -1281,6 +1289,10 @@ export function useMediaControls(deps: MediaControlsDeps): MediaControlsAPI {
 		const manager = sfuManager.value;
 		const screenStream = mediaState.screenShareStream;
 
+		// The Android app captures the screen natively; release MediaProjection
+		// (and its foreground service) for every stop reason, not only a tap.
+		if (isNativeScreenShareAvailable()) stopNativeScreenShare();
+
 		mediaState.isScreenSharing = false;
 
 		const tracks = screenStream?.getTracks?.();
@@ -1339,8 +1351,9 @@ export function useMediaControls(deps: MediaControlsDeps): MediaControlsAPI {
 							surfaceSwitching: "include",
 						};
 
-				const screenStream =
-					await navigator.mediaDevices.getDisplayMedia(screenShareOptions);
+				const screenStream = isNativeScreenShareAvailable()
+					? await startNativeScreenShare()
+					: await navigator.mediaDevices.getDisplayMedia(screenShareOptions);
 				if (!screenStream)
 					throw new Error("Failed to obtain screen share stream");
 

@@ -48,6 +48,16 @@
 					<MeetPresentIcon v-else />
 				</ToolbarButton>
 
+				<!-- Minimise to a floating PiP window (installed Android app only) -->
+				<ToolbarButton
+					v-if="canMinimizeMeeting()"
+					:show-tooltip="isVisible"
+					title="Minimize to floating window"
+					@click="$emit('minimize')"
+				>
+					<LucidePictureInPicture />
+				</ToolbarButton>
+
 				<!-- Raise Hand -->
 				<ToolbarButton
 					:variant="isHandRaised ? 'muted' : 'default'"
@@ -187,6 +197,7 @@ import { useRootStore } from "@/stores/root";
 import LucideBug from "~icons/lucide/bug";
 import LucideCaptions from "~icons/lucide/captions";
 import LucideCaptionsOff from "~icons/lucide/captions-off";
+import LucidePictureInPicture from "~icons/lucide/picture-in-picture";
 import { useE2EEState } from "../composables/useE2EEState";
 import { useResponsiveGrid } from "../composables/useResponsiveGrid";
 import { autoHideToolbar } from "../data/mediaPreferences";
@@ -202,7 +213,11 @@ import MeetPhoneOffIcon from "../icons/MeetPhoneOffIcon.vue";
 import MeetPresentIcon from "../icons/MeetPresentIcon.vue";
 import MeetPresentPauseIcon from "../icons/MeetPresentPauseIcon.vue";
 import MeetSmileIcon from "../icons/MeetSmileIcon.vue";
-import { canScreenShare, getPlatform } from "../utils/device";
+import {
+	canMinimizeMeeting,
+	canScreenShare,
+	getPlatform,
+} from "../utils/device";
 import MeetingInfoPopover from "./MeetingInfoPopover.vue";
 import MeetingInfoContent from "./MeetingInfoContent.vue";
 import ReactionPicker from "./ReactionPicker.vue";
@@ -248,6 +263,7 @@ const emit = defineEmits<{
 	"toggle-microphone": [];
 	"toggle-camera": [];
 	"toggle-screen-share": [];
+	minimize: [];
 	"toggle-fullscreen": [];
 	"toggle-raise-hand": [];
 	"toggle-captions": [];

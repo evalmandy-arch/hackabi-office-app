@@ -32,6 +32,7 @@ public class MainActivity extends BridgeActivity {
         // Must be registered before super.onCreate(): BridgeActivity reads it
         // when it builds the bridge.
         registerPlugin(SuiteNativePlugin.class);
+        registerPlugin(MeetNativePlugin.class);
         super.onCreate(savedInstanceState);
         SuiteChrome.installEdgeToEdgeBars(this);
         SuiteChrome.installBackGesture(this);

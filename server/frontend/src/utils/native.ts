@@ -43,6 +43,15 @@ type NativePlugin = {
   pendingShare?: () => Promise<{ items?: SharedItem[] } | null | undefined>
   uploadPending?: (options: { csrfToken: string }) => Promise<UploadResult>
   openApp?: (options: OpenAppOptions) => Promise<void> | void
+  // Meet's Android-only capabilities (mobile/android/…/MeetNativePlugin.java).
+  screenShareSupported?: () => Promise<{ supported?: boolean } | null | undefined>
+  startScreenShare?: () => Promise<{ started?: boolean } | null | undefined>
+  stopScreenShare?: () => Promise<{ stopped?: boolean } | null | undefined>
+  pictureInPictureSupported?: () => Promise<{ supported?: boolean } | null | undefined>
+  enterPictureInPicture?: (options?: {
+    width?: number
+    height?: number
+  }) => Promise<{ entered?: boolean } | null | undefined>
 }
 
 type CapacitorGlobal = {
@@ -101,6 +110,63 @@ export function openNativeApp(options: OpenAppOptions): boolean {
 
 function plugin(name: string): NativePlugin | null {
   return capacitor()?.Plugins?.[name] ?? null
+}
+
+/** Meet's native plugin exists only in the installed Android shell. */
+export function hasNativeMeet(): boolean {
+  const meet = plugin('MeetNative')
+  return !!meet && typeof meet.startScreenShare === 'function'
+}
+
+export async function nativeMeetScreenShareSupported(): Promise<boolean> {
+  const meet = plugin('MeetNative')
+  if (typeof meet?.screenShareSupported !== 'function') return false
+  try {
+    return !!(await meet.screenShareSupported())?.supported
+  } catch {
+    return false
+  }
+}
+
+export async function nativeMeetStartScreenShare(): Promise<boolean> {
+  const meet = plugin('MeetNative')
+  if (typeof meet?.startScreenShare !== 'function') return false
+  try {
+    return !!(await meet.startScreenShare())?.started
+  } catch {
+    return false
+  }
+}
+
+export async function nativeMeetStopScreenShare(): Promise<void> {
+  const meet = plugin('MeetNative')
+  if (typeof meet?.stopScreenShare !== 'function') return
+  try {
+    await meet.stopScreenShare()
+  } catch {
+    /* stopping is best-effort; the canvas stream still ends locally */
+  }
+}
+
+export async function nativeMeetEnterPictureInPicture(
+  width = 16,
+  height = 9,
+): Promise<boolean> {
+  const meet = plugin('MeetNative')
+  if (typeof meet?.enterPictureInPicture !== 'function') return false
+  try {
+    return !!(await meet.enterPictureInPicture({ width, height }))?.entered
+  } catch {
+    return false
+  }
+}
+
+/** JPEG frames from Android MediaProjection, delivered as raw base64. */
+export function onNativeScreenFrame(handler: (base64: string) => void): void {
+  listen(plugin('MeetNative'), 'screenFrame', (data) => {
+    const frame = (data as { data?: string } | null)?.data
+    if (frame) handler(frame)
+  })
 }
 
 /** Register a native listener, tolerating a bridge that has none. */

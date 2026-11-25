@@ -1,0 +1,73 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+const mocks = vi.hoisted(() => ({
+  hasNativeMeet: vi.fn(),
+  start: vi.fn(),
+  stop: vi.fn(),
+  pip: vi.fn(),
+  onFrame: vi.fn(),
+}))
+
+vi.mock('@/utils/native', () => ({
+  hasNativeMeet: mocks.hasNativeMeet,
+  nativeMeetStartScreenShare: mocks.start,
+  nativeMeetStopScreenShare: mocks.stop,
+  nativeMeetEnterPictureInPicture: mocks.pip,
+  onNativeScreenFrame: mocks.onFrame,
+}))
+
+import { canScreenShare, screenShareHint } from './device'
+import { startNativeScreenShare, stopNativeScreenShare } from './nativeScreenShare'
+
+describe('Meet mobile capabilities', () => {
+  const tracks = [{ stop: vi.fn() }]
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mocks.hasNativeMeet.mockReturnValue(false)
+    mocks.start.mockResolvedValue(true)
+    mocks.stop.mockResolvedValue(undefined)
+    mocks.pip.mockResolvedValue(true)
+    vi.stubGlobal('createImageBitmap', vi.fn().mockResolvedValue({ close: vi.fn() }))
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ blob: async () => new Blob() }))
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
+      drawImage: vi.fn(),
+    } as unknown as CanvasRenderingContext2D)
+    Object.defineProperty(HTMLCanvasElement.prototype, 'captureStream', {
+      configurable: true,
+      value: () => ({ getTracks: () => tracks }) as unknown as MediaStream,
+    })
+  })
+
+  it('shows screen share and PiP only when the native Meet plugin is present', () => {
+    expect(canScreenShare()).toBe(false)
+    Object.defineProperty(window, 'Capacitor', {
+      configurable: true,
+      value: {
+        isNativePlatform: () => true,
+        Plugins: { MeetNative: { startScreenShare: vi.fn() } },
+      },
+    })
+    expect(canScreenShare()).toBe(true)
+    expect(screenShareHint()).toContain("Android's permission")
+    Reflect.deleteProperty(window, 'Capacitor')
+  })
+
+  it('turns native frames into a publishable MediaStream and releases capture on stop', async () => {
+    mocks.hasNativeMeet.mockReturnValue(true)
+    let onFrame: ((data: string) => void) | null = null
+    mocks.onFrame.mockImplementation((handler) => {
+      onFrame = handler
+    })
+
+    const starting = startNativeScreenShare(1000)
+    window.setTimeout(() => onFrame?.('ZmFrZQ=='), 0)
+    const stream = await starting
+    expect(stream.getTracks()).toHaveLength(1)
+    expect(mocks.start).toHaveBeenCalledTimes(1)
+
+    stopNativeScreenShare()
+    expect(mocks.stop).toHaveBeenCalledTimes(1)
+    expect(tracks[0].stop).toHaveBeenCalledTimes(1)
+  })
+})

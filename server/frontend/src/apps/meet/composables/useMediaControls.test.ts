@@ -11,6 +11,17 @@ vi.mock("frappe-ui", () => ({
 	},
 }));
 
+// Meet media runs in a plain browser in these tests; the Android bridge is
+// absent. Mock it here so importing the native screen-share helper never
+// pulls session resources into the media suite.
+vi.mock("@/utils/native", () => ({
+	hasNativeMeet: () => false,
+	nativeMeetStartScreenShare: vi.fn(),
+	nativeMeetStopScreenShare: vi.fn(),
+	nativeMeetEnterPictureInPicture: vi.fn(),
+	onNativeScreenFrame: vi.fn(),
+}));
+
 vi.mock("../data/mediaPreferences", () => ({
 	cameraEnabled: ref(false),
 	micEnabled: ref(false),

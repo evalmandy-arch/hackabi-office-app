@@ -1,0 +1,152 @@
+package com.hackabi.office;
+
+import android.app.Activity;
+import android.app.ActivityManager;
+import android.content.Context;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.media.projection.MediaProjectionManager;
+import android.os.Build;
+import android.util.Rational;
+
+import androidx.appcompat.app.AppCompatActivity;
+
+import com.getcapacitor.JSObject;
+import com.getcapacitor.Plugin;
+import com.getcapacitor.PluginCall;
+import com.getcapacitor.PluginMethod;
+import com.getcapacitor.annotation.CapacitorPlugin;
+
+import java.lang.ref.WeakReference;
+
+/**
+ * Meet capabilities a WebView cannot provide on its own.
+ *
+ * Android WebViews never expose getDisplayMedia, so the web layer's screen
+ * share button is hidden there. This plugin supplies the same capability with
+ * MediaProjection: the capture service emits JPEG frames, the web layer draws
+ * them into a canvas and publishes the canvas stream over the existing SFU
+ * path. PiP is the same activity's WebView in a small floating window, so no
+ * draw-over-other-apps permission is needed.
+ *
+ * Registered in MainActivity and AppTaskActivity; wired in
+ * server/frontend/src/utils/native.ts and apps/meet/utils/nativeScreenShare.ts.
+ */
+@CapacitorPlugin(name = "MeetNative")
+public class MeetNativePlugin extends Plugin {
+
+    private static final int REQUEST_SCREEN_CAPTURE = 9021;
+    private static WeakReference<MeetNativePlugin> active = new WeakReference<>(null);
+    private PluginCall pendingShare;
+
+    @Override
+    public void load() {
+        super.load();
+        active = new WeakReference<>(this);
+    }
+
+    /** Called by MeetScreenCaptureService for every captured frame. */
+    public static void emitFrame(String jpegBase64) {
+        MeetNativePlugin plugin = active.get();
+        if (plugin == null) return;
+        JSObject data = new JSObject();
+        data.put("data", jpegBase64);
+        plugin.notifyListeners("screenFrame", data);
+    }
+
+    @PluginMethod
+    public void screenShareSupported(PluginCall call) {
+        JSObject ret = new JSObject();
+        ret.put("supported", Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
+                && getContext().getSystemService(Context.MEDIA_PROJECTION_SERVICE) != null);
+        call.resolve(ret);
+    }
+
+    /** Ask for MediaProjection consent, then start the foreground capture service. */
+    @PluginMethod
+    public void startScreenShare(PluginCall call) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            call.reject("screen share needs Android 10 or later");
+            return;
+        }
+        MediaProjectionManager manager =
+                (MediaProjectionManager) getContext().getSystemService(Context.MEDIA_PROJECTION_SERVICE);
+        if (manager == null) {
+            call.reject("screen capture is not available on this device");
+            return;
+        }
+        pendingShare = call;
+        getActivity().startActivityForResult(manager.createScreenCaptureIntent(), REQUEST_SCREEN_CAPTURE);
+    }
+
+    @Override
+    public void handleOnActivityResult(int requestCode, int resultCode, Intent data) {
+        if (requestCode != REQUEST_SCREEN_CAPTURE) {
+            super.handleOnActivityResult(requestCode, resultCode, data);
+            return;
+        }
+        PluginCall call = pendingShare;
+        pendingShare = null;
+        if (call == null) return;
+        if (resultCode != Activity.RESULT_OK || data == null) {
+            call.reject("screen capture permission denied");
+            return;
+        }
+        Intent service = new Intent(getContext(), MeetScreenCaptureService.class);
+        service.putExtra(MeetScreenCaptureService.EXTRA_PROJECTION_DATA, data);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            getContext().startForegroundService(service);
+        } else {
+            getContext().startService(service);
+        }
+        JSObject ret = new JSObject();
+        ret.put("started", true);
+        call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void stopScreenShare(PluginCall call) {
+        Intent service = new Intent(getContext(), MeetScreenCaptureService.class);
+        service.setAction(MeetScreenCaptureService.ACTION_STOP);
+        getContext().startService(service);
+        JSObject ret = new JSObject();
+        ret.put("stopped", true);
+        call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void pictureInPictureSupported(PluginCall call) {
+        JSObject ret = new JSObject();
+        ret.put("supported", Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+                && getActivity().getPackageManager().hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE));
+        call.resolve(ret);
+    }
+
+    /** Put this activity (and its WebView) into Android's picture-in-picture mode. */
+    @PluginMethod
+    public void enterPictureInPicture(PluginCall call) {
+        Activity activity = getActivity();
+        if (activity == null) {
+            call.reject("no activity to minimise");
+            return;
+        }
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O
+                || !activity.getPackageManager().hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)) {
+            call.reject("picture-in-picture is not supported here");
+            return;
+        }
+        int width = Math.max(1, call.getInt("width", 16));
+        int height = Math.max(1, call.getInt("height", 9));
+        try {
+            android.app.PictureInPictureParams params =
+                    new android.app.PictureInPictureParams.Builder()
+                            .setAspectRatio(new Rational(width, height))
+                            .build();
+            JSObject ret = new JSObject();
+            ret.put("entered", activity.enterPictureInPictureMode(params));
+            call.resolve(ret);
+        } catch (Exception e) {
+            call.reject("could not enter picture-in-picture: " + e.getMessage());
+        }
+    }
+}
