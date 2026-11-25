@@ -162,7 +162,10 @@ describe('OpenDocDocumentOffice landing Drive list', () => {
 
     expect(doc.querySelector('.rb-page-title')?.textContent).toBe('Open')
     const rows = [...doc.querySelectorAll('#suite-drive-open button')]
-    expect(rows.map((button) => button.textContent)).toEqual(['Alpha.docx', 'Beta.docx'])
+    expect(rows.map((button) => button.querySelector('.rb-item-label')?.textContent)).toEqual([
+      'Alpha.docx',
+      'Beta.docx',
+    ])
     const newButton = [...doc.querySelectorAll('button')].find(
       (button) => button.textContent?.trim() === 'New document',
     ) as HTMLButtonElement
@@ -199,8 +202,11 @@ describe('OpenDocDocumentOffice landing Drive list', () => {
     await nextTick()
     await nextTick()
 
-    expect([...detail.querySelectorAll('#suite-drive-open button')].map((b) => b.textContent))
-      .toEqual(['Alpha.docx', 'Beta.docx'])
+    expect(
+      [...detail.querySelectorAll('#suite-drive-open button')].map(
+        (b) => b.querySelector('.rb-item-label')?.textContent,
+      ),
+    ).toEqual(['Alpha.docx', 'Beta.docx'])
     expect(back.style.display).toBe('none')
 
     app.unmount()

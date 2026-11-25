@@ -1,5 +1,5 @@
 diff --git a/webapp/editor.core.js b/webapp/editor.core.js
-index 9e784e2..2d09fbc 100644
+index 9e784e2..e7eeaa6 100644
 --- a/webapp/editor.core.js
 +++ b/webapp/editor.core.js
 @@ -11136,7 +11136,7 @@ function wireEvents() {
@@ -16,7 +16,7 @@ index 9e784e2..2d09fbc 100644
          // (`UX-DESK-01`). `openSettings()` is the one entry point and picks
          // its own presentation.
 -        ["Settings…", () => openSettings()],
-+        ["Options…", () => openSettings()]
++        ["Options…", () => openSettings()],
          ["Name manager…", () => openNameManager()],
          "sep",
          // Excel's Formulas ▸ Calculation Options. A workbook saved with

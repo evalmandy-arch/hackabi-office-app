@@ -113,6 +113,7 @@ Applied in filename order by `scripts/build-opendoc.sh`, so they must stay
 | `0008-calm-rail.patch` | lightens the rail from the full accent toward white and left-aligns every icon+label pair | the sibling's rail is a muted teal with a single left text column, not a saturated blue band with labels pushed to the right edge |
 | `0009-file-options.patch` | the File page's Settings destination is labelled Options | Present and Sheets both call this File destination Options, so one word should not differ across the three editors |
 | `0010-present-ribbon.patch` | restores visible group captions, 24px control rows, a 78px band, a wider font list and removes the Writer-only A−/A+ steppers | the Home ribbon must use Present's typography, icon scale and group composition, not a reskinned docs toolbar |
+| `0011-file-fonts.patch` | the File backstage covers the whole window like Present, a fresh editor opens on File instead of the drop card, and the font menu carries Present's common faces | an empty editor must not show a local-file drop page, and the font list must match the other editors |
 
 `0004` is deliberately one rule and no JavaScript: `#settingsBtn` stays in the
 DOM (so `editor_settings.mjs`'s `aria-expanded` bookkeeping and the

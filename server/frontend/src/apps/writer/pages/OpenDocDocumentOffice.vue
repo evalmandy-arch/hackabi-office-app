@@ -137,6 +137,10 @@ const displayedLoadingLabel = computed(() =>
 )
 
 const driveFiles = ref<DriveEntry[]>([])
+/** The landing starts on the Drive-backed Open pane. Once the visitor picks
+ *  another File row, that pane belongs to the engine until they pick Open again. */
+let drivePaneRequested = true
+let openInitiallySelected = false
 let injectTimer: number | null = null
 let observer: MutationObserver | null = null
 
@@ -368,10 +372,13 @@ function applyFilePage() {
         (b) => (b.textContent || '').trim() === 'Open',
       )) as HTMLElement | undefined
     if (openItem) {
-      for (const current of doc.querySelectorAll('[aria-current="true"]')) {
-        current.setAttribute('aria-current', 'false')
+      // Only claim the pane on the FIRST paint. Re-selecting Open on every
+      // retry used to overwrite Info, Export, Print, Share and Options the
+      // moment somebody clicked them.
+      if (!openInitiallySelected) {
+        openInitiallySelected = true
+        openItem.setAttribute('aria-current', 'true')
       }
-      openItem.setAttribute('aria-current', 'true')
       if (!openItem.dataset.suiteOpenBound) {
         openItem.dataset.suiteOpenBound = '1'
         openItem.addEventListener(
@@ -379,12 +386,45 @@ function applyFilePage() {
           (event) => {
             event.preventDefault()
             event.stopPropagation()
-            applyFilePage()
+            drivePaneRequested = true
+            for (const current of doc.querySelectorAll('[aria-current="true"]')) {
+              current.setAttribute('aria-current', 'false')
+            }
+            openItem.setAttribute('aria-current', 'true')
             injectDriveIntoOpenPane()
           },
           true,
         )
       }
+    }
+
+    // Any other File row hands the pane back to the engine.
+    for (const item of doc.querySelectorAll('.file-rail-item, .rb-rail-item')) {
+      const el = item as HTMLElement
+      if (el === openItem || el.dataset.suiteRailBound) continue
+      el.dataset.suiteRailBound = '1'
+      el.addEventListener('click', () => { drivePaneRequested = false }, true)
+    }
+
+    // Present's New page is a single Blank tile that creates in the host's
+    // storage. OpenDoc's own New pane opens a local template in the engine,
+    // which is not a Drive file — so the rail's New row creates here instead.
+    const newItem = (doc.querySelector('[data-rail="new"]') ||
+      Array.from(doc.querySelectorAll('.rb-rail-item, .file-rail-item')).find(
+        (b) => (b.textContent || '').trim() === 'New document',
+      )) as HTMLElement | undefined
+    if (newItem && !newItem.dataset.suiteNewBound) {
+      newItem.dataset.suiteNewBound = '1'
+      newItem.addEventListener(
+        'click',
+        (event) => {
+          event.preventDefault()
+          event.stopPropagation()
+          drivePaneRequested = false
+          void createDriveDocument()
+        },
+        true,
+      )
     }
 
     const back = (doc.querySelector('.rb-back') || doc.getElementById('filePageBack')) as HTMLElement | null
@@ -404,6 +444,10 @@ function applyFilePage() {
 function injectDriveIntoOpenPane() {
   const doc = frameEl.value?.contentDocument
   if (!doc) return
+  // Only the Open pane belongs to this host. Rewriting the detail area while
+  // New/Info/Export is showing would erase the engine's own pane — which is
+  // why New document appeared to do nothing.
+  if (!drivePaneRequested) return
   try {
     const pane = doc.querySelector('.rb-pane') as HTMLElement | null
     let page: HTMLElement | null = null
@@ -476,13 +520,21 @@ function injectDriveIntoOpenPane() {
     for (const file of driveFiles.value) {
       const btn = doc.createElement('button')
       btn.type = 'button'
-      btn.textContent = file.file_name || file.name || 'Untitled'
-      btn.style.textAlign = 'left'
-      btn.style.padding = '12px 14px'
-      btn.style.border = '1px solid rgba(0,0,0,0.12)'
-      btn.style.borderRadius = '8px'
-      btn.style.background = 'white'
-      btn.style.cursor = 'pointer'
+      btn.className = 'rb-page-item suite-drive-row'
+      const icon = doc.createElement('span')
+      icon.className = 'rb-item-icon'
+      icon.setAttribute('aria-hidden', 'true')
+      icon.textContent = '▤'
+      const text = doc.createElement('span')
+      text.className = 'rb-item-text'
+      const label = doc.createElement('span')
+      label.className = 'rb-item-label'
+      label.textContent = file.file_name || file.name || 'Untitled'
+      const desc = doc.createElement('span')
+      desc.className = 'rb-item-desc'
+      desc.textContent = file.modified || 'In Drive'
+      text.append(label, desc)
+      btn.append(icon, text)
       btn.addEventListener('click', () => openDriveEntry(file))
       host.appendChild(btn)
     }
