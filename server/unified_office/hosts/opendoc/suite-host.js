@@ -90,7 +90,11 @@
     setTimeout(waitForSession, 25)
   }
 
-  frame.addEventListener('message', async (event) => {
+  // Commands arrive from the host on THIS window (the frame). Listening on
+  // `frame` (the parent) only ever saw our own replies, so open/save/access
+  // from the SPA were dropped and a document never loaded. The source check
+  // still requires the parent, and `post()` still answers the parent.
+  window.addEventListener('message', async (event) => {
     if (event.source !== frame || event.origin !== ORIGIN) return
     const data = event.data || {}
     if (data.suite !== CHANNEL) return
