@@ -100,13 +100,24 @@ Then mirror the keys into site config so the Admin status cards read Ready:
 ```bash
 sudo -n docker exec -it office-backend-1 bench --site office.hackabi.com set-config suite_duet_intelligence_key '<key>'
 sudo -n docker exec -it office-backend-1 bench --site office.hackabi.com set-config suite_duet_model_key '<key>'
-sudo -n docker exec -it office-backend-1 bench --site office.hackabi.com set-config suite_sign_resend_key '<key>'
+sudo -n docker exec -it office-backend-1 bench --site office.hackabi.com set-config suite_duet_url 'http://office-duet:3010'
+sudo -n docker exec -it office-backend-1 bench --site office.hackabi.com set-config suite_sign_url 'http://office-signudoc:3000'
 ```
+
+SignuDoc's Admin status follows the same rule as `suite.drive.api.office`:
+either the service URL or `suite_sign_resend_key` is enough. Capture mode needs
+no Resend key, so `suite_sign_url` alone reports a ready service.
 
 Traefik routers with priority 30 take `/duet` and `/sign` ahead of the SPA's
 Host-only router. `app_services()` in `suite/suite_core/desk_admin.py` reports
 `Ready`, `Needs setup` or `Offline` from those config keys and a short internal
 probe; a service being down never blocks the Admin console.
+
+Note: once Traefik sends a path straight to the upstream service, the SPA no
+longer sees the request. The per-account Admin switches therefore guard the
+launcher and the setup routes, but not a direct `/duet` or `/sign` URL. Enforce
+that at the edge (Traefik `forwardAuth` against a Frappe session/access check)
+before relying on the switches as an access-control boundary.
 
 ## Verification
 

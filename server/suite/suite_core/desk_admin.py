@@ -778,7 +778,11 @@ APP_SERVICES = [
 		"description": "Send, sign and seal documents (NYLLON-SOFTWARE/SignuDoc)",
 		"url_key": "suite_sign_url",
 		"default_url": "http://office-signudoc:3000",
-		"required_keys": ["suite_sign_resend_key"],
+		# SignuDoc runs in local capture mode without a Resend key; the Drive
+		# API treats either the service URL or the Resend key as configuration.
+		# The Admin card must report the same thing or it says "Needs setup"
+		# for a service that is actually ready.
+		"any_keys": ["suite_sign_url", "suite_sign_resend_key"],
 	},
 ]
 
@@ -793,7 +797,10 @@ def app_services() -> list[dict]:
 	require_admin()
 	result = []
 	for service in APP_SERVICES:
-		configured = all(frappe.conf.get(key) for key in service["required_keys"])
+		if service.get("any_keys"):
+			configured = any(frappe.conf.get(key) for key in service["any_keys"])
+		else:
+			configured = all(frappe.conf.get(key) for key in service.get("required_keys", []))
 		url = frappe.conf.get(service["url_key"]) or service["default_url"]
 		reachable = False
 		try:
