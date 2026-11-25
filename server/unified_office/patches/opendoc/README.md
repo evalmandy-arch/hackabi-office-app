@@ -118,6 +118,7 @@ Applied in filename order by `scripts/build-opendoc.sh`, so they must stay
 | `0013-present-typography.patch` | aligns the chrome's font stack, caption/line heights, button label weight, tab radius and File-page text metrics with Present | font and line weight must be the same across the three editors, not merely similar geometry |
 | `0014-export-pane-getter.patch` | the Export rail row reads the active File pane through its exported getter | the pane state lives in `file_pane.mjs`; reading a module-local name threw at boot |
 | `0015-rail-data.patch` | each File rail row carries `data-rail` so the SPA host can bind New and Open | the host looked for the attribute the renderer never wrote, so those rows were inert |
+| `0016-open-cancel.patch` | a cancelled or blocked local file picker returns to the File page instead of stranding the visitor on the drop card | an empty editor must always have a way back into File |
 
 `0004` is deliberately one rule and no JavaScript: `#settingsBtn` stays in the
 DOM (so `editor_settings.mjs`'s `aria-expanded` bookkeeping and the

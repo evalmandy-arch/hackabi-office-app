@@ -371,57 +371,50 @@ function applyFilePage() {
       Array.from(doc.querySelectorAll('.rb-rail-item, .file-rail-item')).find(
         (b) => (b.textContent || '').trim() === 'Open',
       )) as HTMLElement | undefined
-    if (openItem) {
-      // Only claim the pane on the FIRST paint. Re-selecting Open on every
-      // retry used to overwrite Info, Export, Print, Share and Options the
-      // moment somebody clicked them.
-      if (!openInitiallySelected) {
-        openInitiallySelected = true
-        openItem.setAttribute('aria-current', 'true')
-      }
-      if (!openItem.dataset.suiteOpenBound) {
-        openItem.dataset.suiteOpenBound = '1'
-        openItem.addEventListener(
-          'click',
-          (event) => {
+    // Only claim the pane on the FIRST paint. Re-selecting Open on every
+    // retry used to overwrite Info, Export, Print, Share and Options the
+    // moment somebody clicked them.
+    if (openItem && !openInitiallySelected) {
+      openInitiallySelected = true
+      openItem.setAttribute('aria-current', 'true')
+    }
+
+    // The engine binds its own click handler on each rail row. A handler on the
+    // row itself runs in registration order, so `stopPropagation` there cannot
+    // beat the engine's earlier listener — the local file picker still opened.
+    // Bind on the rail (an ancestor) in the capture phase instead: that runs
+    // before the target's listeners and can take over both host-owned rows.
+    const rail = (openItem?.parentElement ||
+      doc.getElementById('filePageBody') ||
+      doc.body) as HTMLElement
+    if (!rail.dataset.suiteClickBound) {
+      rail.dataset.suiteClickBound = '1'
+      rail.addEventListener(
+        'click',
+        (event) => {
+          const target = event.target as HTMLElement
+          const newRow = target.closest('[data-rail="new"]') as HTMLElement | null
+          if (newRow) {
+            event.preventDefault()
+            event.stopPropagation()
+            drivePaneRequested = false
+            void createDriveDocument()
+            return
+          }
+          const openRow = target.closest('[data-rail="file.open"]') as HTMLElement | null
+          if (openRow) {
             event.preventDefault()
             event.stopPropagation()
             drivePaneRequested = true
             for (const current of doc.querySelectorAll('[aria-current="true"]')) {
               current.setAttribute('aria-current', 'false')
             }
-            openItem.setAttribute('aria-current', 'true')
+            openRow.setAttribute('aria-current', 'true')
             injectDriveIntoOpenPane()
-          },
-          true,
-        )
-      }
-    }
-
-    // Any other File row hands the pane back to the engine.
-    for (const item of doc.querySelectorAll('.file-rail-item, .rb-rail-item')) {
-      const el = item as HTMLElement
-      if (el === openItem || el.dataset.suiteRailBound) continue
-      el.dataset.suiteRailBound = '1'
-      el.addEventListener('click', () => { drivePaneRequested = false }, true)
-    }
-
-    // Present's New page is a single Blank tile that creates in the host's
-    // storage. OpenDoc's own New pane opens a local template in the engine,
-    // which is not a Drive file — so the rail's New row creates here instead.
-    const newItem = (doc.querySelector('[data-rail="new"]') ||
-      Array.from(doc.querySelectorAll('.rb-rail-item, .file-rail-item')).find(
-        (b) => (b.textContent || '').trim() === 'New document',
-      )) as HTMLElement | undefined
-    if (newItem && !newItem.dataset.suiteNewBound) {
-      newItem.dataset.suiteNewBound = '1'
-      newItem.addEventListener(
-        'click',
-        (event) => {
-          event.preventDefault()
-          event.stopPropagation()
-          drivePaneRequested = false
-          void createDriveDocument()
+            return
+          }
+          // Any other File row hands the pane back to the engine.
+          if (target.closest('.file-rail-item, .rb-rail-item')) drivePaneRequested = false
         },
         true,
       )
