@@ -43,15 +43,20 @@ def service_gate(app: str | None = None) -> dict:
 	disabled gets 403; both are denied by the router.
 	"""
 	app_id = str(app or "").strip()
+	# Traefik judges the HTTP status, not Frappe's RPC `status_code` field.
+	# `http_status_code` is the one Frappe's response builder maps onto the
+	# real HTTP response; without it forwardAuth sees a 200 and lets everyone in.
+	def deny(code: int) -> dict:
+		frappe.local.response["status_code"] = code
+		frappe.local.response["http_status_code"] = code
+		return {"ok": False}
+
 	if app_id not in [service["id"] for service in admin.APP_SERVICES]:
-		frappe.local.response["status_code"] = 404
-		return {"ok": False}
+		return deny(404)
 	if frappe.session.user == "Guest":
-		frappe.local.response["status_code"] = 401
-		return {"ok": False}
+		return deny(401)
 	if app_id in admin.disabled_apps():
-		frappe.local.response["status_code"] = 403
-		return {"ok": False}
+		return deny(403)
 	return {"ok": True}
 
 
