@@ -125,6 +125,7 @@ Applied in filename order by `scripts/build-opendoc.sh`, so they must stay
 | `0020-icon-text-weight.patch` | small ribbon icons are 16px at `opsz 20 / wght 400`, combo labels 12px, captions `#5f6364` — the same size and stroke weight as Present's 16px SVG glyphs | 0017 matched rules and 0013 matched the font stack, but the Material Symbols were still 20px/opsz 24 and read heavier |
 | `0021-icon-set-and-menus.patch` | ships Present's Fluent sprite and maps 143 Doc glyphs onto it; menu surfaces take Present's hairline edge, radius, shadow, padding and 13px body | same size and weight is not enough — the glyph shapes and menu chrome must be the same too |
 | `0022-band-geometry.patch` | the band panel is inset 9px / 894px wide / 100px tall, groups 90px, small controls 24px, File pane padding 36px 56px — measured against Present at 912x626 | positions and sizes must match, not just weights and faces |
+| `0023-rail-and-icons.patch` | removes the Export rail row (PDF is already a Save As format) and extends the Fluent mapping to all 194 icon names used in markup and scripts | a mixed Material/Fluent rail reads with uneven line weight, and Save As already covers PDF |
 
 `0004` is deliberately one rule and no JavaScript: `#settingsBtn` stays in the
 DOM (so `editor_settings.mjs`'s `aria-expanded` bookkeeping and the
