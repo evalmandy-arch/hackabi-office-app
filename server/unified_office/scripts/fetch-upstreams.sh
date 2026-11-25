@@ -12,7 +12,7 @@ lock = json.loads((root / 'upstreams/upstreams.lock.json').read_text())
 profiles = {
  'frappe-suite':'core','frappe-ui':'core','umo-editor':'office','univer-oss-reference':'reference',
  'blocksuite':'canvas','affine-reference':'reference','casual-docs':'office','casual-sheets':'office',
- 'casual-slides':'office','opendoc':'office','opencalc':'office','openpresent':'office','openseal':'signing','openduet':'service','signudoc':'service',
+ 'casual-slides':'office','opendoc':'office','opencalc':'office','openpresent':'office','openseal':'signing','signudoc':'service',
  'genoffice':'ai','casual-desktop':'desktop','casual-core':'office','casual-collab-docs':'office',
  'casual-collab-sheets-slides':'office','casual-design-book':'office','casual-univer-sheets':'office','casual-univer-slides':'office','pyhanko-verifier':'signing'
 }

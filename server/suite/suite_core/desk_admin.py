@@ -54,10 +54,9 @@ DESK_APPS = [
 	{"id": "calendar", "name": "Calendar", "description": "Calendars and events"},
 		{"id": "teams", "name": "Teams", "description": "Chat and channels"},
 	{"id": "raven", "name": "Chat", "description": "Chat and direct messages"},
-	# Pinned upstream services integrated into the suite at /duet and /sign.
-	# Their access switches live here with every other app; their deployment
-	# state is reported by app_services() below.
-	{"id": "duet", "name": "Duet", "description": "Proactive AI teammate"},
+	# Pinned upstream service integrated into the suite at /sign. Its access
+	# switch lives here with every other app; deployment state is reported by
+	# app_services() below.
 	{"id": "sign", "name": "Sign", "description": "Send, sign and seal documents"},
 ]
 APP_IDS = [app["id"] for app in DESK_APPS]
@@ -757,20 +756,11 @@ def get_overview() -> dict:
 	}
 
 
-# Pinned services served under paths on this site. Their admin switches are in
+# Pinned service served under a path on this site. Its admin switch is in
 # DESK_APPS above; this list is what the Admin console reports as deployment
 # state. Keys are read from site config (`bench set-config ...`), never from
 # the image, and are never returned to the browser.
 APP_SERVICES = [
-	{
-		"id": "duet",
-		"name": "Duet",
-		"path": "/duet",
-		"description": "Proactive AI teammate (CopilotKit/OpenDuet)",
-		"url_key": "suite_duet_url",
-		"default_url": "http://office-duet:3010",
-		"required_keys": ["suite_duet_intelligence_key", "suite_duet_model_key"],
-	},
 	{
 		"id": "sign",
 		"name": "Sign",
@@ -788,7 +778,7 @@ APP_SERVICES = [
 
 
 def app_services() -> list[dict]:
-	"""Deployment state of the two service-backed apps, for the Admin console.
+	"""Deployment state of the service-backed app, for the Admin console.
 
 	`configured` is a site-config question (are the keys present); `reachable`
 	is a short, best-effort probe of the internal service URL. A failure here

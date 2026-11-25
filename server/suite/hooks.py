@@ -90,10 +90,8 @@ website_route_rules = [
     {"from_route": "/converter/<path:app_path>", "to_route": "suite"},
     {"from_route": "/forms", "to_route": "suite"},
     {"from_route": "/forms/<path:app_path>", "to_route": "suite"},
-    # Service-backed apps: Traefik overrides these paths once the Duet/Sign
-    # containers are up. Until then the suite SPA answers with its setup page.
-    {"from_route": "/duet", "to_route": "suite"},
-    {"from_route": "/duet/<path:app_path>", "to_route": "suite"},
+    # Service-backed app: Traefik overrides this path once Sign is up. Until
+    # then the suite SPA answers with its setup page.
     {"from_route": "/sign", "to_route": "suite"},
     {"from_route": "/sign/<path:app_path>", "to_route": "suite"},
     # Public form links (/f/<slug>) are rendered by the same SPA so they work

@@ -234,7 +234,6 @@ import { computed, onMounted, ref } from 'vue'
 import { Button, Dialog, Spinner, Switch, call, toast, usePageMeta } from 'frappe-ui'
 import { Pencil, Plus, RefreshCw, Trash2 } from 'lucide-vue-next'
 
-import duetLogo from '@/assets/app-logos/duet.svg'
 import signudocLogo from '@/assets/app-logos/signudoc.svg'
 import { appPageMeta } from '@/utils/documentTitle'
 import SuiteLogo from '@/components/SuiteLogo.vue'
@@ -325,8 +324,8 @@ async function load() {
 	}
 }
 
-function serviceLogo(id: string): string {
-	return id === 'duet' ? duetLogo : signudocLogo
+function serviceLogo(_id: string): string {
+	return signudocLogo
 }
 
 function statusClass(status: AppService['status']): string {

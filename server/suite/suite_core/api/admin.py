@@ -37,8 +37,8 @@ def get_app_services() -> list[dict]:
 def service_gate(app: str | None = None) -> dict:
 	"""Traefik forwardAuth gate for the two path-routed suite apps.
 
-	Once `/duet` and `/sign` are served by Traefik, the SPA no longer sees the
-	request, so the per-account switches need an edge check. Traefik allows the
+	Once `/sign` is served by Traefik, the SPA no longer sees the request, so
+	the per-account switches need an edge check. Traefik allows the
 	request only on a 2xx from here. Guests get 401 and an account with this app
 	disabled gets 403; both are denied by the router.
 	"""
