@@ -135,6 +135,10 @@ function message(cause, fallback) {
 
 /** Drive's workbooks, as the parent last sent them. */
 let driveFiles = []
+/** Which of the host-owned File pages is showing. `engine` means the visitor
+ *  picked a native row (Info, Print, Share, Options) and the engine owns the
+ *  pane. */
+let landingSelection = null
 /** One render per frame, however many mutations arrive in between. */
 let driveRenderQueued = false
 
@@ -170,6 +174,56 @@ function driveRow(iconId, label, desc, onClick) {
   button.append(driveIcon(iconId), text)
   button.addEventListener('click', onClick)
   return button
+}
+
+/** Present's File rail has New and Export rows that the wopi preset withdraws
+ *  from OpenCalc (`file.new` and the download commands). The host puts them
+ *  back with the same DOM shape and real actions, so the landing shows the
+ *  same list as the other two editors. */
+function showSuitePage(pane, page, item) {
+  for (const p of pane.querySelectorAll('.rb-page')) p.hidden = p !== page
+  for (const row of pane.ownerDocument.querySelectorAll('.rb-rail-item')) {
+    const on = row === item
+    row.classList.toggle('is-on', on)
+    row.setAttribute('aria-current', on ? 'page' : 'false')
+  }
+}
+
+function suitePage(pane, key, title) {
+  let page = pane.querySelector(`.rb-page[data-suite-drive="${key}"]`)
+  if (!page) {
+    page = document.createElement('section')
+    page.className = 'rb-page'
+    page.dataset.suiteDrive = key
+    page.hidden = true
+    const heading = document.createElement('h1')
+    heading.className = 'rb-page-title'
+    heading.textContent = title
+    page.appendChild(heading)
+    pane.appendChild(page)
+  }
+  return page
+}
+
+function suiteRailItem(rail, key, label, iconId, pane, page, before) {
+  let item = rail.querySelector(`.rb-rail-item[data-suite-rail="${key}"]`)
+  if (!item) {
+    item = document.createElement('button')
+    item.type = 'button'
+    item.className = 'rb-rail-item'
+    item.dataset.suiteRail = key
+    item.append(driveIcon(iconId), Object.assign(document.createElement('span'), { textContent: label }))
+    item.addEventListener('click', () => showSuitePage(pane, page, item))
+    if (before && before.parentNode === rail) rail.insertBefore(item, before)
+    else rail.appendChild(item)
+  }
+  return item
+}
+
+function runFileCommand(id) {
+  const ed = engine()
+  if (!ed || typeof ed.runCommand !== 'function') return
+  void ed.runCommand(id)
 }
 
 /** A list row is the only thing the parent needs to route; it owns the URL. */
@@ -217,13 +271,74 @@ function renderDrivePage() {
     page.querySelector('.rb-tiles')?.remove()
   }
 
-  // The wopi preset withdraws the native Open row. A capability change or a
-  // resize can rebuild the rail later, restoring "New" — relabel on EVERY
-  // render, not just the first one, or the landing loses its only way in.
-  const first = rail.querySelector('.rb-rail-item')
-  const label = first && first.querySelector('span')
-  if (label && (label.textContent || '').trim() !== 'Open') label.textContent = 'Open'
-  if (first) first.setAttribute('aria-current', 'true')
+  // The wopi preset withdraws New, Open and every download row. Restore the
+  // Present shape on every render: a capability change or a resize rebuilds the
+  // native rail, so this has to be idempotent.
+  const native = [...rail.querySelectorAll('.rb-rail-item:not([data-suite-rail])')]
+  const openItem = native[0]
+  const openLabel = openItem && openItem.querySelector('span')
+  if (openLabel && (openLabel.textContent || '').trim() !== 'Open') openLabel.textContent = 'Open'
+  const saveItem = native.find((row) => /Save a Copy/i.test(row.textContent || ''))
+  const saveLabel = saveItem && saveItem.querySelector('span')
+  if (saveLabel) saveLabel.textContent = 'Save As'
+  const printItem = native.find((row) => (row.querySelector('span')?.textContent || '').trim() === 'Print')
+  for (const row of native) {
+    if (row === openItem || row.dataset.suiteNativeBound) continue
+    row.dataset.suiteNativeBound = '1'
+    row.addEventListener('click', () => { landingSelection = 'engine' }, true)
+  }
+  if (openItem && !openItem.dataset.suiteOpenBound) {
+    openItem.dataset.suiteOpenBound = '1'
+    openItem.addEventListener('click', () => {
+      landingSelection = 'open'
+      showSuitePage(pane, page, openItem)
+    }, true)
+  }
+
+  // New: the single Blank workbook tile, as Present's BlankPresentation.
+  const newPage = suitePage(pane, 'new', 'New')
+  if (!newPage.querySelector('.rb-tiles')) {
+    const tiles = document.createElement('div')
+    tiles.className = 'rb-tiles'
+    const tile = document.createElement('button')
+    tile.type = 'button'
+    tile.className = 'rb-tile'
+    const art = document.createElement('span')
+    art.className = 'rb-tile-art'
+    art.appendChild(driveIcon('document_add'))
+    tile.append(art, Object.assign(document.createElement('span'), {
+      className: 'rb-tile-label', textContent: 'Blank workbook',
+    }))
+    tile.addEventListener('click', askToCreate)
+    tiles.appendChild(tile)
+    newPage.appendChild(tiles)
+  }
+  const newItem = suiteRailItem(rail, 'new', 'New', 'document_add', pane, newPage, openItem || null)
+  if (!newItem.dataset.suiteSelectBound) {
+    newItem.dataset.suiteSelectBound = '1'
+    newItem.addEventListener('click', () => { landingSelection = 'new' })
+  }
+
+  // Export: the download rows the wopi preset withdrew from Save a Copy.
+  const exportPage = suitePage(pane, 'export', 'Export')
+  if (!exportPage.querySelector('.rb-page-list')) {
+    const block = document.createElement('div')
+    block.className = 'rb-section'
+    const list = document.createElement('div')
+    list.className = 'rb-page-list'
+    list.append(
+      driveRow('document_pdf', 'Download as PDF', 'Save the active sheet as a PDF document', () => runFileCommand('file.export-as-pdf')),
+      driveRow('table', 'Excel Workbook', 'Download an .xlsx copy', () => runFileCommand('file.download.excel-xlsx')),
+      driveRow('document', 'CSV', 'Values of the active sheet only', () => runFileCommand('file.download.csv-csv')),
+    )
+    block.appendChild(list)
+    exportPage.appendChild(block)
+  }
+  const exportItem = suiteRailItem(rail, 'export', 'Export', 'arrow_export', pane, exportPage, printItem || null)
+  if (!exportItem.dataset.suiteSelectBound) {
+    exportItem.dataset.suiteSelectBound = '1'
+    exportItem.addEventListener('click', () => { landingSelection = 'export' })
+  }
 
   // A landing has no document behind the page: going back would reveal an empty
   // workbook that Drive never stored.
@@ -241,7 +356,6 @@ function renderDrivePage() {
 
   const list = document.createElement('div')
   list.className = 'rb-page-list'
-  list.appendChild(driveRow('document_add', 'New spreadsheet', 'A blank workbook in Drive', askToCreate))
   for (const file of driveFiles) {
     list.appendChild(
       driveRow(
@@ -260,6 +374,13 @@ function renderDrivePage() {
     empty.style.color = 'var(--ink-gray-6, #666)'
     section.appendChild(empty)
   }
+
+  // Only claim the pane on the first paint, or when the visitor picked one of
+  // our rows. A native row hands the pane back to the engine.
+  if (landingSelection === null) landingSelection = 'open'
+  if (landingSelection === 'new') showSuitePage(pane, newPage, newItem)
+  else if (landingSelection === 'export') showSuitePage(pane, exportPage, exportItem)
+  else if (landingSelection === 'open') showSuitePage(pane, page, openItem || newItem)
 }
 
 /** Re-render on the next frame: a ribbon rebuild emits many mutations. */
