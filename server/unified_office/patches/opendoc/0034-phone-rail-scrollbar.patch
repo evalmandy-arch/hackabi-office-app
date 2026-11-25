@@ -1,0 +1,19 @@
+diff --git a/webapp/src/suite.css b/webapp/src/suite.css
+--- a/webapp/src/suite.css
++++ b/webapp/src/suite.css
+@@ -933,3 +933,15 @@
+   position: relative;
+   z-index: 100;
+ }
++
++/* ---- Phone File rail scrollbar (0034) ------------------------------------- */
++/* The rail is a horizontal scroller in the phone backstage. A desktop
++   scrollbar in the 54px band steals touch room and reads as a break. */
++@media (max-width: 600px) {
++  #filePageBody {
++    scrollbar-width: none;
++  }
++  #filePageBody::-webkit-scrollbar {
++    display: none;
++  }
++}

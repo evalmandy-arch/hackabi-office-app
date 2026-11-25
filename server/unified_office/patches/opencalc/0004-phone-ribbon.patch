@@ -1,0 +1,37 @@
+diff --git a/webapp/ribbon.css b/webapp/ribbon.css
+--- a/webapp/ribbon.css
++++ b/webapp/ribbon.css
+@@ -501,3 +501,33 @@
+ /* The File page covers the editor, not the host's page around it. */
+ :host .editor-body.oc-chrome-ribbon { position: relative; }
+ :host .rb-backstage { position: absolute; }
++
++/* ---- Phone ribbon access (0004) ------------------------------------------ */
++/* The mobile toolbar's picker already reaches every tab, but the ribbon tabs
++   and band themselves were hidden on a phone, so the visible chrome had no
++   Home/Insert/Formulas strip at all. Mirror the sibling editors: keep both,
++   horizontally scrollable, and drop the now-redundant bottom toolbar. */
++@media (max-width: 600px) {
++  .oc-chrome-ribbon.oc-phone .rb-tabs {
++    display: flex;
++    width: 100%;
++    height: 2.125rem;
++    overflow-x: auto;
++    scrollbar-width: none;
++  }
++  .oc-chrome-ribbon.oc-phone .rb-tabs::-webkit-scrollbar {
++    display: none;
++  }
++  .oc-chrome-ribbon.oc-phone .rb-band {
++    display: flex;
++    overflow-x: auto;
++    scrollbar-width: none;
++    min-height: 4.875rem;
++  }
++  .oc-chrome-ribbon.oc-phone .rb-band::-webkit-scrollbar {
++    display: none;
++  }
++  .oc-chrome-ribbon.oc-phone .rb-mobile {
++    display: none;
++  }
++}

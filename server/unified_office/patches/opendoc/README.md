@@ -135,6 +135,7 @@ Applied in filename order by `scripts/build-opendoc.sh`, so they must stay
 | `0030-no-drop-card.patch` | the Suite landing stays in ribbon chrome even with a saved Compact preference, and the standalone "drop a DOCX here" card is never painted | compact mode closed the File page and exposed a local-file surface hosted documents never use |
 | `0031-present-font-list.patch` | the font menu carries Present's 36-family inventory with a prefilled search box, flat rows in each face, and the current face in weight 600 instead of checkmarks | font availability and menu format must match Present, not just the visible specimen |
 | `0033-folded-popover-and-startup.patch` | folded-group icons resolve to real Fluent symbols instead of `#fi-#name`, controls with no aria-label get human labels instead of raw element ids, popovers paint above the title bar, and a missing `sample.docx` opens a blank document instead of an error banner | blank glyphs, `insertImageBtn`-style labels, clipped menus and a 404 on the standalone editor were visible breaks |
+| `0034-phone-rail-scrollbar.patch` | the horizontal phone File rail hides its desktop scrollbar without losing sideways scrolling | the grey bar ate touch room in the 54px band |
 
 `0004` is deliberately one rule and no JavaScript: `#settingsBtn` stays in the
 DOM (so `editor_settings.mjs`'s `aria-expanded` bookkeeping and the
