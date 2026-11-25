@@ -132,6 +132,7 @@ Applied in filename order by `scripts/build-opendoc.sh`, so they must stay
 | `0027-phone-header.patch` | phone header is Present's 44px title row + 34px tab strip, no app-menu button or state chip, doc name fills the row | the phone grid gave the tab strip an undefined area and overlapped the band |
 | `0028-present-home-ribbon.patch` | Home is Present's nine folded groups — 42px wide, 72px tall, 24px Fluent icon + label + caret — with Doc's real controls in each group's popover | arrangement and icons must mirror Present, not just the line weights and band geometry |
 | `0029-folded-ribbon-tight.patch` | one label per group (no duplicate caption row), 54px buttons, and menus positioned fixed below the band instead of clipped inside it | the first folded ribbon painted the group name twice and wasted band height |
+| `0030-no-drop-card.patch` | the Suite landing stays in ribbon chrome even with a saved Compact preference, and the standalone "drop a DOCX here" card is never painted | compact mode closed the File page and exposed a local-file surface hosted documents never use |
 
 `0004` is deliberately one rule and no JavaScript: `#settingsBtn` stays in the
 DOM (so `editor_settings.mjs`'s `aria-expanded` bookkeeping and the

@@ -1,0 +1,35 @@
+diff --git a/webapp/src/editor_chrome_modes.mjs b/webapp/src/editor_chrome_modes.mjs
+index 0f0343c..0ed396d 100644
+--- a/webapp/src/editor_chrome_modes.mjs
++++ b/webapp/src/editor_chrome_modes.mjs
+@@ -43,7 +43,12 @@ export function createChromeModes(ed) {
+     // Present keeps the tab strip and the band on a phone; both scroll sideways.
+     // Doc used to force compact chrome here, which gave it a second navigation
+     // axis (app menu + bottom bar) that the sibling editors do not have.
+-    const compact = chromeMode === "compact";
++    // The Suite landing asks for the File page with `suiteLanding=1`. That page
++    // lives in the ribbon, so compact chrome cannot be selected there: doing so
++    // closed the page and exposed the engine's local-drop-card instead — a
++    // surface the hosted product never uses.
++    const suiteLanding = new URLSearchParams(window.location.search).has("suiteLanding");
++    const compact = chromeMode === "compact" && !suiteLanding;
+     // The File PAGE is ribbon chrome: compact mode hides the whole ribbon, so
+     // switching modes with it open would leave `.file-page-open` set over a page
+     // nobody can see or leave. Compact mode answers File with a dropdown instead.
+diff --git a/webapp/src/suite.css b/webapp/src/suite.css
+index 9e8f68b..befc9fa 100644
+--- a/webapp/src/suite.css
++++ b/webapp/src/suite.css
+@@ -878,3 +878,12 @@ select {
+ #panelHome .present-items {
+   position: fixed;
+ }
++
++/* ---- No local drop card in the hosted editor (0030) ----------------------- */
++/* Suite documents come from Drive through the host bridge. The standalone
++   engine's "drop a DOCX here" surface has no meaning here and must never be a
++   fallback state, whatever chrome preference the browser has saved. */
++#drop,
++.drop-card {
++  display: none !important;
++}
