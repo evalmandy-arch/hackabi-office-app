@@ -54,10 +54,6 @@ DESK_APPS = [
 	{"id": "calendar", "name": "Calendar", "description": "Calendars and events"},
 		{"id": "teams", "name": "Teams", "description": "Chat and channels"},
 	{"id": "raven", "name": "Chat", "description": "Chat and direct messages"},
-	# Pinned upstream service integrated into the suite at /sign. Its access
-	# switch lives here with every other app; deployment state is reported by
-	# app_services() below.
-	{"id": "sign", "name": "Sign", "description": "Send, sign and seal documents"},
 ]
 APP_IDS = [app["id"] for app in DESK_APPS]
 
@@ -760,21 +756,8 @@ def get_overview() -> dict:
 # DESK_APPS above; this list is what the Admin console reports as deployment
 # state. Keys are read from site config (`bench set-config ...`), never from
 # the image, and are never returned to the browser.
-APP_SERVICES = [
-	{
-		"id": "sign",
-		"name": "Sign",
-		"path": "/sign",
-		"description": "Send, sign and seal documents (NYLLON-SOFTWARE/SignuDoc)",
-		"url_key": "suite_sign_url",
-		"default_url": "http://office-signudoc:3000",
-		# SignuDoc runs in local capture mode without a Resend key; the Drive
-		# API treats either the service URL or the Resend key as configuration.
-		# The Admin card must report the same thing or it says "Needs setup"
-		# for a service that is actually ready.
-		"any_keys": ["suite_sign_url", "suite_sign_resend_key"],
-	},
-]
+# Signing is a pdfcraft tool inside the PDF app; no external service remains.
+APP_SERVICES = []
 
 
 def app_services() -> list[dict]:

@@ -158,17 +158,6 @@
       "maturity": "active; release 0.9.0, Vercel-native Next.js e-signature service",
       "role": "Pinned service-backed suite app at /sign, replacing the disabled OpenSeal placeholder for production signing. Host patch adds the /sign Next.js basePath."
     },
-    "openseal": {
-      "repo": "CasualOffice/openseal",
-      "url": "https://github.com/CasualOffice/openseal.git",
-      "path": "upstreams/openseal",
-      "branch": "main",
-      "commit": "71d36b366c65f7e731d75a09c10294fb4dc471e7",
-      "commit_date": "2026-11-13T23:16:15Z",
-      "license": "Apache-2.0",
-      "maturity": "pre-alpha; Rust signing engine and service",
-      "role": "Primary e-sign workflow/PDF PAdES extraction candidate; isolate keys in signing service and require independent validation before production."
-    },
     "genoffice": {
       "repo": "genspark-ai/genoffice",
       "url": "https://github.com/genspark-ai/genoffice.git",
@@ -256,17 +245,6 @@
       "license": "Apache-2.0 origin; verify fork NOTICE and patches",
       "maturity": "pinned fork of Univer 0.24.0 ecosystem",
       "role": "Required dependency of Casual Slides; version differs from Casual Sheets and must be runtime-isolated or unified after upgrade testing."
-    },
-    "pyhanko-verifier": {
-      "repo": "MatthiasValvekens/pyHanko",
-      "url": "https://github.com/MatthiasValvekens/pyHanko.git",
-      "path": "upstreams/pyhanko-verifier",
-      "branch": "master",
-      "commit": "0ff50825da1aff67ca36866b00f80c3988b36272",
-      "commit_date": "2026-11-14T09:51:55Z",
-      "license": "MIT",
-      "maturity": "active; independent PDF signature validation library",
-      "role": "Independent PDF/PAdES signature verification and validation test oracle for OpenSeal outputs; not a substitute for isolated key management."
     }
   }
 }

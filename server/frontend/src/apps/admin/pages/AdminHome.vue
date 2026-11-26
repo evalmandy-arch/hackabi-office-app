@@ -234,7 +234,6 @@ import { computed, onMounted, ref } from 'vue'
 import { Button, Dialog, Spinner, Switch, call, toast, usePageMeta } from 'frappe-ui'
 import { Pencil, Plus, RefreshCw, Trash2 } from 'lucide-vue-next'
 
-import signudocLogo from '@/assets/app-logos/signudoc.svg'
 import { appPageMeta } from '@/utils/documentTitle'
 import SuiteLogo from '@/components/SuiteLogo.vue'
 import AccountDialog from '@/apps/admin/components/AccountDialog.vue'
@@ -325,7 +324,7 @@ async function load() {
 }
 
 function serviceLogo(_id: string): string {
-	return signudocLogo
+	return ''
 }
 
 function statusClass(status: AppService['status']): string {
