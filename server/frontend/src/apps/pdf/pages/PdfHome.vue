@@ -28,6 +28,14 @@
         >
           Open in pdfcraft
         </button>
+        <button
+          type="button"
+          class="rounded-6 bg-[#001F54] px-3 py-1.5 text-p-sm text-white hover:bg-[#4682B4] disabled:opacity-50"
+          :disabled="!ready || creating"
+          @click="createNew"
+        >
+          {{ creating ? 'Creating…' : 'New' }}
+        </button>
       </div>
     </header>
 
@@ -66,11 +74,15 @@ const WASM = '/assets/suite/frontend/pdfcraft/pdfcraft-web-c0a95e1af84f3780_bg.w
 const route = useRoute()
 const canvas = ref<HTMLCanvasElement | null>(null)
 const files = ref<DriveRow[]>([])
-const selected = ref(String(route.query.file || ''))
+// Do not preselect a file: the app opens on pdfcraft's home screen.
+// Only an explicit ?file= deep link opens a document automatically.
+const selected = ref('')
 const ready = ref(false)
 const error = ref('')
 const savedName = ref('')
 const dirty = ref(false)
+const creating = ref(false)
+const deepLinkFile = String(route.query.file || '')
 
 let disposed = false
 
@@ -115,8 +127,31 @@ async function openSelected(): Promise<void> {
 
 async function onReady(): Promise<void> {
   ready.value = true
-  if (!selected.value && files.value.length) selected.value = files.value[0].name
-  if (selected.value) await openSelected()
+  // Home stays visible with pdfcraft's recommended tools. An explicit link
+  // (from Drive or another app) is the only reason to open a file on boot.
+  if (deepLinkFile) {
+    selected.value = deepLinkFile
+    await openSelected()
+  }
+}
+
+async function createNew(): Promise<void> {
+  creating.value = true
+  error.value = ''
+  try {
+    const created = (await call('suite.drive.api.office.create', { kind: 'pdf' })) as {
+      name: string
+      file_name: string
+    }
+    await loadFiles()
+    selected.value = created.name
+    await openSelected()
+    toast.success('Blank PDF created in Drive.')
+  } catch (cause) {
+    error.value = cause instanceof Error ? cause.message : 'Could not create a PDF.'
+  } finally {
+    creating.value = false
+  }
 }
 
 async function onSave(event: Event): Promise<void> {
