@@ -1,4 +1,4 @@
-# Self-hosted PrivaTools service for the Suite Tools app.
+# Self-hosted PrivaTools service for the Suite PDF app.
 #
 # Source is pinned in server/unified_office/upstreams/upstreams.lock.json.
 # Only the backend is used; its React shell is never routed publicly. The
@@ -12,6 +12,10 @@ services:
     restart: unless-stopped
     ports:
       - "127.0.0.1:8000:8000"
+    networks:
+      frappe_default:
+        aliases:
+          - privatools
     volumes:
       - privatools-temp:/app/temp
       - privatools-data:/app/data
@@ -51,6 +55,10 @@ services:
       timeout: 10s
       retries: 3
       start_period: 60s
+
+networks:
+  frappe_default:
+    external: true
 
 volumes:
   privatools-temp:

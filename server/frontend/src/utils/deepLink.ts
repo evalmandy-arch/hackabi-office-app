@@ -45,7 +45,7 @@ const APP_PREFIXES = [
   'calendar',
   'forms',
   'meet',
-  'converter',
+  'pdf',
   'admin',
 ]
 

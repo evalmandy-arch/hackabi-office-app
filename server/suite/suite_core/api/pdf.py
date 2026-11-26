@@ -1,4 +1,4 @@
-"""Suite Tools — Drive-backed document tools served by a self-hosted PrivaTools.
+"""Suite PDF — the single Drive-backed PDF engine served by self-hosted PrivaTools.
 
 The browser never talks to the tool service. Every call is a same-origin Suite
 API request; this module checks Drive permissions, streams the bytes to the
@@ -252,7 +252,7 @@ def _store(file_name, data, parent=None):
     )
     uploads = Path(frappe.get_site_path("private", "files"), ".uploads")
     uploads.mkdir(parents=True, exist_ok=True)
-    scratch = uploads / f"tools-{frappe.generate_hash(length=8)}-{file_name}"
+    scratch = uploads / f"pdf-{frappe.generate_hash(length=8)}-{file_name}"
     scratch.write_bytes(data)
     manager.upload_file(scratch, drive_file, False)
     try:
@@ -312,7 +312,7 @@ def run(tool: str, files: str = None, options: str = None, parent: str = None):
         result_name = f"{stem}-{tool}.{ext}"
 
     saved = _store(result_name, result_bytes, parent)
-    frappe.logger("tools").info(
+    frappe.logger("pdf").info(
         "tool=%s user=%s inputs=%s result=%s", tool, frappe.session.user, names, saved.name
     )
     return {

@@ -5,9 +5,9 @@
         <SuiteLogo :height="22" />
         <div class="h-5 w-px bg-outline-gray-2"></div>
         <div class="min-w-0 flex-1">
-          <h1 class="truncate text-lg-semibold text-ink-gray-9">Tools</h1>
+          <h1 class="truncate text-lg-semibold text-ink-gray-9">PDF</h1>
           <p class="truncate text-p-sm text-ink-gray-5">
-            PDF organize, edit, privacy and conversion — all from your Drive.
+            One engine for every PDF job — organize, edit, privacy and conversion.
           </p>
         </div>
         <Button href="/drive" variant="outline" :icon-left="FolderOpen" label="Open Drive" />
@@ -127,10 +127,14 @@
 </template>
 
 <script setup lang="ts">
-import { Button, call, createResource, toast } from 'frappe-ui'
+import { Button, createResource, toast } from 'frappe-ui'
 import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 
 import SuiteLogo from '@/components/SuiteLogo.vue'
+import { listPdfFiles, runPdfTool } from '@/utils/pdfEngine'
+
+const route = useRoute()
 
 type Field = { name: string; label: string; type: string; default: unknown; options: string[] }
 type Tool = {
@@ -143,7 +147,7 @@ type Tool = {
 }
 
 const catalog = createResource({
-  url: 'suite.suite_core.api.tools.get_catalog',
+  url: 'suite.suite_core.api.pdf.get_catalog',
   auto: true,
   transform: (data: { families: { id: string; label: string }[]; tools: Tool[] }) => data,
 })
@@ -196,12 +200,13 @@ async function loadFiles() {
     return
   }
   try {
-    files.value = (await call('suite.drive.api.office.list_files', {
-      kind: kindFor(currentTool.value),
-      limit: 100,
-    })) || []
+    files.value = await listPdfFiles(kindFor(currentTool.value), 100)
   } catch {
     files.value = []
+  }
+  const fromLink = String(route.query.file || '')
+  if (fromLink && files.value.some((row) => row.name === fromLink)) {
+    selectedFiles.value = [fromLink]
   }
 }
 
@@ -211,12 +216,7 @@ async function runTool() {
   error.value = ''
   result.value = null
   try {
-    const data = await call('suite.suite_core.api.tools.run', {
-      tool: currentTool.value.id,
-      files: JSON.stringify(selectedFiles.value),
-      options: JSON.stringify({ ...options }),
-    })
-    result.value = data as { name: string; file_name: string; url: string }
+    result.value = await runPdfTool(currentTool.value.id, selectedFiles.value, { ...options })
     toast.success('Done — result saved to Drive.')
   } catch (cause) {
     error.value = cause instanceof Error ? cause.message : 'The tool could not run.'

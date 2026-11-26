@@ -60,7 +60,7 @@ const SUITE_PATHS = [
 	'/forms',
 	'/writer',
 	'/sheets',
-	'/converter',
+	'/pdf',
 	'/f',
 ]
 const isSuiteShell = (request, url) =>

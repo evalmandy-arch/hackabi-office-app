@@ -86,8 +86,8 @@ website_route_rules = [
     {"from_route": "/admin/<path:app_path>", "to_route": "suite"},
     {"from_route": "/calendar", "to_route": "suite"},
     {"from_route": "/calendar/<path:app_path>", "to_route": "suite"},
-    {"from_route": "/converter", "to_route": "suite"},
-    {"from_route": "/converter/<path:app_path>", "to_route": "suite"},
+    {"from_route": "/pdf", "to_route": "suite"},
+    {"from_route": "/pdf/<path:app_path>", "to_route": "suite"},
     {"from_route": "/forms", "to_route": "suite"},
     {"from_route": "/forms/<path:app_path>", "to_route": "suite"},
     # Service-backed app: Traefik overrides this path once Sign is up. Until
@@ -501,7 +501,7 @@ ALLOWED_WILDCARD_PATHS = [
     "/api/v2/method/suite.meet.api.test_helpers.",
     "/api/v2/document/Meet%20Room/",
     "/api/method/suite.drive.api.",
-    "/api/method/suite.suite_core.api.tools.",
+    "/api/method/suite.suite_core.api.pdf.",
     "/api/method/suite.writer.api.",
     # writer â€” backward-compatible prefix for embed URLs stored in old documents
     # (see override_whitelisted_methods).

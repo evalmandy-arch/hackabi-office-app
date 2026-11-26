@@ -21,7 +21,7 @@ import { routes as formsRoutes } from '@/apps/forms/routes'
 import { routes as sheetsRoutes } from '@/apps/sheets/routes'
 import { routes as slidesRoutes } from '@/apps/slides/routes'
 import { routes as writerRoutes } from '@/apps/writer/routes'
-import { routes as toolsRoutes } from '@/apps/tools/routes'
+import { routes as pdfRoutes } from '@/apps/pdf/routes'
 import { hasServerBoot, useSessionStore } from '@/boot/session'
 import APPLE_SPLASH_DEVICES from './pwa-splash-devices.json'
 
@@ -50,7 +50,7 @@ declare module 'vue-router' {
 
 const appRoutes: Record<string, RouteRecordRaw[]> = {
   drive: driveRoutes,
-  tools: toolsRoutes,
+  pdf: pdfRoutes,
   slides: slidesRoutes,
   writer: writerRoutes,
   sheets: sheetsRoutes,
@@ -122,9 +122,13 @@ const routes: RouteRecordRaw[] = [
     redirect: '/suite',
   },
   {
-    // Old Converter links keep working: Tools now owns every converter action.
+    // Old Converter links keep working: the PDF app is the single engine now.
     path: '/converter',
-    redirect: '/tools',
+    redirect: '/pdf',
+  },
+  {
+    path: '/tools',
+    redirect: '/pdf',
   },
   {
     path: '/suite',

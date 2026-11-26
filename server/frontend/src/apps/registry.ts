@@ -24,7 +24,7 @@ import appIcon from '@/assets/brand/app-icon.png'
 import logoLockupDark from '@/assets/brand/logo-lockup-dark.png'
 import logoLockupLight from '@/assets/brand/logo-lockup-light.png'
 import writerLogo from '@/assets/app-logos/writer.svg'
-import toolsLogo from '@/assets/app-logos/tools.svg'
+import pdfLogo from '@/assets/app-logos/pdf.svg'
 import { jmapUser, systemUser } from '@/boot/session'
 import { appEnabled, isDeskAdmin } from '@/apps/admin/access'
 
@@ -69,7 +69,7 @@ export const SUITE_LOGO_DARK = logoLockupDark
 
 export const SUITE_APPS: SuiteApp[] = [
   { id: 'drive', name: 'Drive', prefix: '/drive', logo: driveLogo },
-  { id: 'tools', name: 'Tools', prefix: '/tools', logo: toolsLogo },
+  { id: 'pdf', name: 'PDF', prefix: '/pdf', logo: pdfLogo },
   { id: 'forms', name: 'Forms', prefix: '/forms', logo: formsLogo, pwa: true },
   { id: 'slides', name: 'Slides', prefix: '/slides', logo: slidesLogo },
   { id: 'writer', name: 'Writer', prefix: '/writer', logo: writerLogo },
@@ -96,7 +96,7 @@ export const SUITE_EXTERNAL_APPS: SuiteApp[] = [
 /** What the '/suite' launcher shows, in order. */
 export const SUITE_LAUNCHER_APPS: SuiteApp[] = [
   SUITE_APPS[0], // Drive
-  SUITE_APPS[1], // Tools (PDF tools, folding in the old Converter)
+  SUITE_APPS[1], // PDF (the single PDF engine; Converter was removed)
   ...SUITE_EXTERNAL_APPS,
   ...SUITE_APPS.slice(2), // Forms â€¦ Admin
 ]

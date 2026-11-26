@@ -17,7 +17,7 @@ describe('getRequestType', () => {
 		['a slides navigation', request('/slides/p1', { mode: 'navigate' }), undefined, 'shell'],
 		['the pin action storing the shell', request('/slides/p1', { headers: { 'x-slides-pin': 'shell' } }), undefined, 'shell'],
 		['a drive navigation', request('/drive', { mode: 'navigate' }), undefined, 'suite-shell'],
-		['a converter navigation', request('/converter', { mode: 'navigate' }), undefined, 'suite-shell'],
+		['a PDF navigation', request('/pdf', { mode: 'navigate' }), undefined, 'suite-shell'],
 		['a forms navigation', request('/forms', { mode: 'navigate' }), undefined, 'suite-shell'],
 		['owner media with the marker', request('/private/files/a.png?slides_media=1', { referrer: '' }), undefined, 'media'],
 		['drive media without the marker', request('/private/files/a.png', { referrer: `${ORIGIN}/drive` }), undefined, 'file'],
