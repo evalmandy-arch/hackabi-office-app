@@ -25,16 +25,16 @@
       "maturity": "active; pinned as Frappe Suite submodule",
       "role": "Use the exact submodule revision referenced by Frappe Suite, not an unrelated npm version."
     },
-    "privatools": {
-      "repo": "ethereaglehq/privatools",
-      "url": "https://github.com/ethereaglehq/privatools.git",
-      "path": "upstreams/privatools",
+    "pdfcraft": {
+      "repo": "storytold/pdfcraft",
+      "url": "https://github.com/storytold/pdfcraft.git",
+      "path": "upstreams/pdfcraft",
       "branch": "main",
-      "commit": "8d70728e78d6e7b706a2eee774d22d04e1fbaec1",
-      "commit_date": "2026-11-26T11:30:12Z",
-      "license": "MIT",
-      "maturity": "active; self-hosted FastAPI tool service",
-      "role": "Backend API only for the Suite PDF app. Do not deploy its React shell; preserve LICENSE and NOTICE."
+      "commit": "ac140f809d554981a5276d748e6193fcf4d4bdfa",
+      "commit_date": "2026-11-23T01:29:55Z",
+      "license": "MIT OR Apache-2.0",
+      "maturity": "alpha; pure-Rust PDF engine and headless CLI",
+      "role": "Single PDF engine for the Suite PDF app. Use the pinned v0.22.0 Linux aarch64 CLI binary; preserve LICENSE, NOTICE and ATTRIBUTION."
     },
     "umo-editor": {
       "repo": "umodoc/editor",
