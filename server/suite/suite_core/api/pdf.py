@@ -7,11 +7,12 @@ saved back into Drive as a new file. No file store or serializer is introduced.
 
 from __future__ import annotations
 
+import io
 import json
 import mimetypes
-import shutil
 import subprocess
 import tempfile
+import zipfile
 from pathlib import Path
 
 import frappe
@@ -232,6 +233,25 @@ def _store(file_name, data, parent=None):
 
 
 @frappe.whitelist()
+def save_bytes(name: str, data: str, parent: str = None):
+    """Save a PDF produced by pdfcraft's in-page workbench into Drive."""
+    import base64
+
+    if frappe.session.user == "Guest":
+        frappe.throw("Sign in to use PDF tools.", frappe.PermissionError)
+    if parent:
+        parent_doc = frappe.get_doc("File", parent)
+        if not user_has_permission(parent_doc, "upload"):
+            frappe.throw("You cannot add files to that folder.", frappe.PermissionError)
+    content = base64.b64decode(data)
+    limit = int(_config("pdfcraft_max_mb", MAX_UPLOAD_MB)) * 1024 * 1024
+    if len(content) > limit:
+        frappe.throw("That file is too large for PDF tools.", frappe.ValidationError)
+    saved = _store(name or "document.pdf", content, parent)
+    return {"name": saved.name, "file_name": saved.file_name}
+
+
+@frappe.whitelist()
 def run(tool: str, files: str = None, options: str = None, parent: str = None):
     if frappe.session.user == "Guest":
         frappe.throw("Sign in to use PDF tools.", frappe.PermissionError)
@@ -259,26 +279,48 @@ def run(tool: str, files: str = None, options: str = None, parent: str = None):
 
     with tempfile.TemporaryDirectory(prefix="pdfcraft-") as root:
         written = [_bytes_for(name, root) for name in names]
-        if many:
-            steps = [{"tool": upstream, "args": {"paths": written, "out": "result.pdf"}}]
-        else:
-            options = {}
-            for name in fields:
-                value = opts.get(name)
-                if value not in (None, ""):
-                    options[name] = _typed(value)
+        options = {}
+        for name in fields:
+            value = opts.get(name)
+            if value not in (None, ""):
+                options[name] = _typed(value)
+        if tool == "split":
+            options["out_dir"] = "parts"
             steps = [
                 {"tool": "doc_open", "args": {"path": written[0]}},
                 {"tool": upstream, "args": {"doc": 1, **options}},
-                {"tool": "doc_save", "args": {"doc": 1, "path": "result.pdf"}},
             ]
-        _run_script(root, steps)
-        result_path = Path(root) / "result.pdf"
-        if not result_path.exists():
-            frappe.throw("The tool did not produce a PDF.", frappe.ValidationError)
-        data = result_path.read_bytes()
+            _run_script(root, steps)
+            parts = sorted((Path(root) / "parts").glob("*.pdf")) if (Path(root) / "parts").is_dir() else []
+            if not parts:
+                frappe.throw("The split produced no PDF files.", frappe.ValidationError)
+            if len(parts) == 1:
+                data = parts[0].read_bytes()
+                result_name = f"{tool}-result.pdf"
+            else:
+                buffer = io.BytesIO()
+                with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
+                    for part in parts:
+                        archive.write(part, part.name)
+                data = buffer.getvalue()
+                result_name = f"{tool}-result.zip"
+        else:
+            if many:
+                steps = [{"tool": upstream, "args": {"paths": written, "out": "result.pdf", **options}}]
+            else:
+                steps = [
+                    {"tool": "doc_open", "args": {"path": written[0]}},
+                    {"tool": upstream, "args": {"doc": 1, **options}},
+                    {"tool": "doc_save", "args": {"doc": 1, "path": "result.pdf"}},
+                ]
+            _run_script(root, steps)
+            result_path = Path(root) / "result.pdf"
+            if not result_path.exists():
+                frappe.throw("The tool did not produce a PDF.", frappe.ValidationError)
+            data = result_path.read_bytes()
+            result_name = f"{tool}-result.pdf"
 
-    saved = _store(f"{tool}-result.pdf", data, parent)
+    saved = _store(result_name, data, parent)
     frappe.logger("pdf").info("tool=%s user=%s inputs=%s result=%s", tool, frappe.session.user, names, saved.name)
     return {
         "name": saved.name,
