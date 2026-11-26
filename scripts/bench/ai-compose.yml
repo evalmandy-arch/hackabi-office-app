@@ -1,0 +1,50 @@
+# Central AI + MCP gateway for every Suite editor.
+#
+# LiteLLM is the only component that holds provider credentials. The Frappe
+# backend calls it over the internal frappe_default network with a master key
+# from .env.ai; the browser and the APK never see a provider key.
+#
+#   cd scripts/bench
+#   cp .env.ai.example .env.ai          # fill in keys
+#   docker compose -f ai-compose.yml --env-file .env.ai up -d
+#
+# MCP servers (local stdio or remote HTTP/SSE) are declared in
+# ai/litellm-config.yaml, so adding a tool never needs an app rebuild.
+name: suite-ai
+
+services:
+  litellm:
+    restart: unless-stopped
+    image: ghcr.io/berriai/litellm@sha256:f73a8b65b252dbdecc045ed5075f513c7cc04567325cfc7ce060a5cc1bff0f2d
+    container_name: suite-ai-1
+    command:
+      - --config
+      - /app/config.yaml
+      - --port
+      - "4000"
+    environment:
+      LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY:?set LITELLM_MASTER_KEY in .env.ai}
+      LITELLM_ENABLE_MCP_STDIO: "true"
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-unused}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-unused}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-unused}
+    ports:
+      - "127.0.0.1:4140:4000"
+    networks:
+      - frappe_default
+    volumes:
+      - ./litellm-config.yaml:/app/config.yaml:ro
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - import urllib.request; urllib.request.urlopen('http://127.0.0.1:4000/health/liveliness', timeout=5)
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+
+networks:
+  frappe_default:
+    external: true

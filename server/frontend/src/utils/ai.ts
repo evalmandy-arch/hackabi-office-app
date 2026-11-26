@@ -1,0 +1,84 @@
+/** Shared client for the Suite's central AI + MCP gateway.
+ *
+ * Every editor uses this module: no app holds a provider key, a prompt dict
+ * or its own provider SDK. The server resolves credentials and workflows.
+ */
+
+import { call } from 'frappe-ui'
+
+export type AIStatus = {
+  enabled: boolean
+  configured: boolean
+  model: string
+  provider: string
+  byok_allowed: boolean
+  byok_set: boolean
+  byok_provider: string
+  mcp_enabled: boolean
+  can_configure: boolean
+}
+
+export type AIWorkflow = {
+  id: string
+  label: string
+  tools: string[]
+}
+
+export type AIResult = {
+  text: string
+  model: string
+  source: 'org' | 'byok'
+  workflow: string
+}
+
+export const ai = {
+  status: () => call('suite.suite_core.api.ai.status') as Promise<AIStatus>,
+
+  workflows: () => call('suite.suite_core.api.ai.workflows_list') as Promise<AIWorkflow[]>,
+
+  mcpTools: () => call('suite.suite_core.api.ai.mcp_tools') as Promise<
+    { name: string; description: string }[]
+  >,
+
+  execute: (workflow: string, text: string, options: { language?: string; file?: string; use_byok?: boolean } = {}) =>
+    call('suite.suite_core.api.ai.execute', {
+      workflow,
+      text,
+      language: options.language || 'en',
+      file: options.file || '',
+      use_byok: options.use_byok ? 1 : 0,
+    }) as Promise<AIResult>,
+
+  saveKey: (values: {
+    provider: 'openai' | 'anthropic' | 'google'
+    api_key: string
+    base_url?: string
+    model?: string
+    enabled?: boolean
+  }) => call('suite.suite_core.api.ai.save_user_key', {
+    provider: values.provider,
+    api_key: values.api_key,
+    base_url: values.base_url || '',
+    model: values.model || '',
+    enabled: values.enabled === false ? 0 : 1,
+  }) as Promise<AIStatus>,
+
+  clearKey: () => call('suite.suite_core.api.ai.clear_user_key') as Promise<AIStatus>,
+
+  adminSettings: (values: {
+    enabled: boolean
+    gateway_url?: string
+    gateway_key?: string
+    model?: string
+    allow_user_byok?: boolean
+    mcp_enabled?: boolean
+    monthly_budget_usd?: number
+  }) => call('suite.suite_core.api.ai.admin_settings', {
+    ...values,
+    enabled: values.enabled ? 1 : 0,
+    allow_user_byok: values.allow_user_byok === false ? 0 : 1,
+    mcp_enabled: values.mcp_enabled === false ? 0 : 1,
+  }) as Promise<AIStatus>,
+}
+
+export default ai

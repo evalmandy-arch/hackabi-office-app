@@ -15,9 +15,9 @@
 
       <template v-else>
         <p class="ai-help">
-          Lets people describe what they want in plain words and have it applied
-          to the grid. The API key is stored encrypted on the server and is
-          never sent back to the browser.
+          AI runs through the Suite's central LiteLLM gateway. Keys stay encrypted on
+          the server and are never sent back to the browser. Admins set the shared key;
+          everyone else can add their own.
         </p>
 
         <!-- Enable toggle -->
@@ -32,11 +32,11 @@
         <div class="ai-divider" />
 
         <!-- API key -->
-        <p class="ai-label">Anthropic API key</p>
+        <p class="ai-label">{{ canConfigure ? 'Gateway master key' : 'Your AI key (optional)' }}</p>
         <FormControl
           type="password"
           :modelValue="apiKey"
-          :placeholder="keyIsSet ? '•••••••••• key on file — leave blank to keep' : 'sk-ant-...'"
+          :placeholder="keyIsSet ? '•••••••••• key on file — leave blank to keep' : (canConfigure ? 'sk-...' : 'sk-...')"
           autocomplete="off"
           @update:modelValue="apiKey = $event"
         />
@@ -47,13 +47,12 @@
         <FormControl
           type="text"
           :modelValue="model"
-          placeholder="claude-opus-4-8"
+          placeholder="suite-default"
           @update:modelValue="model = $event"
         />
         <p class="ai-key-state">
-          Tip: set this to <code>mock</code> for a keyless local demo — sums, averages,
-          counts, min/max/median, running totals, % of total, and text transforms
-          (uppercase, trim, first/last name, email domain) over a selection. No API key, no spend.
+          Model aliases come from the Suite gateway (suite-default, suite-claude, suite-gemini,
+          suite-local). Set <code>mock</code> for a keyless local demo.
         </p>
       </template>
 
@@ -93,9 +92,11 @@ const show = computed({
 const loading  = ref(false)
 const saving   = ref(false)
 const enabled  = ref(false)
-const model    = ref('claude-opus-4-8')
-const apiKey   = ref('')          // only sent if the admin types a new key
+const model    = ref('suite-default')
+const apiKey   = ref('')          // only sent if a key is typed; never read back
 const keyIsSet = ref(false)       // whether a key is already on file (the real key is never fetched)
+const canConfigure = ref(false)   // System Manager: writes the shared org key
+const allowUserByok = ref(false)  // everyone else may store their own key
 
 const errorMessage = ref('')
 function _flashError(err) {
@@ -112,8 +113,10 @@ watch(show, async (open) => {
   try {
     const s = await call('suite.sheets.api.get_ai_settings')
     enabled.value  = !!s.enabled
-    model.value    = s.model || 'claude-opus-4-8'
+    model.value    = s.model || 'suite-default'
     keyIsSet.value = !!s.keyIsSet
+    canConfigure.value = !!s.canConfigure
+    allowUserByok.value = !!s.allowUserByok
   } catch (err) {
     _flashError(err)
   } finally {
