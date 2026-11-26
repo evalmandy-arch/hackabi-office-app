@@ -79,8 +79,8 @@ TOOL_CATALOG = {
     "protect": ("protect", "Protect with password", "security", "one", [field("password", "New password", "password", ""), field("permissions", "Allow printing", "select", "yes", ["yes", "no"])], None),
     "unlock": ("unlock", "Unlock PDF", "security", "one", [field("password", "Password", "password", "")], None),
     "permissions": ("set-permissions", "Set permissions", "security", "one", [field("password", "Owner password", "password", ""), field("allow_print", "Allow print", "select", "yes", ["yes", "no"]), field("allow_copy", "Allow copy", "select", "yes", ["yes", "no"])], None),
-    "redact": ("redact", "Redact content", "security", "one", [field("terms", "Text to redact (one per line)", "textarea", "")], None, True),
-    "verify-signature": ("verify-signature", "Verify signature", "security", "one", [], None, True),
+    "redact": ("redact", "Redact content", "security", "one", [field("terms", "Text to redact (one per line)", "textarea", "")], None),
+    "verify-signature": ("verify-signature", "Verify signature", "security", "one", [], None),
     # ---- Branding / markup ------------------------------------------------
     "watermark": ("watermark", "Watermark", "markup", "one", [field("text", "Watermark text", "text", "")], None),
     "page-numbers": ("page-numbers", "Page numbers", "markup", "one", [field("position", "Position", "select", "bottom-right", ["bottom-right", "bottom-center", "top-right", "top-center"])], None),
@@ -133,6 +133,9 @@ TOOL_CATALOG = {
     "ocr": ("ocr", "OCR PDF", "convert", "one", [field("language", "Language", "select", "eng", ["eng", "fra", "deu", "spa", "ita", "por", "nld", "rus", "pol", "tur", "jpn", "kor", "chi_sim", "chi_tra", "ara", "hin", "vie"])], None),
 }
 
+# Tools that must stay off until their verification gates pass.
+TRUSTED_TOOLS = {"redact", "verify-signature"}
+
 FAMILIES = [
     {"id": "organize", "label": "Organize"},
     {"id": "optimize", "label": "Optimize & repair"},
@@ -162,7 +165,7 @@ def _tool_entry(slug):
     item = TOOL_CATALOG.get(slug)
     if not item:
         frappe.throw("Unknown tool.", frappe.ValidationError)
-    if len(item) > 5 and item[5] and not _trusted_enabled():
+    if slug in TRUSTED_TOOLS and not _trusted_enabled():
         frappe.throw("This tool is not enabled on this site.", frappe.PermissionError)
     return item
 
@@ -172,7 +175,7 @@ def get_catalog():
     """Families and tools this user may run; no service secrets are returned."""
     out = []
     for slug, item in TOOL_CATALOG.items():
-        if len(item) > 5 and item[5] and not _trusted_enabled():
+        if slug in TRUSTED_TOOLS and not _trusted_enabled():
             continue
         route, label, family, inputs, fields, chain = item
         out.append({
