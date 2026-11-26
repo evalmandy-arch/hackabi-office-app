@@ -149,18 +149,38 @@ export async function nativeMeetStopScreenShare(): Promise<void> {
   }
 }
 
+export interface NativeMeetResult {
+  entered: boolean
+  reason?: string
+}
+
+/** Detailed variant so the UI can show why Android refused the floating window. */
+export async function nativeMeetEnterPictureInPictureDetailed(
+  width = 16,
+  height = 9,
+): Promise<NativeMeetResult> {
+  const meet = plugin('MeetNative')
+  if (typeof meet?.enterPictureInPicture !== 'function') {
+    return { entered: false, reason: 'This app build has no floating-window support' }
+  }
+  try {
+    const result = await meet.enterPictureInPicture({ width, height })
+    if (!result?.entered) {
+      return { entered: false, reason: 'Android refused to open the floating window' }
+    }
+    return { entered: true }
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error)
+    console.warn('Picture-in-picture was refused:', reason)
+    return { entered: false, reason }
+  }
+}
+
 export async function nativeMeetEnterPictureInPicture(
   width = 16,
   height = 9,
 ): Promise<boolean> {
-  const meet = plugin('MeetNative')
-  if (typeof meet?.enterPictureInPicture !== 'function') return false
-  try {
-    return !!(await meet.enterPictureInPicture({ width, height }))?.entered
-  } catch (error) {
-    console.warn('Picture-in-picture was refused:', error)
-    return false
-  }
+  return (await nativeMeetEnterPictureInPictureDetailed(width, height)).entered
 }
 
 /** JPEG frames from Android MediaProjection, delivered as raw base64. */

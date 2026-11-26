@@ -384,7 +384,7 @@ import {
 import { session, userResource } from "@/boot/session";
 import { appPageMeta } from "@/utils/documentTitle";
 import { confirmLeave } from "@/utils/confirmLeave";
-import { nativeMeetEnterPictureInPicture } from "@/utils/native";
+import { nativeMeetEnterPictureInPictureDetailed } from "@/utils/native";
 import { useSocket } from "../socket";
 import { deviceManager } from "../utils/media/DeviceManager";
 import type { Participant } from "../utils/media/ParticipantManager";
@@ -1054,8 +1054,10 @@ const {
 
 /** Android PiP keeps the WebView (and therefore the call) alive above other apps. */
 async function minimizeMeeting() {
-	const entered = await nativeMeetEnterPictureInPicture();
-	if (!entered) toast.warning("This device can't show the meeting in a floating window.");
+	const result = await nativeMeetEnterPictureInPictureDetailed();
+	if (!result.entered) {
+		toast.warning(result.reason || "This device can't show the meeting in a floating window.");
+	}
 }
 
 const showMeetingNotification = (notification: {

@@ -73,7 +73,10 @@ public class MeetNativePlugin extends Plugin {
             return;
         }
         pendingShare = call;
-        getActivity().startActivityForResult(manager.createScreenCaptureIntent(), REQUEST_SCREEN_CAPTURE);
+        // Plugin methods run on Capacitor's plugin thread; the permission UI
+        // must be started from the main thread.
+        getBridge().executeOnMainThread(() ->
+                getActivity().startActivityForResult(manager.createScreenCaptureIntent(), REQUEST_SCREEN_CAPTURE));
     }
 
     @Override
@@ -141,20 +144,26 @@ public class MeetNativePlugin extends Plugin {
         }
         int width = Math.max(1, call.getInt("width", 16));
         int height = Math.max(1, call.getInt("height", 9));
-        try {
-            android.app.PictureInPictureParams params =
-                    new android.app.PictureInPictureParams.Builder()
-                            .setAspectRatio(new Rational(width, height))
-                            .build();
-            if (!activity.enterPictureInPictureMode(params)) {
-                call.reject("Android refused picture-in-picture (app not in the foreground or PiP disabled)");
-                return;
+        android.app.PictureInPictureParams params =
+                new android.app.PictureInPictureParams.Builder()
+                        .setAspectRatio(new Rational(width, height))
+                        .build();
+        // Capacitor invokes plugin methods off the main thread. Android only
+        // enters PiP when called from the main thread; from the plugin thread
+        // it returns false with no explanation, which is why the old build
+        // always showed "this device can't perform this feature".
+        getBridge().executeOnMainThread(() -> {
+            try {
+                if (!activity.enterPictureInPictureMode(params)) {
+                    call.reject("Android refused picture-in-picture (app not in the foreground or PiP disabled)");
+                    return;
+                }
+                JSObject ret = new JSObject();
+                ret.put("entered", true);
+                call.resolve(ret);
+            } catch (Exception e) {
+                call.reject("could not enter picture-in-picture: " + e.getMessage());
             }
-            JSObject ret = new JSObject();
-            ret.put("entered", true);
-            call.resolve(ret);
-        } catch (Exception e) {
-            call.reject("could not enter picture-in-picture: " + e.getMessage());
-        }
+        });
     }
 }

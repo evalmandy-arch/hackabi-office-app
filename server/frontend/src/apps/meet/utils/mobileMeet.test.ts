@@ -31,7 +31,9 @@ describe('Meet mobile capabilities', () => {
     vi.stubGlobal('createImageBitmap', vi.fn().mockResolvedValue({ close: vi.fn() }))
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ blob: async () => new Blob() }))
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
+      canvas: { width: 960, height: 540 },
       drawImage: vi.fn(),
+      getImageData: vi.fn(() => ({ data: new Uint8ClampedArray([12, 34, 56, 255]) })),
     } as unknown as CanvasRenderingContext2D)
     Object.defineProperty(HTMLCanvasElement.prototype, 'captureStream', {
       configurable: true,
@@ -69,5 +71,24 @@ describe('Meet mobile capabilities', () => {
     stopNativeScreenShare()
     expect(mocks.stop).toHaveBeenCalledTimes(1)
     expect(tracks[0].stop).toHaveBeenCalledTimes(1)
+  })
+
+  it('refuses blank native frames instead of publishing a black screen', async () => {
+    mocks.hasNativeMeet.mockReturnValue(true)
+    let onFrame: ((data: string) => void) | null = null
+    mocks.onFrame.mockImplementation((handler) => {
+      onFrame = handler
+    })
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
+      canvas: { width: 960, height: 540 },
+      drawImage: vi.fn(),
+      getImageData: vi.fn(() => ({ data: new Uint8ClampedArray([0, 0, 0, 255]) })),
+    } as unknown as CanvasRenderingContext2D)
+
+    const starting = startNativeScreenShare(1000)
+    window.setTimeout(() => onFrame?.('ZmFrZQ=='), 0)
+
+    await expect(starting).rejects.toThrow('blank screen frames')
+    expect(mocks.stop).toHaveBeenCalled()
   })
 })
