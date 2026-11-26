@@ -44,7 +44,7 @@ ACCESS = "Desk Access"
 # Chat on or off here also grants or revokes the role.
 DESK_APPS = [
 	{"id": "drive", "name": "Drive", "description": "Files, folders and sharing"},
-	{"id": "converter", "name": "Converter", "description": "Convert documents and images"},
+	{"id": "tools", "name": "Tools", "description": "PDF organize, edit, privacy and conversion tools"},
 	{"id": "forms", "name": "Forms", "description": "Forms and responses"},
 	{"id": "slides", "name": "Slides", "description": "Presentations"},
 	{"id": "writer", "name": "Writer", "description": "Documents"},

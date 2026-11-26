@@ -21,6 +21,7 @@ import { routes as formsRoutes } from '@/apps/forms/routes'
 import { routes as sheetsRoutes } from '@/apps/sheets/routes'
 import { routes as slidesRoutes } from '@/apps/slides/routes'
 import { routes as writerRoutes } from '@/apps/writer/routes'
+import { routes as toolsRoutes } from '@/apps/tools/routes'
 import { hasServerBoot, useSessionStore } from '@/boot/session'
 import APPLE_SPLASH_DEVICES from './pwa-splash-devices.json'
 
@@ -49,6 +50,7 @@ declare module 'vue-router' {
 
 const appRoutes: Record<string, RouteRecordRaw[]> = {
   drive: driveRoutes,
+  tools: toolsRoutes,
   slides: slidesRoutes,
   writer: writerRoutes,
   sheets: sheetsRoutes,
@@ -118,6 +120,11 @@ const routes: RouteRecordRaw[] = [
   {
     path: '/',
     redirect: '/suite',
+  },
+  {
+    // Old Converter links keep working: Tools now owns every converter action.
+    path: '/converter',
+    redirect: '/tools',
   },
   {
     path: '/suite',

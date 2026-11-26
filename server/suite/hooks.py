@@ -501,6 +501,7 @@ ALLOWED_WILDCARD_PATHS = [
     "/api/v2/method/suite.meet.api.test_helpers.",
     "/api/v2/document/Meet%20Room/",
     "/api/method/suite.drive.api.",
+    "/api/method/suite.suite_core.api.tools.",
     "/api/method/suite.writer.api.",
     # writer â€” backward-compatible prefix for embed URLs stored in old documents
     # (see override_whitelisted_methods).

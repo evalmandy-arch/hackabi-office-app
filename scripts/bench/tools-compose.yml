@@ -1,0 +1,57 @@
+# Self-hosted PrivaTools service for the Suite Tools app.
+#
+# Source is pinned in server/unified_office/upstreams/upstreams.lock.json.
+# Only the backend is used; its React shell is never routed publicly. The
+# service binds loopback and is reached solely by the Suite backend.
+name: suite-tools
+
+services:
+  privatools:
+    image: suite-privatools:8d70728e78d6e
+    container_name: suite-privatools-1
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - privatools-temp:/app/temp
+      - privatools-data:/app/data
+    environment:
+      PRIVATOOLS_BUILD_SHA: 8d70728e78d6e7b706a2eee774d22d04e1fbaec1
+      PORT: "8000"
+      PRIVATOOLS_DATA_DIR: /app/data
+      ENVIRONMENT: production
+      TRUSTED_HOSTS: 127.0.0.1,localhost
+      ALLOWED_ORIGINS: ""
+      PUBLIC_API_BASE_URL: ""
+      API_V1_JOBS_ENABLED: "false"
+      MAX_CONCURRENT_HEAVY: "1"
+      REQUEST_TIMEOUT_SECONDS: "300"
+      PRIVATOOLS_ANALYTICS_DB: /app/data/analytics.sqlite
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "3"
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    read_only: true
+    tmpfs:
+      - /tmp:mode=1777,size=64m
+    deploy:
+      resources:
+        limits:
+          memory: 2500M
+          cpus: "1.2"
+          pids: 256
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/readyz').read()"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+
+volumes:
+  privatools-temp:
+  privatools-data:

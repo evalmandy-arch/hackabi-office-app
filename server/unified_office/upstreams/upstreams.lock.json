@@ -25,6 +25,17 @@
       "maturity": "active; pinned as Frappe Suite submodule",
       "role": "Use the exact submodule revision referenced by Frappe Suite, not an unrelated npm version."
     },
+    "privatools": {
+      "repo": "ethereaglehq/privatools",
+      "url": "https://github.com/ethereaglehq/privatools.git",
+      "path": "upstreams/privatools",
+      "branch": "main",
+      "commit": "8d70728e78d6e7b706a2eee774d22d04e1fbaec1",
+      "commit_date": "2026-11-26T11:30:12Z",
+      "license": "MIT",
+      "maturity": "active; self-hosted FastAPI tool service",
+      "role": "Backend API only for the Suite Tools app. Do not deploy its React shell; preserve LICENSE and NOTICE."
+    },
     "umo-editor": {
       "repo": "umodoc/editor",
       "url": "https://github.com/umodoc/editor.git",
