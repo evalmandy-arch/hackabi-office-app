@@ -1,8 +1,7 @@
-<!-- Home Office Android downloads. Branded page; both APK files are served
-     from this site at /files/HomeOffice-debug.apk (Office) and
-     /files/HomeOffice-Desk.apk (Desk). CI publishes the builds to the
-     android-latest GitHub release; suite.suite_core.api.app_release.sync_apk
-     copies them here daily (see the github_token in the site config). -->
+<!-- Home Office Android download. The single APK is served from this site at
+     /files/HomeOffice-debug.apk. CI publishes it to the android-latest GitHub
+     release; suite.suite_core.api.app_release.sync_apk copies it here daily
+     (see the github_token in the site config). -->
 <!doctype html>
 <html lang="en">
   <head>
@@ -38,29 +37,24 @@
       <img class="logo" src="/assets/suite/brand/login-logo.png" alt="Home Office" />
       <div class="card">
         <h1>Home Office for Android</h1>
-        <p class="lead">Two builds, one app each.</p>
+        <p class="lead">One app, one site — desk.hackabi.com.</p>
 
         <div class="apps">
           <a class="btn" href="/files/HomeOffice-debug.apk">
             <span>Home Office<br />
-              <small>Office documents, spreadsheets and presentations — the office.hackabi.com apps</small></span>
+              <small>Office documents, spreadsheets, presentations, mail and files</small></span>
             <small>{{ updated }} · v{{ office_version }}</small>
-          </a>
-          <a class="btn desk" href="/files/HomeOffice-Desk.apk">
-            <span>Home Office Desk<br />
-              <small>The Frappe desk your ERP work happens in — desk.hackabi.com</small></span>
-            <small>{{ desk_updated }}</small>
           </a>
         </div>
 
-        <p class="meta">Both install side by side, carry the same committed signature, and open their own site. Install the one you use — your files and meetings stay where they are.</p>
+        <p class="meta">This is the only Home Office app. It updates the app already on your phone and opens desk.hackabi.com; the old office site redirects here. Your files, mail and meetings stay where they are.</p>
 
         <ol class="steps">
           <li>Tap the build for your site and wait for it to download.</li>
           <li>Open the file from your downloads, then tap <strong>Install</strong>.</li>
           <li>If asked, allow installs from your browser, then open the app.</li>
         </ol>
-        <p class="small">Desk: <a href="https://desk.hackabi.com/suite">desk.hackabi.com</a> · ERP: <a href="https://erp.hackabi.com">erp.hackabi.com</a></p>
+        <p class="small">Suite: <a href="https://desk.hackabi.com/suite">desk.hackabi.com</a> · ERP: <a href="https://erp.hackabi.com">erp.hackabi.com</a></p>
       </div>
     </div>
   </body>

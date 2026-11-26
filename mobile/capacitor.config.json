@@ -3,7 +3,7 @@
   "appName": "Home Office",
   "webDir": "www",
   "server": {
-    "url": "https://office.hackabi.com/suite",
+    "url": "https://desk.hackabi.com/suite",
     "cleartext": false,
     "androidScheme": "https",
     "errorPath": "index.html"

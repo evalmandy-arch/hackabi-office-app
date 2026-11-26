@@ -42,7 +42,7 @@ import java.util.Locale;
 @CapacitorPlugin(name = "SuiteNative")
 public class SuiteNativePlugin extends Plugin {
 
-    private static final String FALLBACK_BASE = "https://office.hackabi.com";
+    private static final String FALLBACK_BASE = "https://desk.hackabi.com";
     private String resolvedOrigin;
 
     /** The origin this package is configured to serve (per flavor, via capacitor.config.json). */

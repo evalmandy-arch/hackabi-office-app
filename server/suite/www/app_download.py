@@ -8,12 +8,11 @@ no_cache = 1
 APK_FILES = (
     # (public file, context key for the date the page prints)
     ("HomeOffice-debug.apk", "updated"),
-    ("HomeOffice-Desk.apk", "desk_updated"),
 )
 
-# Keep in step with the office flavor in mobile/android/app/build.gradle so a
-# phone can tell an updated build from the one that lacked Meet's native tools.
-OFFICE_VERSION = "1.7 (build 8)"
+# Keep in step with mobile/android/app/build.gradle so a phone can tell which
+# build it has and whether it points at the single site.
+OFFICE_VERSION = "1.8 (build 9)"
 
 
 def _stamp(path: str) -> str:

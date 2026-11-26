@@ -1,9 +1,0 @@
-<?xml version='1.0' encoding='utf-8'?>
-<!-- Desk flavor: the ERP Desk app. Its identity on the device is org.hackabi.desk,
-     so it installs side by side with the Office app (org.hackabi.suite). -->
-<resources>
-    <string name="app_name">Home Office Desk</string>
-    <string name="title_activity_main">Home Office Desk</string>
-    <string name="package_name">org.hackabi.desk</string>
-    <string name="custom_url_scheme">org.hackabi.desk</string>
-</resources>

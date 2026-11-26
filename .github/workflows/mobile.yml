@@ -1,14 +1,9 @@
 name: Build mobile APK
 
-# The Capacitor app in `mobile/` is what /app-download serves, in two builds:
-#
-#   office — applicationId `org.hackabi.suite`, opens office.hackabi.com. It is
-#            an *update* of the package people already have installed
-#   desk   — applicationId `org.hackabi.desk`, opens desk.hackabi.com. A
-#            separate app that installs side by side with the Office app
-#
-# Both are signed with the same committed sideload key in `app/keystore/`, so
-# every build that leaves this workflow is both installable and updatable.
+# The Capacitor app in `mobile/` is what /app-download serves. One build only:
+# applicationId `org.hackabi.suite`, opening desk.hackabi.com (the single site;
+# office.hackabi.com redirects there). It is an *update* of the package people
+# already have installed, signed with the committed key in `app/keystore/`.
 # The build fails rather than publishing if a package id, version code or
 # certificate slips.
 
@@ -51,18 +46,11 @@ jobs:
         include:
           - flavor: office
             application_id: org.hackabi.suite
-            min_version_code: 5
+            min_version_code: 9
             apk_path: mobile/android/app/build/outputs/apk/office/release/app-office-release.apk
             asset: HomeOffice-debug.apk
             artifact: home-office-office-release
             task: assembleOfficeRelease
-          - flavor: desk
-            application_id: org.hackabi.desk
-            min_version_code: 1
-            apk_path: mobile/android/app/build/outputs/apk/desk/release/app-desk-release.apk
-            asset: HomeOffice-Desk.apk
-            artifact: home-office-desk-release
-            task: assembleDeskRelease
 
     env:
       APK: ${{ matrix.apk_path }}
@@ -96,8 +84,7 @@ jobs:
 
       # Copies www/ + capacitor.config.json into the Android project and
       # applies the plugin list (the 11 Capacitor plugins in package.json).
-      # The desk flavor's asset override wins over main's capacitor.config.json
-      # for the desk target; this run's output is verified below.
+      # This run's output is verified below.
       - name: Sync Android project
         working-directory: mobile
         run: npx cap sync android
@@ -180,7 +167,7 @@ jobs:
         with:
           tag_name: android-latest
           name: Home Office for Android (latest)
-          body: Home Office for Android and the desk build. Download from https://office.hackabi.com/app-download
+          body: Home Office for Android. Download from https://desk.hackabi.com/app-download
           files: dist/${{ matrix.asset }}
           fail_on_unmatched_files: true
 

@@ -30,7 +30,7 @@ import org.json.JSONObject;
 public class AppTaskActivity extends BridgeActivity {
     public static final String EXTRA_URL = "org.hackabi.suite.EXTRA_URL";
     public static final String EXTRA_TITLE = "org.hackabi.suite.EXTRA_TITLE";
-    private static final String DEFAULT_URL = "https://office.hackabi.com/suite";
+    private static final String DEFAULT_URL = "https://desk.hackabi.com/suite";
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {

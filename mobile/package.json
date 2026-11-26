@@ -2,7 +2,7 @@
   "name": "@home-office/mobile",
   "version": "1.0.0",
   "private": true,
-  "description": "Home Office for Android/iOS — a Capacitor 8 shell around https://office.hackabi.com/suite",
+  "description": "Home Office for Android/iOS — a Capacitor 8 shell around https://desk.hackabi.com/suite",
   "type": "module",
   "scripts": {
     "sync": "cap sync",

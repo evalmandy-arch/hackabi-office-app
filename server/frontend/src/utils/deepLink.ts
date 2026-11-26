@@ -49,8 +49,8 @@ const APP_PREFIXES = [
   'admin',
 ]
 
-/** The tenant this binary is built for (mirrors capacitor.config.json). */
-const SITE_HOSTS = new Set(['office.hackabi.com'])
+/** Hosts served by the one deployment (office redirects to desk). */
+const SITE_HOSTS = new Set(['office.hackabi.com', 'desk.hackabi.com'])
 
 function isSitePath(path: string): boolean {
   if (!path.startsWith('/') || path.startsWith('//')) return false
