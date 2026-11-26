@@ -40,6 +40,13 @@
   let session = null
   let fileName = ''
   let readyPosted = false
+  // `window.opendoc` is installed before the wasm engine exists. Sending bytes
+  // before `html.engine-ready` makes wasm-bindgen call `open()` on an
+  // uninitialised module and throws __wbindgen_add_to_stack_pointer. Until the
+  // engine is instantiated, answer nothing and queue the host's commands.
+  let engineReady = false
+  let failurePosted = false
+  const queued = []
 
   function post(message, transfer) {
     try {
@@ -72,13 +79,34 @@
 
   function bind() {
     if (!session) return
-    postReady()
     session.on('change', (event) => {
       post({ type: 'dirty', dirty: !!event?.detail?.dirty })
     })
     session.on('error', (event) => {
       post({ type: 'error', message: event?.detail?.message || 'The editor reported an error.' })
     })
+    waitForEngine()
+  }
+
+  /** `ready` means "bytes can be opened now", not "the session object exists".
+   *  engine_boot.mjs adds this class only after wasm-bindgen's init resolves;
+   *  the boot card's Try again removes it on a failed download. */
+  function waitForEngine() {
+    if (document.documentElement.classList.contains('engine-ready')) {
+      engineReady = true
+      postReady()
+      for (const event of queued.splice(0)) void handleMessage(event)
+      return
+    }
+    if (document.documentElement.classList.contains('engine-failed')) {
+      // Say so once, but keep watching: the engine's own Try again retries the
+      // wasm download in place and can still become ready afterwards.
+      if (!failurePosted) {
+        failurePosted = true
+        post({ type: 'error', message: 'The editing engine did not finish downloading. Try again.' })
+      }
+    }
+    setTimeout(waitForEngine, 50)
   }
 
   function waitForSession() {
@@ -94,10 +122,18 @@
   // `frame` (the parent) only ever saw our own replies, so open/save/access
   // from the SPA were dropped and a document never loaded. The source check
   // still requires the parent, and `post()` still answers the parent.
-  window.addEventListener('message', async (event) => {
+  window.addEventListener('message', (event) => {
     if (event.source !== frame || event.origin !== ORIGIN) return
+    if (!event.data || event.data.suite !== CHANNEL) return
+    if (!engineReady) {
+      queued.push(event)
+      return
+    }
+    void handleMessage(event)
+  })
+
+  async function handleMessage(event) {
     const data = event.data || {}
-    if (data.suite !== CHANNEL) return
     if (!session) {
       post({ type: 'error', message: 'The editing engine is not ready yet.' })
       return
@@ -113,6 +149,13 @@
             post({ type: 'error', message: refusal(result, 'The document could not be opened.') })
             return
           }
+          // The boot can leave the File backstage painted over a host-opened
+          // document (the engine's own Open row closes it; host.io.open does
+          // not). Land on the document the host just sent, not the New page.
+          try {
+            const back = document.getElementById('filePageBack')
+            if (back && getComputedStyle(back).display !== 'none' && !back.hidden) back.click()
+          } catch { /* the backstage is optional chrome */ }
           post({ type: 'opened', name: fileName })
         } catch (cause) {
           post({ type: 'error', message: message(cause, 'The document could not be opened.') })
@@ -162,10 +205,15 @@
         // host.io.export already marks the document saved; this is only the
         // confirmation the host sends after it has written the bytes to Drive.
         return
+      case 'hello':
+        // Idempotent handshake: a warm engine may be ready before the host has
+        // a listener, so it can ask again rather than reload the page.
+        if (engineReady) post({ type: 'ready' })
+        return
       default:
         return
     }
-  })
+  }
 
   waitForSession()
 })()
