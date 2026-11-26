@@ -133,7 +133,8 @@ export async function nativeMeetStartScreenShare(): Promise<boolean> {
   if (typeof meet?.startScreenShare !== 'function') return false
   try {
     return !!(await meet.startScreenShare())?.started
-  } catch {
+  } catch (error) {
+    console.warn('Native screen capture was refused:', error)
     return false
   }
 }
@@ -156,7 +157,8 @@ export async function nativeMeetEnterPictureInPicture(
   if (typeof meet?.enterPictureInPicture !== 'function') return false
   try {
     return !!(await meet.enterPictureInPicture({ width, height }))?.entered
-  } catch {
+  } catch (error) {
+    console.warn('Picture-in-picture was refused:', error)
     return false
   }
 }

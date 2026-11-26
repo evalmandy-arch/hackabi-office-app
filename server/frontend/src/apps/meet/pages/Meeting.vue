@@ -147,6 +147,13 @@
 								:participants="participantStore.participants"
 								:current-user="currentUser.currentUser.value"
 							/>
+							<div
+								v-if="showNativeAppHint"
+								class="absolute inset-x-3 top-2 z-20 rounded-8 bg-black/70 px-3 py-2 text-center text-sm text-white"
+								data-testid="android-native-app-hint"
+							>
+								Open this meeting in the Home Office app to share your screen or keep it in a floating window.
+							</div>
 						</div>
 					</div>
 
@@ -383,6 +390,7 @@ import { deviceManager } from "../utils/media/DeviceManager";
 import type { Participant } from "../utils/media/ParticipantManager";
 import { pollKey, usePoll } from "../composables/usePoll.js";
 import { usePollStore } from "../composables/usePollStore.js";
+import { needsNativeAppHint } from "../utils/device";
 
 // Router
 const route = useRoute();
@@ -846,6 +854,7 @@ const isWaitingForApproval = computed(
 	() => lobbyStore.isWaitingForApproval || false,
 );
 const isRejected = computed(() => lobbyStore.isJoinRequestRejected || false);
+const showNativeAppHint = computed(() => needsNativeAppHint());
 const showPreview = computed(() => {
 	const isUnauthenticatedGuest = !session.isLoggedIn && !isGuestSession.value;
 	if (isUnauthenticatedGuest) {

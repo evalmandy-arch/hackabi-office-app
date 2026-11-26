@@ -67,6 +67,14 @@ export function canScreenShare(): boolean {
 	);
 }
 
+/**
+ * An in-app WebView (mail/chat link) has the same UA as the installed shell but
+ * no bridge, so it can neither share a screen nor keep the call in PiP.
+ */
+export function needsNativeAppHint(): boolean {
+	return isAndroidWebView() && !hasNativeMeet();
+}
+
 export function screenShareUnsupported(): boolean {
 	if (typeof navigator === "undefined") return true;
 	if (!navigator.mediaDevices) return true;

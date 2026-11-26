@@ -36,18 +36,15 @@ import java.lang.ref.WeakReference;
 public class MeetNativePlugin extends Plugin {
 
     private static final int REQUEST_SCREEN_CAPTURE = 9021;
-    private static WeakReference<MeetNativePlugin> active = new WeakReference<>(null);
+    // The WebView that asked for capture owns the frame listener. Tracking the
+    // last plugin instance loaded would send frames to another app task's
+    // WebView when the suite runs in more than one Activity.
+    private static WeakReference<MeetNativePlugin> sharing = new WeakReference<>(null);
     private PluginCall pendingShare;
-
-    @Override
-    public void load() {
-        super.load();
-        active = new WeakReference<>(this);
-    }
 
     /** Called by MeetScreenCaptureService for every captured frame. */
     public static void emitFrame(String jpegBase64) {
-        MeetNativePlugin plugin = active.get();
+        MeetNativePlugin plugin = sharing.get();
         if (plugin == null) return;
         JSObject data = new JSObject();
         data.put("data", jpegBase64);
@@ -92,6 +89,8 @@ public class MeetNativePlugin extends Plugin {
             call.reject("screen capture permission denied");
             return;
         }
+        // This callback runs on the instance whose WebView started the share.
+        sharing = new WeakReference<>(this);
         Intent service = new Intent(getContext(), MeetScreenCaptureService.class);
         service.putExtra(MeetScreenCaptureService.EXTRA_PROJECTION_DATA, data);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -106,6 +105,7 @@ public class MeetNativePlugin extends Plugin {
 
     @PluginMethod
     public void stopScreenShare(PluginCall call) {
+        sharing = new WeakReference<>(null);
         Intent service = new Intent(getContext(), MeetScreenCaptureService.class);
         service.setAction(MeetScreenCaptureService.ACTION_STOP);
         getContext().startService(service);
@@ -135,6 +135,10 @@ public class MeetNativePlugin extends Plugin {
             call.reject("picture-in-picture is not supported here");
             return;
         }
+        if (activity.isFinishing() || activity.isDestroyed()) {
+            call.reject("the meeting window is closing");
+            return;
+        }
         int width = Math.max(1, call.getInt("width", 16));
         int height = Math.max(1, call.getInt("height", 9));
         try {
@@ -142,8 +146,12 @@ public class MeetNativePlugin extends Plugin {
                     new android.app.PictureInPictureParams.Builder()
                             .setAspectRatio(new Rational(width, height))
                             .build();
+            if (!activity.enterPictureInPictureMode(params)) {
+                call.reject("Android refused picture-in-picture (app not in the foreground or PiP disabled)");
+                return;
+            }
             JSObject ret = new JSObject();
-            ret.put("entered", activity.enterPictureInPictureMode(params));
+            ret.put("entered", true);
             call.resolve(ret);
         } catch (Exception e) {
             call.reject("could not enter picture-in-picture: " + e.getMessage());

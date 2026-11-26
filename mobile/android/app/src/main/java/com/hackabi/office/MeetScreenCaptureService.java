@@ -72,10 +72,12 @@ public class MeetScreenCaptureService extends Service {
             return START_NOT_STICKY;
         }
         try {
+            // Android 14+ requires the foreground service of type
+            // mediaProjection to be running before MediaProjection is obtained.
+            startForeground(NOTIFICATION_ID, notification());
             MediaProjectionManager manager =
                     (MediaProjectionManager) getSystemService(Context.MEDIA_PROJECTION_SERVICE);
             projection = manager.getMediaProjection(Activity.RESULT_OK, data);
-            startForeground(NOTIFICATION_ID, notification());
 
             Point size = new Point();
             WindowManager wm = (WindowManager) getSystemService(Context.WINDOW_SERVICE);
@@ -177,6 +179,7 @@ public class MeetScreenCaptureService extends Service {
 
     @Override
     public void onDestroy() {
+        stopForeground(STOP_FOREGROUND_REMOVE);
         release();
         super.onDestroy();
     }

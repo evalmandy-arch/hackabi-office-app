@@ -22,13 +22,19 @@ vi.mock("socket.io-client", () => ({
 	io: vi.fn(() => socket),
 }));
 
+import { io } from "socket.io-client";
 import { SocketIOSignalChannel } from "../SignalChannel";
+
+const onceConnectImmediately = (event: string, handler: () => void) => {
+	if (event === "connect") handler();
+};
 
 describe("SocketIOSignalChannel", () => {
 	beforeEach(() => {
 		vi.clearAllMocks();
 		socket.connected = true;
 		socket.connect.mockImplementation(() => socket);
+		socket.once.mockImplementation(onceConnectImmediately);
 	});
 
 	it("routes Socket.IO Manager reconnect lifecycle events to the manager", async () => {
@@ -87,5 +93,39 @@ describe("SocketIOSignalChannel", () => {
 		expect(socket.on.mock.invocationCallOrder[0]).toBeLessThan(
 			socket.connect.mock.invocationCallOrder[0],
 		);
+	});
+
+	it("starts on polling so a blocked websocket upgrade cannot stall the join", async () => {
+		const channel = new SocketIOSignalChannel();
+		await channel.connect({
+			origin: "https://sfu.example.test",
+			path: "/sfu/socket.io",
+			auth: { token: "test" },
+		});
+
+		expect(vi.mocked(io).mock.calls[0][1]).toMatchObject({
+			path: "/sfu/socket.io",
+			transports: ["polling", "websocket"],
+			timeout: 20000,
+		});
+	});
+
+	it("reports a transport timeout as a connection problem, not an internal error", async () => {
+		socket.once.mockImplementation(() => socket);
+		const channel = new SocketIOSignalChannel();
+		const connecting = channel.connect({
+			origin: "https://sfu.example.test",
+			path: "/socket.io",
+			auth: { token: "test" },
+		});
+		const connectError = socket.once.mock.calls.find(
+			([event]) => event === "connect_error",
+		);
+		expect(connectError).toBeDefined();
+
+		(connectError?.[1] as unknown as (error: Error) => void)(new Error("timeout"));
+
+		await expect(connecting).rejects.toThrow("Check your connection");
+		expect(socket.disconnect).toHaveBeenCalledTimes(1);
 	});
 });

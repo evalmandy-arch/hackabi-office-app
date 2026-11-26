@@ -11,6 +11,10 @@ APK_FILES = (
     ("HomeOffice-Desk.apk", "desk_updated"),
 )
 
+# Keep in step with the office flavor in mobile/android/app/build.gradle so a
+# phone can tell an updated build from the one that lacked Meet's native tools.
+OFFICE_VERSION = "1.7 (build 8)"
+
 
 def _stamp(path: str) -> str:
     if not os.path.exists(path):
@@ -24,6 +28,7 @@ def get_context(context):
     from suite import __version__
 
     context.version = __version__ or "latest"
+    context.office_version = OFFICE_VERSION
     context.title = "Download Home Office for Android"
 
     for name, key in APK_FILES:
