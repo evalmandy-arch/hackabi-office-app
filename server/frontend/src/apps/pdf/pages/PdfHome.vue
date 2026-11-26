@@ -1,44 +1,5 @@
 <template>
   <div class="flex h-full w-full flex-col overflow-hidden bg-surface-base">
-    <header class="flex shrink-0 flex-wrap items-center gap-3 border-b border-outline-gray-2 px-4 py-2">
-      <SuiteLogo :height="20" />
-      <div class="min-w-0">
-        <h1 class="truncate text-base-semibold text-ink-gray-9">PDF</h1>
-        <p class="truncate text-p-sm text-ink-gray-5">
-          Powered by pdfcraft · your Drive documents, edited in place.
-        </p>
-      </div>
-      <div class="ml-auto flex items-center gap-2">
-        <select
-          v-model="selected"
-          class="max-w-56 rounded-6 border border-outline-gray-2 bg-surface-base px-2 py-1.5 text-p-sm"
-          :disabled="!ready"
-          @change="openSelected"
-        >
-          <option value="">Choose a PDF from Drive…</option>
-          <option v-for="row in files" :key="row.name" :value="row.name">
-            {{ row.file_name }}
-          </option>
-        </select>
-        <button
-          type="button"
-          class="rounded-6 border border-outline-gray-2 px-3 py-1.5 text-p-sm text-ink-gray-7 hover:bg-surface-gray-1 disabled:opacity-50"
-          :disabled="!ready || !selected"
-          @click="openSelected"
-        >
-          Open in pdfcraft
-        </button>
-        <button
-          type="button"
-          class="rounded-6 bg-[#001F54] px-3 py-1.5 text-p-sm text-white hover:bg-[#4682B4] disabled:opacity-50"
-          :disabled="!ready || creating"
-          @click="createNew"
-        >
-          {{ creating ? 'Creating…' : 'New' }}
-        </button>
-      </div>
-    </header>
-
     <div v-if="error" class="shrink-0 border-b border-outline-red-2 bg-surface-red-1 px-4 py-2 text-p-sm text-ink-red-7">
       {{ error }}
     </div>
@@ -64,8 +25,6 @@ import { call, toast } from 'frappe-ui'
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 
-import SuiteLogo from '@/components/SuiteLogo.vue'
-
 type DriveRow = { name: string; file_name: string }
 
 const GLUE = '/assets/suite/frontend/pdfcraft/pdfcraft-web-c0a95e1af84f3780.js'
@@ -81,7 +40,6 @@ const ready = ref(false)
 const error = ref('')
 const savedName = ref('')
 const dirty = ref(false)
-const creating = ref(false)
 const deepLinkFile = String(route.query.file || '')
 
 let disposed = false
@@ -132,25 +90,6 @@ async function onReady(): Promise<void> {
   if (deepLinkFile) {
     selected.value = deepLinkFile
     await openSelected()
-  }
-}
-
-async function createNew(): Promise<void> {
-  creating.value = true
-  error.value = ''
-  try {
-    const created = (await call('suite.drive.api.office.create', { kind: 'pdf' })) as {
-      name: string
-      file_name: string
-    }
-    await loadFiles()
-    selected.value = created.name
-    await openSelected()
-    toast.success('Blank PDF created in Drive.')
-  } catch (cause) {
-    error.value = cause instanceof Error ? cause.message : 'Could not create a PDF.'
-  } finally {
-    creating.value = false
   }
 }
 
