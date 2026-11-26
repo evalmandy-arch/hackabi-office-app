@@ -7,7 +7,7 @@
         <div class="min-w-0 flex-1">
           <h1 class="truncate text-lg-semibold text-ink-gray-9">PDF</h1>
           <p class="truncate text-p-sm text-ink-gray-5">
-            One engine for every PDF job — organize, edit, privacy and conversion.
+            Powered by pdfcraft · organize, edit, privacy and conversion.
           </p>
         </div>
         <Button href="/drive" variant="outline" :icon-left="FolderOpen" label="Open Drive" />
