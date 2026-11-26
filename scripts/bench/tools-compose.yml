@@ -24,7 +24,7 @@ services:
       PORT: "8000"
       PRIVATOOLS_DATA_DIR: /app/data
       ENVIRONMENT: production
-      TRUSTED_HOSTS: 127.0.0.1,localhost
+      TRUSTED_HOSTS: 127.0.0.1,localhost,privatools
       ALLOWED_ORIGINS: ""
       PUBLIC_API_BASE_URL: ""
       API_V1_JOBS_ENABLED: "false"
