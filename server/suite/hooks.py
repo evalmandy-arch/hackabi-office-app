@@ -88,6 +88,9 @@ website_route_rules = [
     {"from_route": "/calendar/<path:app_path>", "to_route": "suite"},
     {"from_route": "/pdf", "to_route": "suite"},
     {"from_route": "/pdf/<path:app_path>", "to_route": "suite"},
+    # Old Sign links land on the SPA, which redirects them to /pdf.
+    {"from_route": "/sign", "to_route": "suite"},
+    {"from_route": "/sign/<path:app_path>", "to_route": "suite"},
     {"from_route": "/forms", "to_route": "suite"},
     {"from_route": "/forms/<path:app_path>", "to_route": "suite"},
     # Service-backed app: Traefik overrides this path once Sign is up. Until
