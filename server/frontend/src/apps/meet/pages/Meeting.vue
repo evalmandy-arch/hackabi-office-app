@@ -255,7 +255,6 @@
 						@toggle-microphone="mediaControls.toggleMicrophone()"
 						@toggle-camera="mediaControls.toggleCamera()"
 						@toggle-screen-share="mediaControls.toggleScreenShare()"
-						@minimize="minimizeMeeting"
 						@toggle-fullscreen="toggleFullscreen"
 						@toggle-raise-hand="raiseHand.toggleRaiseHand()"
 						@toggle-captions="toggleCaptions"
@@ -268,6 +267,19 @@
 					/>
 				</div>
 			</div>
+
+			<!-- One video element serves Document PiP and the in-page fallback. -->
+			<video
+				ref="pipVideo"
+				autoplay
+				muted
+				playsinline
+				aria-hidden="true"
+				class="pointer-events-none"
+				:class="showPipFallback
+					? 'fixed bottom-4 right-4 z-[80] size-40 rounded-8 bg-surface-gray-9 object-cover shadow-2xl'
+					: 'sr-only'"
+			/>
 
 			<StatsForNerdsOverlay v-if="showStatsForNerds" />
 
@@ -384,7 +396,7 @@ import {
 import { session, userResource } from "@/boot/session";
 import { appPageMeta } from "@/utils/documentTitle";
 import { confirmLeave } from "@/utils/confirmLeave";
-import { nativeMeetEnterPictureInPictureDetailed } from "@/utils/native";
+import { useMeetAutoPictureInPicture } from "../composables/useMeetAutoPictureInPicture";
 import { useSocket } from "../socket";
 import { deviceManager } from "../utils/media/DeviceManager";
 import type { Participant } from "../utils/media/ParticipantManager";
@@ -726,6 +738,29 @@ const localNetworkQuality = computed(() => {
 	return "good";
 });
 
+// --- Automatic minimise (PiP) -------------------------------------------
+// Phone: the shell floats the WebView when the app is backgrounded. Web: the
+// meeting video is offered to Document PiP when the tab is hidden, with an
+// in-page tile as the fallback for browsers that require a gesture.
+const pipVideo = ref<HTMLVideoElement | null>(null);
+const showPipFallback = ref(false);
+const {
+	enable: enableAutoPip,
+	disable: disableAutoPip,
+} = useMeetAutoPictureInPicture(
+	pipVideo,
+	computed(() => mediaState.localStream as MediaStream | null),
+	showPipFallback,
+);
+watch(
+	() => sfuConnection.isSetupComplete.value,
+	(ready) => {
+		if (ready) void enableAutoPip();
+		else disableAutoPip();
+	},
+	{ immediate: true },
+);
+
 // --- Media Controls ---
 const mediaControls = useMediaControls({
 	mediaState,
@@ -1051,14 +1086,6 @@ const {
 	handleReportProblem,
 	handleDeviceChanged,
 } = handlers;
-
-/** Android PiP keeps the WebView (and therefore the call) alive above other apps. */
-async function minimizeMeeting() {
-	const result = await nativeMeetEnterPictureInPictureDetailed();
-	if (!result.entered) {
-		toast.warning(result.reason || "This device can't show the meeting in a floating window.");
-	}
-}
 
 const showMeetingNotification = (notification: {
 	message: string;

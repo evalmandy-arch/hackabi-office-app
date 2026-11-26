@@ -46,11 +46,6 @@ export function isNativeScreenShareAvailable(): boolean {
 	return hasNativeMeet();
 }
 
-/** Only the installed shell can enter Android picture-in-picture mode. */
-export function canMinimizeMeeting(): boolean {
-	return hasNativeMeet();
-}
-
 export function canScreenShare(): boolean {
 	// The installed Android app has its own capture path when the WebView has
 	// no getDisplayMedia; show the same button there as on desktop.

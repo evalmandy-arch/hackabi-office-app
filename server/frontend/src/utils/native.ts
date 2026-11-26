@@ -52,6 +52,7 @@ type NativePlugin = {
     width?: number
     height?: number
   }) => Promise<{ entered?: boolean } | null | undefined>
+  enableAutoPictureInPicture?: () => Promise<{ enabled?: boolean } | null | undefined>
 }
 
 type CapacitorGlobal = {
@@ -146,6 +147,18 @@ export async function nativeMeetStopScreenShare(): Promise<void> {
     await meet.stopScreenShare()
   } catch {
     /* stopping is best-effort; the canvas stream still ends locally */
+  }
+}
+
+/** Ask the shell to float the call automatically when the app is backgrounded. */
+export async function nativeEnableAutoPictureInPicture(): Promise<boolean> {
+  const meet = plugin('MeetNative')
+  if (typeof meet?.enableAutoPictureInPicture !== 'function') return false
+  try {
+    return !!(await meet.enableAutoPictureInPicture())?.enabled
+  } catch (error) {
+    console.warn('Automatic picture-in-picture was refused:', error)
+    return false
   }
 }
 

@@ -125,6 +125,41 @@ public class MeetNativePlugin extends Plugin {
         call.resolve(ret);
     }
 
+    /**
+     * Enable Android 12+ auto-enter PiP: when the user leaves the app during a
+     * call, the system floats the WebView without an extra tap.
+     */
+    @PluginMethod
+    public void enableAutoPictureInPicture(PluginCall call) {
+        Activity activity = getActivity();
+        if (activity == null) {
+            call.reject("no activity to minimise");
+            return;
+        }
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O
+                || !activity.getPackageManager().hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)) {
+            call.reject("picture-in-picture is not supported here");
+            return;
+        }
+        android.app.PictureInPictureParams.Builder builder =
+                new android.app.PictureInPictureParams.Builder()
+                        .setAspectRatio(new Rational(16, 9));
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            builder.setAutoEnterEnabled(true);
+        }
+        final android.app.PictureInPictureParams params = builder.build();
+        getBridge().executeOnMainThread(() -> {
+            try {
+                activity.setPictureInPictureParams(params);
+                JSObject ret = new JSObject();
+                ret.put("enabled", true);
+                call.resolve(ret);
+            } catch (Exception e) {
+                call.reject("could not enable automatic picture-in-picture: " + e.getMessage());
+            }
+        });
+    }
+
     /** Put this activity (and its WebView) into Android's picture-in-picture mode. */
     @PluginMethod
     public void enterPictureInPicture(PluginCall call) {
