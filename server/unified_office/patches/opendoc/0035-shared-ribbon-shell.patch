@@ -1,0 +1,1558 @@
+diff --git a/webapp/src/main.js b/webapp/src/main.js
+index 6f7561e..2e65166 100644
+--- a/webapp/src/main.js
++++ b/webapp/src/main.js
+@@ -2625,8 +2625,7 @@ function updateToolbar() { fontAdvanced.reflect();
+ // the argument, and why an unmatched selector is reported rather than swallowed,
+ // is in `ribbon_faces.mjs`.
+ const unstampedFaces = stampRibbonFaces(document);
+-void harmoniseIcons();
+-installPresentHomeRibbon();
++void harmoniseIcons().finally(() => installPresentHomeRibbon());
+ if (unstampedFaces.length) console.warn("ribbon faces with no control:", unstampedFaces.join(", "));
+ 
+ for (const entry of INSERT_SURFACE) {
+diff --git a/webapp/src/present_home_ribbon.mjs b/webapp/src/present_home_ribbon.mjs
+index 71835ee..6edc010 100644
+--- a/webapp/src/present_home_ribbon.mjs
++++ b/webapp/src/present_home_ribbon.mjs
+@@ -1,170 +1,83 @@
+ /**
+- * Present's Home-ribbon arrangement for OpenDoc (0028).
++ * OpenDoc's Home ribbon, expressed in the shared Suite ribbon shell (0035).
+  *
+- * Present folds each Home group into one labelled 24px Fluent icon button; the
+- * group's controls live in a small popover. Doc had the same tools scattered as
+- * 41 inline buttons. This module re-groups the existing controls — it never
+- * replaces them — so the icon set, group order and pixel positions match the
+- * sibling editor while every command still runs its original handler.
++ * The control ids are the engine's own — nothing here owns a command. The
++ * shared renderer draws Present's band (real rows of controls, group captions,
++ * width-driven folding); this file only says which of Doc's controls belong in
++ * which group and how a click reaches the original handler.
+  */
+-const NS = "http://www.w3.org/2000/svg";
++import { installSuiteRibbon } from './suite_ribbon.mjs';
+ 
+-const GROUPS = [
+-  { label: "Undo", icon: "arrow_undo", ids: ["undoBtn", "redoBtn"] },
+-  { label: "Clipboard", icon: "clipboard_paste", ids: ["pasteBtn", "cutBtn", "copyBtn", "formatPainter"] },
+-  { label: "Styles", icon: "text_edit_style", ids: ["stylesTrigger", "clearFormatting", "fontAdvancedBtn"] },
+-  { label: "Font", icon: "text_font", ids: ["fontFamily", "fontSize", "bold", "italic", "underline", "strike", "subscript", "superscript", "changeCaseBtn", "textColor", "highlight"] },
+-  { label: "Paragraph", icon: "text_align_left", ids: ["alignStart", "alignCenter", "alignEnd", "alignJustify", "bulletList", "numberedList", "checkList", "indentDec", "indentInc", "spacingBtn", "paraOptsBtn"] },
+-  { label: "Insert", icon: "shapes", ids: ["insertTableBtn", "insertImageBtn", "insertLinkBtn", "insertPageBreakBtn"] },
+-  { label: "Editing", icon: "search", ids: ["findBtn", "replaceBtn", "selectAllBtn"] },
+-  { label: "AI", icon: "sparkle", ids: ["homeAiBtn"] },
+-  { label: "Design", icon: "style_guide", ids: ["viewOptionsBtn", "themeBtn"] },
+-];
+-
+-function icon(href, size) {
+-  const svg = document.createElementNS(NS, "svg");
+-  svg.setAttribute("class", href.endsWith("caret") ? "rb-ico rb-caret" : "rb-ico");
+-  svg.setAttribute("viewBox", "0 0 20 20");
+-  svg.setAttribute("width", String(size));
+-  svg.setAttribute("height", String(size));
+-  svg.setAttribute("aria-hidden", "true");
+-  const use = document.createElementNS(NS, "use");
+-  // Harmonised icons already arrive as `#fi-<name>`; stripping only `fi-`
+-  // produced `#fi-#<name>`, which resolves to no symbol and paints nothing.
+-  const symbol = href.replace(/^#/, "").replace(/^fi-/, "");
+-  use.setAttribute("href", `#fi-${symbol}`);
+-  svg.appendChild(use);
+-  return svg;
+-}
+-
+-/** Labels for controls with neither aria-label nor title in the engine DOM. */
+-const FALLBACK_LABELS = Object.freeze({
+-  insertImageBtn: "Insert picture",
+-  insertPageBreakBtn: "Insert page break",
+-  selectAllBtn: "Select all",
+-  homeAiBtn: "Ask AI",
+-  viewOptionsBtn: "View options",
+-  themeBtn: "Theme",
+-});
++const L = (id, icon, label) => ({ kind: 'large', id, icon, label });
++const S = (id, icon, label) => ({ kind: 'small', id, icon, label, text: true });
++const I = (id, icon, label) => ({ kind: 'small', id, icon, label });
++const C = (id, label, width, value, input = false) => ({ kind: 'combo', id, label, width, value, input });
++const R = (...rows) => rows;
+ 
+-function friendlyLabel(id) {
+-  if (FALLBACK_LABELS[id]) return FALLBACK_LABELS[id];
+-  return id
+-    .replace(/(?:Btn|Trigger)$/, "")
+-    .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
+-    .replace(/([A-Z])([A-Z][a-z])/g, "$1 $2")
+-    .replace(/\bai\b/gi, "AI")
+-    .trim()
+-    .replace(/^./, (c) => c.toUpperCase());
+-}
++const FONT_NAME = (original) => (original?.title || '').replace(/^Font:\s*/, '');
+ 
+-function label(text) {
+-  const span = document.createElement("span");
+-  span.className = "rb-label";
+-  span.textContent = text;
+-  return span;
+-}
++const GROUPS = [
++  { label: 'Undo', fold: 10, icon: 'arrow_undo', items: [
++    R([I('undoBtn', null, 'Undo')], [I('redoBtn', null, 'Redo')]),
++  ] },
++  { label: 'Clipboard', fold: 6, icon: 'clipboard_paste', items: [
++    L('pasteBtn', null, 'Paste'),
++    R([S('cutBtn', null, 'Cut')], [S('copyBtn', null, 'Copy')], [S('formatPainter', null, 'Format painter')]),
++  ] },
++  { label: 'Styles', fold: 7, icon: 'text_edit_style', items: [
++    L('stylesTrigger', 'text_edit_style', 'Paragraph style'),
++    R([I('clearFormatting', null, 'Clear formatting')], [I('fontAdvancedBtn', null, 'Font')]),
++  ] },
++  { label: 'Font', fold: 9, icon: 'text_font', items: [
++    R(
++      [C('fontFamily', 'Font', 104, FONT_NAME), C('fontSize', 'Size', 42, (o) => o?.value || '', true), I('textColor', 'text_color', 'Text color'), I('highlight', 'highlight', 'Highlight color')],
++      [I('bold', 'text_bold', 'Bold'), I('italic', 'text_italic', 'Italic'), I('underline', 'text_underline', 'Underline'), I('strike', 'text_strikethrough', 'Strikethrough'), I('subscript', null, 'Subscript'), I('superscript', null, 'Superscript'), I('changeCaseBtn', 'text_change_case', 'Change case')],
++    ),
++  ] },
++  { label: 'Paragraph', fold: 8, icon: 'text_align_left', items: [
++    R(
++      [I('bulletList', null, 'Bulleted list'), I('numberedList', null, 'Numbered list'), I('checkList', null, 'Checklist'), I('indentDec', null, 'Decrease indent'), I('indentInc', null, 'Increase indent'), I('spacingBtn', null, 'Line and paragraph spacing')],
++      [I('alignStart', null, 'Align left'), I('alignCenter', null, 'Center'), I('alignEnd', null, 'Align right'), I('alignJustify', null, 'Justify'), I('paraOptsBtn', null, 'Paragraph properties')],
++    ),
++  ] },
++  { label: 'Insert', fold: 5, icon: 'shapes', items: [
++    L('insertTableBtn', null, 'Insert table'),
++    L('insertImageBtn', 'image_add', 'Insert picture'),
++    L('insertPageBreakBtn', 'document_page_break', 'Insert page break'),
++  ] },
++  { label: 'Editing', fold: 4, icon: 'search', items: [
++    R([S('findBtn', null, 'Find')], [S('replaceBtn', null, 'Replace')], [S('selectAllBtn', 'select_object', 'Select all')]),
++  ] },
++  { label: 'AI', fold: 3, icon: 'sparkle', items: [
++    L('homeAiBtn', 'sparkle', 'Ask AI'),
++  ] },
++  { label: 'Design', fold: 2, icon: 'style_guide', items: [
++    L('viewOptionsBtn', 'settings', 'View options'),
++    L('themeBtn', 'style_guide', 'Theme'),
++  ] },
++];
+ 
+-function itemFor(id, groupIcon) {
++/** A synthesized control never owns a command: it forwards to the original. */
++function dispatch(id, button) {
+   const original = document.getElementById(id);
+-  const button = document.createElement("button");
+-  button.type = "button";
+-  button.className = "rb-btn rb-s rb-text present-item";
+-  const href = original?.querySelector("use")?.getAttribute("href") || `#fi-${groupIcon}`;
+-  button.appendChild(icon(href, 16));
+-  const name = document.createElement("span");
+-  name.className = "rb-label";
+-  name.textContent = original?.getAttribute("aria-label") || original?.title || friendlyLabel(id);
+-  button.appendChild(name);
+-  button.addEventListener("click", () => {
+-    if (original && !original.disabled) original.click();
+-    else if (original?.dataset.command) void window.opendoc?.execute(original.dataset.command);
+-    button.closest(".present-group")?.classList.remove("is-open");
+-  });
+-  return { button, original };
++  if (!original) {
++    // A few controls are created when their panel is first opened. Say so
++    // rather than painting a button that does nothing.
++    button.title = 'Not available in this editor';
++    return;
++  }
++  if (original.disabled) return;
++  if (original.tagName === 'INPUT') {
++    original.focus();
++    original.select?.();
++    return;
++  }
++  original.click();
+ }
+ 
+ export function installPresentHomeRibbon() {
+   const panel = document.querySelector('#panelHome');
+-  if (!panel || panel.dataset.presentHome === "1") return;
+-  panel.dataset.presentHome = "1";
+-
+-  const originals = [...panel.querySelectorAll(".rgroup")];
+-  originals.forEach((group) => {
+-    group.dataset.presentHidden = "1";
+-  });
+-
+-  const host = document.createElement("div");
+-  host.className = "present-home";
+-  const items = [];
+-
+-  for (const spec of GROUPS) {
+-    const group = document.createElement("div");
+-    group.className = "rb-group present-group";
+-    group.setAttribute("role", "group");
+-    group.setAttribute("aria-label", spec.label);
+-
+-    const fold = document.createElement("button");
+-    fold.type = "button";
+-    fold.className = "rb-btn rb-l rb-folded present-fold";
+-    fold.setAttribute("aria-haspopup", "true");
+-    fold.setAttribute("aria-expanded", "false");
+-    fold.title = spec.label;
+-    fold.append(icon(spec.icon, 24), label(spec.label), icon("chevron_down", 10));
+-    fold.addEventListener("click", (event) => {
+-      event.stopPropagation();
+-      const open = group.classList.toggle("is-open");
+-      fold.setAttribute("aria-expanded", String(open));
+-      if (open) {
+-        // Fixed positioning keeps the menu above the band instead of being
+-        // clipped by the panel's own overflow.
+-        const rect = fold.getBoundingClientRect();
+-        popover.style.top = `${rect.bottom + 2}px`;
+-        popover.style.left = `${Math.max(4, rect.left)}px`;
+-        for (const { button, original } of items) {
+-          button.disabled = !!original?.disabled;
+-          button.setAttribute("aria-pressed", original?.getAttribute("aria-pressed") || "false");
+-        }
+-      }
+-    });
+-
+-    const popover = document.createElement("div");
+-    popover.className = "rb-items present-items";
+-    const groupItems = [];
+-    for (const id of spec.ids) {
+-      const entry = itemFor(id, spec.icon);
+-      popover.appendChild(entry.button);
+-      groupItems.push(entry);
+-      items.push(entry);
+-    }
+-    // A group with no local controls still opens: it tells the truth instead
+-    // of showing an empty menu.
+-    if (!groupItems.length) {
+-      const empty = document.createElement("span");
+-      empty.className = "present-empty";
+-      empty.textContent = "Not available in this editor";
+-      popover.appendChild(empty);
+-    }
+-
+-    const cap = document.createElement("div");
+-    cap.className = "rb-cap present-cap";
+-    const capText = document.createElement("span");
+-    capText.className = "rb-cap-text";
+-    capText.textContent = spec.label;
+-    cap.appendChild(capText);
+-
+-    group.append(fold, popover, cap);
+-    host.appendChild(group);
+-  }
+-
+-  document.addEventListener("click", (event) => {
+-    if (!event.target.closest(".present-group")) {
+-      document.querySelectorAll(".present-group.is-open").forEach((group) => {
+-        group.classList.remove("is-open");
+-        group.querySelector(".present-fold")?.setAttribute("aria-expanded", "false");
+-      });
+-    }
+-  });
+-
+-  panel.prepend(host);
++  if (!panel || panel.dataset.suiteRibbon === '1') return;
++  for (const group of panel.querySelectorAll('.rgroup')) group.dataset.presentHidden = '1';
++  installSuiteRibbon({ panel, groups: GROUPS, dispatch });
+ }
+diff --git a/webapp/src/suite.css b/webapp/src/suite.css
+index 16e5e38..8c49f72 100644
+--- a/webapp/src/suite.css
++++ b/webapp/src/suite.css
+@@ -945,3 +945,987 @@ select {
+     display: none;
+   }
+ }
++
++/* ---- Shared Suite ribbon shell (0035) ------------------------------------ */
++/* Ported from Present/Calc's ribbon.css: the same 100px band, 72px large
++ * buttons, 24px rows, group captions, combos and width-driven fold. Scoped to
++ * #panelHome.suite-ribbon so nothing here reaches the old .present-* chrome. */
++#panelHome.suite-ribbon {
++  height: auto;
++  min-height: 6.25rem;
++  padding: 0.1875rem 1.625rem 0.1875rem 0.25rem;
++}
++#panelHome .suite-ribbon-groups {
++  display: flex;
++  align-items: stretch;
++  flex: 1 1 auto;
++  min-width: 0;
++  width: 100%;
++  overflow: hidden;
++}
++#panelHome.suite-ribbon .rb-group {
++  position: relative;
++  display: flex;
++  flex: none;
++  flex-direction: column;
++  height: 6rem;
++  margin-top: 0.25rem;
++  padding: 0 0.25rem;
++  border-right: 1px solid #e1e4e6;
++  box-sizing: border-box;
++}
++#panelHome.suite-ribbon .rb-group:last-child { border-right: 0; }
++#panelHome.suite-ribbon .rb-items {
++  display: flex;
++  align-items: center;
++  gap: 0.25rem;
++  flex: 1;
++  min-width: 0;
++}
++#panelHome.suite-ribbon .rb-rows {
++  display: flex;
++  flex-direction: column;
++  justify-content: center;
++  height: 4.75rem;
++}
++#panelHome.suite-ribbon .rb-rows[data-rows="3"] { gap: 0; }
++#panelHome.suite-ribbon .rb-rows[data-rows="2"] { gap: 0.625rem; }
++#panelHome.suite-ribbon .rb-row { display: flex; align-items: center; gap: 0.125rem; }
++#panelHome.suite-ribbon .rb-btn {
++  display: inline-flex;
++  align-items: center;
++  justify-content: center;
++  gap: 2px;
++  border: 0;
++  border-radius: 0.25rem;
++  background: transparent;
++  color: #1f1f1f;
++  font: inherit;
++  cursor: pointer;
++  padding: 0 0.25rem;
++  box-sizing: border-box;
++}
++#panelHome.suite-ribbon .rb-btn[hidden] { display: none; }
++#panelHome.suite-ribbon .rb-btn:hover:not(:disabled) { background: #f0f2f3; }
++#panelHome.suite-ribbon .rb-btn:active:not(:disabled) { background: #e1e4e6; }
++#panelHome.suite-ribbon .rb-btn:focus-visible { outline: 2px solid #0b6ad2; outline-offset: -2px; }
++#panelHome.suite-ribbon .rb-btn:disabled { opacity: 0.4; cursor: default; }
++#panelHome.suite-ribbon .rb-btn[aria-pressed="true"] { background: #e5f0fb; color: #0b6ad2; }
++#panelHome.suite-ribbon .rb-s { height: 1.5rem; min-width: 1.75rem; }
++#panelHome.suite-ribbon .rb-s[aria-haspopup] { min-width: 2.25rem; }
++#panelHome.suite-ribbon .rb-l {
++  flex-direction: column;
++  justify-content: flex-start;
++  gap: 0.1875rem;
++  min-width: 2.625rem;
++  max-width: 4.5rem;
++  height: 4.5rem;
++  padding: 0.375rem 0.1875rem 0.125rem;
++}
++#panelHome.suite-ribbon .rb-l .rb-ico { margin-top: 0.125rem; }
++#panelHome.suite-ribbon .rb-label {
++  display: none;
++  font-size: 0.6875rem;
++  line-height: 0.8125rem;
++  text-align: center;
++}
++#panelHome.suite-ribbon.rb-labels-full .rb-l .rb-label {
++  display: block;
++  white-space: normal;
++  overflow-wrap: break-word;
++}
++#panelHome.suite-ribbon .rb-btn.rb-text { justify-content: flex-start; gap: 0.3125rem; padding: 0 0.375rem 0 0.25rem; }
++#panelHome.suite-ribbon .rb-btn.rb-text .rb-label {
++  display: block;
++  font-size: 0.75rem;
++  line-height: 0.875rem;
++  white-space: nowrap;
++  text-align: left;
++}
++#panelHome.suite-ribbon .rb-ico { display: block; flex: none; fill: currentColor; }
++#panelHome.suite-ribbon .rb-caret { display: block; flex: none; fill: currentColor; color: #5f6364; }
++#panelHome.suite-ribbon .rb-cap {
++  display: none;
++  height: 1.125rem;
++  align-items: center;
++  justify-content: center;
++  font-size: 0.6875rem;
++  color: #5f6364;
++  white-space: nowrap;
++}
++#panelHome.suite-ribbon.rb-labels-captions .rb-cap { display: flex; }
++#panelHome.suite-ribbon.rb-labels-captions .rb-cap-text { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
++/* A fold is a width decision: hidden while the group fits, shown when it does not. */
++#panelHome.suite-ribbon .rb-folded { display: none; }
++#panelHome.suite-ribbon .rb-group.is-folded > .rb-items,
++#panelHome.suite-ribbon .rb-group.is-folded > .rb-cap { display: none; }
++#panelHome.suite-ribbon .rb-group.is-folded > .rb-folded { display: inline-flex; }
++#panelHome.suite-ribbon.rb-labels-captions .rb-folded .rb-label { display: block; max-width: 3.5rem; }
++#panelHome.suite-ribbon .rb-combo { flex: none; height: 1.5rem; margin-right: 0.125rem; }
++#panelHome.suite-ribbon .rb-combo-btn {
++  width: 100%;
++  height: 100%;
++  display: flex;
++  align-items: center;
++  justify-content: space-between;
++  gap: 0.25rem;
++  padding: 0 0.25rem 0 0.375rem;
++  box-sizing: border-box;
++  border: 1px solid #cbd1d4;
++  border-radius: 0.25rem;
++  background: #ffffff;
++  color: #1f1f1f;
++  font: inherit;
++  font-size: 0.75rem;
++  cursor: pointer;
++}
++#panelHome.suite-ribbon .rb-combo-btn:hover:not(:disabled) { border-color: #8c959b; }
++#panelHome.suite-ribbon .rb-combo-btn:disabled { cursor: default; color: #5f6364; background: #f0f2f3; }
++#panelHome.suite-ribbon .rb-combo-val { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
++/* The folded group's controls move into a body-level menu, above the chrome. */
++.suite-ribbon-pop {
++  position: fixed;
++  z-index: 220;
++  min-width: 13.75rem;
++  max-width: 22rem;
++  max-height: 60vh;
++  overflow: auto;
++  padding: 0.5rem;
++  border: 1px solid #cbd1d4;
++  border-radius: 0.5rem;
++  background: #ffffff;
++  box-shadow: rgba(11, 13, 18, 0.06) 0 1px 2px 0, rgba(11, 13, 18, 0.14) 0 14px 34px 0;
++}
++.suite-ribbon-pop .rb-items { display: flex; align-items: center; flex-wrap: wrap; gap: 0.125rem; }
++.suite-ribbon-pop .rb-rows { height: auto; gap: 0.125rem; }
++@media (max-width: 600px) {
++  #panelHome.suite-ribbon { min-height: 5rem; padding-right: 0.25rem; }
++  #panelHome.suite-ribbon .rb-group { height: 4.75rem; }
++  #panelHome.suite-ribbon .rb-rows { height: 3.5rem; }
++  #panelHome.suite-ribbon.rb-labels-captions .rb-cap { display: none; }
++}
++
++/* ---- Shared Suite ribbon shell (0035) ------------------------------------ */
++/* Ported from Present/Calc's ribbon.css: the same 100px band, 72px large
++ * buttons, 24px rows, group captions, combos and width-driven fold. Scoped to
++ * #panelHome.suite-ribbon so nothing here reaches the old .present-* chrome. */
++#panelHome.suite-ribbon {
++  height: auto;
++  min-height: 6.25rem;
++  padding: 0.1875rem 1.625rem 0.1875rem 0.25rem;
++}
++#panelHome .suite-ribbon-groups {
++  display: flex;
++  align-items: stretch;
++  flex: 1 1 auto;
++  min-width: 0;
++  width: 100%;
++  overflow: hidden;
++}
++#panelHome.suite-ribbon .rb-group {
++  position: relative;
++  display: flex;
++  flex: none;
++  flex-direction: column;
++  height: 6rem;
++  margin-top: 0.25rem;
++  padding: 0 0.25rem;
++  border-right: 1px solid #e1e4e6;
++  box-sizing: border-box;
++}
++#panelHome.suite-ribbon .rb-group:last-child { border-right: 0; }
++#panelHome.suite-ribbon .rb-items {
++  display: flex;
++  align-items: center;
++  gap: 0.25rem;
++  flex: 1;
++  min-width: 0;
++}
++#panelHome.suite-ribbon .rb-rows {
++  display: flex;
++  flex-direction: column;
++  justify-content: center;
++  height: 4.75rem;
++}
++#panelHome.suite-ribbon .rb-rows[data-rows="3"] { gap: 0; }
++#panelHome.suite-ribbon .rb-rows[data-rows="2"] { gap: 0.625rem; }
++#panelHome.suite-ribbon .rb-row { display: flex; align-items: center; gap: 0.125rem; }
++#panelHome.suite-ribbon .rb-btn {
++  display: inline-flex;
++  align-items: center;
++  justify-content: center;
++  gap: 2px;
++  border: 0;
++  border-radius: 0.25rem;
++  background: transparent;
++  color: #1f1f1f;
++  font: inherit;
++  cursor: pointer;
++  padding: 0 0.25rem;
++  box-sizing: border-box;
++}
++#panelHome.suite-ribbon .rb-btn[hidden] { display: none; }
++#panelHome.suite-ribbon .rb-btn:hover:not(:disabled) { background: #f0f2f3; }
++#panelHome.suite-ribbon .rb-btn:active:not(:disabled) { background: #e1e4e6; }
++#panelHome.suite-ribbon .rb-btn:focus-visible { outline: 2px solid #0b6ad2; outline-offset: -2px; }
++#panelHome.suite-ribbon .rb-btn:disabled { opacity: 0.4; cursor: default; }
++#panelHome.suite-ribbon .rb-btn[aria-pressed="true"] { background: #e5f0fb; color: #0b6ad2; }
++#panelHome.suite-ribbon .rb-s { height: 1.5rem; min-width: 1.75rem; }
++#panelHome.suite-ribbon .rb-s[aria-haspopup] { min-width: 2.25rem; }
++#panelHome.suite-ribbon .rb-l {
++  flex-direction: column;
++  justify-content: flex-start;
++  gap: 0.1875rem;
++  min-width: 2.625rem;
++  max-width: 4.5rem;
++  height: 4.5rem;
++  padding: 0.375rem 0.1875rem 0.125rem;
++}
++#panelHome.suite-ribbon .rb-l .rb-ico { margin-top: 0.125rem; }
++#panelHome.suite-ribbon .rb-label {
++  display: none;
++  font-size: 0.6875rem;
++  line-height: 0.8125rem;
++  text-align: center;
++}
++#panelHome.suite-ribbon.rb-labels-full .rb-l .rb-label {
++  display: block;
++  white-space: normal;
++  overflow-wrap: break-word;
++}
++#panelHome.suite-ribbon .rb-btn.rb-text { justify-content: flex-start; gap: 0.3125rem; padding: 0 0.375rem 0 0.25rem; }
++#panelHome.suite-ribbon .rb-btn.rb-text .rb-label {
++  display: block;
++  font-size: 0.75rem;
++  line-height: 0.875rem;
++  white-space: nowrap;
++  text-align: left;
++}
++#panelHome.suite-ribbon .rb-ico { display: block; flex: none; fill: currentColor; }
++#panelHome.suite-ribbon .rb-caret { display: block; flex: none; fill: currentColor; color: #5f6364; }
++#panelHome.suite-ribbon .rb-cap {
++  display: none;
++  height: 1.125rem;
++  align-items: center;
++  justify-content: center;
++  font-size: 0.6875rem;
++  color: #5f6364;
++  white-space: nowrap;
++}
++#panelHome.suite-ribbon.rb-labels-captions .rb-cap { display: flex; }
++#panelHome.suite-ribbon.rb-labels-captions .rb-cap-text { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
++/* A fold is a width decision: hidden while the group fits, shown when it does not. */
++#panelHome.suite-ribbon .rb-folded { display: none; }
++#panelHome.suite-ribbon .rb-group.is-folded > .rb-items,
++#panelHome.suite-ribbon .rb-group.is-folded > .rb-cap { display: none; }
++#panelHome.suite-ribbon .rb-group.is-folded > .rb-folded { display: inline-flex; }
++#panelHome.suite-ribbon.rb-labels-captions .rb-folded .rb-label { display: block; max-width: 3.5rem; }
++#panelHome.suite-ribbon .rb-combo { flex: none; height: 1.5rem; margin-right: 0.125rem; }
++#panelHome.suite-ribbon .rb-combo-btn {
++  width: 100%;
++  height: 100%;
++  display: flex;
++  align-items: center;
++  justify-content: space-between;
++  gap: 0.25rem;
++  padding: 0 0.25rem 0 0.375rem;
++  box-sizing: border-box;
++  border: 1px solid #cbd1d4;
++  border-radius: 0.25rem;
++  background: #ffffff;
++  color: #1f1f1f;
++  font: inherit;
++  font-size: 0.75rem;
++  cursor: pointer;
++}
++#panelHome.suite-ribbon .rb-combo-btn:hover:not(:disabled) { border-color: #8c959b; }
++#panelHome.suite-ribbon .rb-combo-btn:disabled { cursor: default; color: #5f6364; background: #f0f2f3; }
++#panelHome.suite-ribbon .rb-combo-val { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
++#panelHome.suite-ribbon .rb-combo-input {
++  width: 100%; height: 100%; box-sizing: border-box;
++  padding: 0 0.25rem; border: 1px solid #cbd1d4; border-radius: 0.25rem;
++  background: #ffffff; color: #1f1f1f; font: inherit; font-size: 0.75rem;
++}
++#panelHome.suite-ribbon .rb-combo-input:focus { outline: 2px solid #0b6ad2; outline-offset: -1px; }
++/* The folded group's controls move into a body-level menu, above the chrome. */
++.suite-ribbon-pop {
++  position: fixed;
++  z-index: 220;
++  min-width: 13.75rem;
++  max-width: 22rem;
++  max-height: 60vh;
++  overflow: auto;
++  padding: 0.5rem;
++  border: 1px solid #cbd1d4;
++  border-radius: 0.5rem;
++  background: #ffffff;
++  box-shadow: rgba(11, 13, 18, 0.06) 0 1px 2px 0, rgba(11, 13, 18, 0.14) 0 14px 34px 0;
++}
++.suite-ribbon-pop .rb-items { display: flex; align-items: center; flex-wrap: wrap; gap: 0.125rem; }
++.suite-ribbon-pop .rb-rows { height: auto; gap: 0.125rem; }
++@media (max-width: 600px) {
++  #panelHome.suite-ribbon { min-height: 5rem; padding-right: 0.25rem; }
++  #panelHome.suite-ribbon .rb-group { height: 4.75rem; }
++  #panelHome.suite-ribbon .rb-rows { height: 3.5rem; }
++  #panelHome.suite-ribbon.rb-labels-captions .rb-cap { display: none; }
++}
++
++/* ---- Shared Suite ribbon shell (0035) ------------------------------------ */
++/* Ported from Present/Calc's ribbon.css: the same 100px band, 72px large
++ * buttons, 24px rows, group captions, combos and width-driven fold. Scoped to
++ * #panelHome.suite-ribbon so nothing here reaches the old .present-* chrome. */
++#panelHome.suite-ribbon {
++  height: auto;
++  min-height: 6.25rem;
++  padding: 0.1875rem 1.625rem 0.1875rem 0.25rem;
++}
++#panelHome .suite-ribbon-groups {
++  display: flex;
++  align-items: stretch;
++  flex: 1 1 auto;
++  min-width: 0;
++  width: 100%;
++  overflow: hidden;
++}
++#panelHome.suite-ribbon .rb-group {
++  position: relative;
++  display: flex;
++  flex: none;
++  flex-direction: column;
++  height: 6rem;
++  margin-top: 0.25rem;
++  padding: 0 0.25rem;
++  border-right: 1px solid #e1e4e6;
++  box-sizing: border-box;
++}
++#panelHome.suite-ribbon .rb-group:last-child { border-right: 0; }
++#panelHome.suite-ribbon .rb-items {
++  display: flex;
++  align-items: center;
++  gap: 0.25rem;
++  flex: 1;
++  min-width: 0;
++}
++#panelHome.suite-ribbon .rb-rows {
++  display: flex;
++  flex-direction: column;
++  justify-content: center;
++  height: 4.75rem;
++}
++#panelHome.suite-ribbon .rb-rows[data-rows="3"] { gap: 0; }
++#panelHome.suite-ribbon .rb-rows[data-rows="2"] { gap: 0.625rem; }
++#panelHome.suite-ribbon .rb-row { display: flex; align-items: center; gap: 0.125rem; }
++#panelHome.suite-ribbon .rb-btn {
++  display: inline-flex;
++  align-items: center;
++  justify-content: center;
++  gap: 2px;
++  border: 0;
++  border-radius: 0.25rem;
++  background: transparent;
++  color: #1f1f1f;
++  font: inherit;
++  cursor: pointer;
++  padding: 0 0.25rem;
++  box-sizing: border-box;
++}
++#panelHome.suite-ribbon .rb-btn[hidden] { display: none; }
++#panelHome.suite-ribbon .rb-btn:hover:not(:disabled) { background: #f0f2f3; }
++#panelHome.suite-ribbon .rb-btn:active:not(:disabled) { background: #e1e4e6; }
++#panelHome.suite-ribbon .rb-btn:focus-visible { outline: 2px solid #0b6ad2; outline-offset: -2px; }
++#panelHome.suite-ribbon .rb-btn:disabled { opacity: 0.4; cursor: default; }
++#panelHome.suite-ribbon .rb-btn[aria-pressed="true"] { background: #e5f0fb; color: #0b6ad2; }
++#panelHome.suite-ribbon .rb-s { height: 1.5rem; min-width: 1.75rem; }
++#panelHome.suite-ribbon .rb-s[aria-haspopup] { min-width: 2.25rem; }
++#panelHome.suite-ribbon .rb-l {
++  flex-direction: column;
++  justify-content: flex-start;
++  gap: 0.1875rem;
++  min-width: 2.625rem;
++  max-width: 4.5rem;
++  height: 4.5rem;
++  padding: 0.375rem 0.1875rem 0.125rem;
++}
++#panelHome.suite-ribbon .rb-l .rb-ico { margin-top: 0.125rem; }
++#panelHome.suite-ribbon .rb-label {
++  display: none;
++  font-size: 0.6875rem;
++  line-height: 0.8125rem;
++  text-align: center;
++}
++#panelHome.suite-ribbon.rb-labels-full .rb-l .rb-label {
++  display: block;
++  white-space: normal;
++  overflow-wrap: break-word;
++}
++#panelHome.suite-ribbon .rb-btn.rb-text { justify-content: flex-start; gap: 0.3125rem; padding: 0 0.375rem 0 0.25rem; }
++#panelHome.suite-ribbon .rb-btn.rb-text .rb-label {
++  display: block;
++  font-size: 0.75rem;
++  line-height: 0.875rem;
++  white-space: nowrap;
++  text-align: left;
++}
++#panelHome.suite-ribbon .rb-ico { display: block; flex: none; fill: currentColor; }
++#panelHome.suite-ribbon .rb-caret { display: block; flex: none; fill: currentColor; color: #5f6364; }
++#panelHome.suite-ribbon .rb-cap {
++  display: none;
++  height: 1.125rem;
++  align-items: center;
++  justify-content: center;
++  font-size: 0.6875rem;
++  color: #5f6364;
++  white-space: nowrap;
++}
++#panelHome.suite-ribbon.rb-labels-captions .rb-cap { display: flex; }
++#panelHome.suite-ribbon.rb-labels-captions .rb-cap-text { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
++/* A fold is a width decision: hidden while the group fits, shown when it does not. */
++#panelHome.suite-ribbon .rb-folded { display: none; }
++#panelHome.suite-ribbon .rb-group.is-folded > .rb-items,
++#panelHome.suite-ribbon .rb-group.is-folded > .rb-cap { display: none; }
++#panelHome.suite-ribbon .rb-group.is-folded > .rb-folded { display: inline-flex; }
++#panelHome.suite-ribbon.rb-labels-captions .rb-folded .rb-label { display: block; max-width: 3.5rem; }
++#panelHome.suite-ribbon .rb-combo { flex: none; height: 1.5rem; margin-right: 0.125rem; }
++#panelHome.suite-ribbon .rb-combo-btn {
++  width: 100%;
++  height: 100%;
++  display: flex;
++  align-items: center;
++  justify-content: space-between;
++  gap: 0.25rem;
++  padding: 0 0.25rem 0 0.375rem;
++  box-sizing: border-box;
++  border: 1px solid #cbd1d4;
++  border-radius: 0.25rem;
++  background: #ffffff;
++  color: #1f1f1f;
++  font: inherit;
++  font-size: 0.75rem;
++  cursor: pointer;
++}
++#panelHome.suite-ribbon .rb-combo-btn:hover:not(:disabled) { border-color: #8c959b; }
++#panelHome.suite-ribbon .rb-combo-btn:disabled { cursor: default; color: #5f6364; background: #f0f2f3; }
++#panelHome.suite-ribbon .rb-combo-val { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
++#panelHome.suite-ribbon .rb-combo-input {
++  width: 100%; height: 100%; box-sizing: border-box;
++  padding: 0 0.25rem; border: 1px solid #cbd1d4; border-radius: 0.25rem;
++  background: #ffffff; color: #1f1f1f; font: inherit; font-size: 0.75rem;
++}
++#panelHome.suite-ribbon .rb-combo-input:focus { outline: 2px solid #0b6ad2; outline-offset: -1px; }
++/* The folded group's controls move into a body-level menu, above the chrome. */
++.suite-ribbon-pop {
++  position: fixed;
++  z-index: 220;
++  min-width: 13.75rem;
++  max-width: 22rem;
++  max-height: 60vh;
++  overflow: auto;
++  padding: 0.5rem;
++  border: 1px solid #cbd1d4;
++  border-radius: 0.5rem;
++  background: #ffffff;
++  box-shadow: rgba(11, 13, 18, 0.06) 0 1px 2px 0, rgba(11, 13, 18, 0.14) 0 14px 34px 0;
++}
++.suite-ribbon-pop .rb-items { display: flex; align-items: center; flex-wrap: wrap; gap: 0.125rem; }
++.suite-ribbon-pop .rb-rows { height: auto; gap: 0.125rem; }
++@media (max-width: 600px) {
++  #panelHome.suite-ribbon { min-height: 5rem; padding-right: 0.25rem; }
++  #panelHome.suite-ribbon .rb-group { height: 4.75rem; }
++  #panelHome.suite-ribbon .rb-rows { height: 3.5rem; }
++  #panelHome.suite-ribbon.rb-labels-captions .rb-cap { display: none; }
++}
++
++/* ---- Shared Suite ribbon shell (0035) ------------------------------------ */
++/* Ported from Present/Calc's ribbon.css: the same 100px band, 72px large
++ * buttons, 24px rows, group captions, combos and width-driven fold. Scoped to
++ * #panelHome.suite-ribbon so nothing here reaches the old .present-* chrome. */
++#panelHome.suite-ribbon {
++  height: auto;
++  min-height: 6.25rem;
++  padding: 0.1875rem 1.625rem 0.1875rem 0.25rem;
++}
++#panelHome .suite-ribbon-groups {
++  display: flex;
++  align-items: stretch;
++  flex: 1 1 auto;
++  min-width: 0;
++  width: 100%;
++  overflow: hidden;
++}
++#panelHome.suite-ribbon .rb-group {
++  position: relative;
++  display: flex;
++  flex: none;
++  flex-direction: column;
++  height: 6rem;
++  margin-top: 0.25rem;
++  padding: 0 0.25rem;
++  border-right: 1px solid #e1e4e6;
++  box-sizing: border-box;
++}
++#panelHome.suite-ribbon .rb-group:last-child { border-right: 0; }
++#panelHome.suite-ribbon .rb-items {
++  display: flex;
++  align-items: center;
++  gap: 0.25rem;
++  flex: 1;
++  min-width: 0;
++}
++#panelHome.suite-ribbon .rb-rows {
++  display: flex;
++  flex-direction: column;
++  justify-content: center;
++  height: 4.75rem;
++}
++#panelHome.suite-ribbon .rb-rows[data-rows="3"] { gap: 0; }
++#panelHome.suite-ribbon .rb-rows[data-rows="2"] { gap: 0.625rem; }
++#panelHome.suite-ribbon .rb-row { display: flex; align-items: center; gap: 0.125rem; }
++#panelHome.suite-ribbon .rb-btn {
++  display: inline-flex;
++  align-items: center;
++  justify-content: center;
++  gap: 2px;
++  border: 0;
++  border-radius: 0.25rem;
++  background: transparent;
++  color: #1f1f1f;
++  font: inherit;
++  cursor: pointer;
++  padding: 0 0.25rem;
++  box-sizing: border-box;
++}
++#panelHome.suite-ribbon .rb-btn[hidden] { display: none; }
++#panelHome.suite-ribbon .rb-btn:hover:not(:disabled) { background: #f0f2f3; }
++#panelHome.suite-ribbon .rb-btn:active:not(:disabled) { background: #e1e4e6; }
++#panelHome.suite-ribbon .rb-btn:focus-visible { outline: 2px solid #0b6ad2; outline-offset: -2px; }
++#panelHome.suite-ribbon .rb-btn:disabled { opacity: 0.4; cursor: default; }
++#panelHome.suite-ribbon .rb-btn[aria-pressed="true"] { background: #e5f0fb; color: #0b6ad2; }
++#panelHome.suite-ribbon .rb-s { height: 1.5rem; min-width: 1.75rem; }
++#panelHome.suite-ribbon .rb-s[aria-haspopup] { min-width: 2.25rem; }
++#panelHome.suite-ribbon .rb-l {
++  flex-direction: column;
++  justify-content: flex-start;
++  gap: 0.1875rem;
++  min-width: 2.625rem;
++  max-width: 4.5rem;
++  height: 4.5rem;
++  padding: 0.375rem 0.1875rem 0.125rem;
++}
++#panelHome.suite-ribbon .rb-l .rb-ico { margin-top: 0.125rem; }
++#panelHome.suite-ribbon .rb-label {
++  display: none;
++  font-size: 0.6875rem;
++  line-height: 0.8125rem;
++  text-align: center;
++}
++#panelHome.suite-ribbon.rb-labels-full .rb-l .rb-label {
++  display: block;
++  white-space: normal;
++  overflow-wrap: break-word;
++}
++#panelHome.suite-ribbon .rb-btn.rb-text { justify-content: flex-start; gap: 0.3125rem; padding: 0 0.375rem 0 0.25rem; }
++#panelHome.suite-ribbon .rb-btn.rb-text .rb-label {
++  display: block;
++  font-size: 0.75rem;
++  line-height: 0.875rem;
++  white-space: nowrap;
++  text-align: left;
++}
++#panelHome.suite-ribbon .rb-ico { display: block; flex: none; fill: currentColor; }
++#panelHome.suite-ribbon .rb-caret { display: block; flex: none; fill: currentColor; color: #5f6364; }
++#panelHome.suite-ribbon .rb-cap {
++  display: none;
++  height: 1.125rem;
++  align-items: center;
++  justify-content: center;
++  font-size: 0.6875rem;
++  color: #5f6364;
++  white-space: nowrap;
++}
++#panelHome.suite-ribbon.rb-labels-captions .rb-cap { display: flex; }
++#panelHome.suite-ribbon.rb-labels-captions .rb-cap-text { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
++/* A fold is a width decision: hidden while the group fits, shown when it does not. */
++#panelHome.suite-ribbon .rb-folded { display: none; }
++#panelHome.suite-ribbon .rb-group.is-folded > .rb-items,
++#panelHome.suite-ribbon .rb-group.is-folded > .rb-cap { display: none; }
++#panelHome.suite-ribbon .rb-group.is-folded > .rb-folded { display: inline-flex; }
++#panelHome.suite-ribbon.rb-labels-captions .rb-folded .rb-label { display: block; max-width: 3.5rem; }
++#panelHome.suite-ribbon .rb-combo { flex: none; height: 1.5rem; margin-right: 0.125rem; }
++#panelHome.suite-ribbon .rb-combo-btn {
++  width: 100%;
++  height: 100%;
++  display: flex;
++  align-items: center;
++  justify-content: space-between;
++  gap: 0.25rem;
++  padding: 0 0.25rem 0 0.375rem;
++  box-sizing: border-box;
++  border: 1px solid #cbd1d4;
++  border-radius: 0.25rem;
++  background: #ffffff;
++  color: #1f1f1f;
++  font: inherit;
++  font-size: 0.75rem;
++  cursor: pointer;
++}
++#panelHome.suite-ribbon .rb-combo-btn:hover:not(:disabled) { border-color: #8c959b; }
++#panelHome.suite-ribbon .rb-combo-btn:disabled { cursor: default; color: #5f6364; background: #f0f2f3; }
++#panelHome.suite-ribbon .rb-combo-val { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
++#panelHome.suite-ribbon .rb-combo-input {
++  width: 100%; height: 100%; box-sizing: border-box;
++  padding: 0 0.25rem; border: 1px solid #cbd1d4; border-radius: 0.25rem;
++  background: #ffffff; color: #1f1f1f; font: inherit; font-size: 0.75rem;
++}
++#panelHome.suite-ribbon .rb-combo-input:focus { outline: 2px solid #0b6ad2; outline-offset: -1px; }
++/* The folded group's controls move into a body-level menu, above the chrome. */
++.suite-ribbon-pop {
++  position: fixed;
++  z-index: 220;
++  min-width: 13.75rem;
++  max-width: 22rem;
++  max-height: 60vh;
++  overflow: auto;
++  padding: 0.5rem;
++  border: 1px solid #cbd1d4;
++  border-radius: 0.5rem;
++  background: #ffffff;
++  box-shadow: rgba(11, 13, 18, 0.06) 0 1px 2px 0, rgba(11, 13, 18, 0.14) 0 14px 34px 0;
++}
++.suite-ribbon-pop .rb-items { display: flex; align-items: center; flex-wrap: wrap; gap: 0.125rem; }
++.suite-ribbon-pop .rb-rows { height: auto; gap: 0.125rem; }
++@media (max-width: 600px) {
++  #panelHome.suite-ribbon { min-height: 5rem; padding-right: 0.25rem; }
++  #panelHome.suite-ribbon .rb-group { height: 4.75rem; }
++  #panelHome.suite-ribbon .rb-rows { height: 3.5rem; }
++  #panelHome.suite-ribbon.rb-labels-captions .rb-cap { display: none; }
++}
++
++/* ---- Shared Suite ribbon shell (0035) ------------------------------------ */
++/* Ported from Present/Calc's ribbon.css: the same 100px band, 72px large
++ * buttons, 24px rows, group captions, combos and width-driven fold. Scoped to
++ * #panelHome.suite-ribbon so nothing here reaches the old .present-* chrome. */
++#panelHome.suite-ribbon {
++  height: auto;
++  min-height: 6.25rem;
++  padding: 0.1875rem 1.625rem 0.1875rem 0.25rem;
++}
++#panelHome .suite-ribbon-groups {
++  display: flex;
++  align-items: stretch;
++  flex: 1 1 auto;
++  min-width: 0;
++  width: 100%;
++  overflow: hidden;
++}
++#panelHome.suite-ribbon .rb-group {
++  position: relative;
++  display: flex;
++  flex: none;
++  flex-direction: column;
++  height: 6rem;
++  margin-top: 0.25rem;
++  padding: 0 0.25rem;
++  border-right: 1px solid #e1e4e6;
++  box-sizing: border-box;
++}
++#panelHome.suite-ribbon .rb-group:last-child { border-right: 0; }
++#panelHome.suite-ribbon .rb-items {
++  display: flex;
++  align-items: center;
++  gap: 0.25rem;
++  flex: 1;
++  min-width: 0;
++}
++#panelHome.suite-ribbon .rb-rows {
++  display: flex;
++  flex-direction: column;
++  justify-content: center;
++  height: 4.75rem;
++}
++#panelHome.suite-ribbon .rb-rows[data-rows="3"] { gap: 0; }
++#panelHome.suite-ribbon .rb-rows[data-rows="2"] { gap: 0.625rem; }
++#panelHome.suite-ribbon .rb-row { display: flex; align-items: center; gap: 0.125rem; }
++#panelHome.suite-ribbon .rb-btn {
++  display: inline-flex;
++  align-items: center;
++  justify-content: center;
++  gap: 2px;
++  border: 0;
++  border-radius: 0.25rem;
++  background: transparent;
++  color: #1f1f1f;
++  font: inherit;
++  cursor: pointer;
++  padding: 0 0.25rem;
++  box-sizing: border-box;
++}
++#panelHome.suite-ribbon .rb-btn[hidden] { display: none; }
++#panelHome.suite-ribbon .rb-btn:hover:not(:disabled) { background: #f0f2f3; }
++#panelHome.suite-ribbon .rb-btn:active:not(:disabled) { background: #e1e4e6; }
++#panelHome.suite-ribbon .rb-btn:focus-visible { outline: 2px solid #0b6ad2; outline-offset: -2px; }
++#panelHome.suite-ribbon .rb-btn:disabled { opacity: 0.4; cursor: default; }
++#panelHome.suite-ribbon .rb-btn[aria-pressed="true"] { background: #e5f0fb; color: #0b6ad2; }
++#panelHome.suite-ribbon .rb-s { height: 1.5rem; min-width: 1.75rem; }
++#panelHome.suite-ribbon .rb-s[aria-haspopup] { min-width: 2.25rem; }
++#panelHome.suite-ribbon .rb-l {
++  flex-direction: column;
++  justify-content: flex-start;
++  gap: 0.1875rem;
++  min-width: 2.625rem;
++  max-width: 4.5rem;
++  height: 4.5rem;
++  padding: 0.375rem 0.1875rem 0.125rem;
++}
++#panelHome.suite-ribbon .rb-l .rb-ico { margin-top: 0.125rem; }
++#panelHome.suite-ribbon .rb-label {
++  display: none;
++  font-size: 0.6875rem;
++  line-height: 0.8125rem;
++  text-align: center;
++}
++#panelHome.suite-ribbon.rb-labels-full .rb-l .rb-label {
++  display: block;
++  white-space: normal;
++  overflow-wrap: break-word;
++}
++#panelHome.suite-ribbon .rb-btn.rb-text { justify-content: flex-start; gap: 0.3125rem; padding: 0 0.375rem 0 0.25rem; }
++#panelHome.suite-ribbon .rb-btn.rb-text .rb-label {
++  display: block;
++  font-size: 0.75rem;
++  line-height: 0.875rem;
++  white-space: nowrap;
++  text-align: left;
++}
++#panelHome.suite-ribbon .rb-ico { display: block; flex: none; fill: currentColor; }
++#panelHome.suite-ribbon .rb-caret { display: block; flex: none; fill: currentColor; color: #5f6364; }
++#panelHome.suite-ribbon .rb-cap {
++  display: none;
++  height: 1.125rem;
++  align-items: center;
++  justify-content: center;
++  font-size: 0.6875rem;
++  color: #5f6364;
++  white-space: nowrap;
++}
++#panelHome.suite-ribbon.rb-labels-captions .rb-cap { display: flex; }
++#panelHome.suite-ribbon.rb-labels-captions .rb-cap-text { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
++/* A fold is a width decision: hidden while the group fits, shown when it does not. */
++#panelHome.suite-ribbon .rb-folded { display: none; }
++#panelHome.suite-ribbon .rb-group.is-folded > .rb-items,
++#panelHome.suite-ribbon .rb-group.is-folded > .rb-cap { display: none; }
++#panelHome.suite-ribbon .rb-group.is-folded > .rb-folded { display: inline-flex; }
++#panelHome.suite-ribbon.rb-labels-captions .rb-folded .rb-label { display: block; max-width: 3.5rem; }
++#panelHome.suite-ribbon .rb-combo { flex: none; height: 1.5rem; margin-right: 0.125rem; }
++#panelHome.suite-ribbon .rb-combo-btn {
++  width: 100%;
++  height: 100%;
++  display: flex;
++  align-items: center;
++  justify-content: space-between;
++  gap: 0.25rem;
++  padding: 0 0.25rem 0 0.375rem;
++  box-sizing: border-box;
++  border: 1px solid #cbd1d4;
++  border-radius: 0.25rem;
++  background: #ffffff;
++  color: #1f1f1f;
++  font: inherit;
++  font-size: 0.75rem;
++  cursor: pointer;
++}
++#panelHome.suite-ribbon .rb-combo-btn:hover:not(:disabled) { border-color: #8c959b; }
++#panelHome.suite-ribbon .rb-combo-btn:disabled { cursor: default; color: #5f6364; background: #f0f2f3; }
++#panelHome.suite-ribbon .rb-combo-val { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
++#panelHome.suite-ribbon .rb-combo-input {
++  width: 100%; height: 100%; box-sizing: border-box;
++  padding: 0 0.25rem; border: 1px solid #cbd1d4; border-radius: 0.25rem;
++  background: #ffffff; color: #1f1f1f; font: inherit; font-size: 0.75rem;
++}
++#panelHome.suite-ribbon .rb-combo-input:focus { outline: 2px solid #0b6ad2; outline-offset: -1px; }
++/* The folded group's controls move into a body-level menu, above the chrome. */
++.suite-ribbon-pop {
++  position: fixed;
++  z-index: 220;
++  min-width: 13.75rem;
++  max-width: 22rem;
++  max-height: 60vh;
++  overflow: auto;
++  padding: 0.5rem;
++  border: 1px solid #cbd1d4;
++  border-radius: 0.5rem;
++  background: #ffffff;
++  box-shadow: rgba(11, 13, 18, 0.06) 0 1px 2px 0, rgba(11, 13, 18, 0.14) 0 14px 34px 0;
++}
++.suite-ribbon-pop .rb-items { display: flex; align-items: center; flex-wrap: wrap; gap: 0.125rem; }
++.suite-ribbon-pop .rb-rows { height: auto; gap: 0.125rem; }
++@media (max-width: 600px) {
++  #panelHome.suite-ribbon { min-height: 5rem; padding-right: 0.25rem; }
++  #panelHome.suite-ribbon .rb-group { height: 4.75rem; }
++  #panelHome.suite-ribbon .rb-rows { height: 3.5rem; }
++  #panelHome.suite-ribbon.rb-labels-captions .rb-cap { display: none; }
++}
++
++/* ---- Shared Suite ribbon shell (0035) ------------------------------------ */
++/* Ported from Present/Calc's ribbon.css: the same 100px band, 72px large
++ * buttons, 24px rows, group captions, combos and width-driven fold. Scoped to
++ * #panelHome.suite-ribbon so nothing here reaches the old .present-* chrome. */
++#panelHome.suite-ribbon {
++  height: auto;
++  min-height: 6.25rem;
++  padding: 0.1875rem 1.625rem 0.1875rem 0.25rem;
++}
++#panelHome .suite-ribbon-groups {
++  display: flex;
++  align-items: stretch;
++  flex: 1 1 auto;
++  min-width: 0;
++  width: 100%;
++  overflow: hidden;
++}
++#panelHome.suite-ribbon .rb-group {
++  position: relative;
++  display: flex;
++  flex: none;
++  flex-direction: column;
++  height: 6rem;
++  margin-top: 0.25rem;
++  padding: 0 0.25rem;
++  border-right: 1px solid #e1e4e6;
++  box-sizing: border-box;
++}
++#panelHome.suite-ribbon .rb-group:last-child { border-right: 0; }
++#panelHome.suite-ribbon .rb-items {
++  display: flex;
++  align-items: center;
++  gap: 0.25rem;
++  flex: 1;
++  min-width: 0;
++}
++#panelHome.suite-ribbon .rb-rows {
++  display: flex;
++  flex-direction: column;
++  justify-content: center;
++  height: 4.75rem;
++}
++#panelHome.suite-ribbon .rb-rows[data-rows="3"] { gap: 0; }
++#panelHome.suite-ribbon .rb-rows[data-rows="2"] { gap: 0.625rem; }
++#panelHome.suite-ribbon .rb-row { display: flex; align-items: center; gap: 0.125rem; }
++#panelHome.suite-ribbon .rb-btn {
++  display: inline-flex;
++  align-items: center;
++  justify-content: center;
++  gap: 2px;
++  border: 0;
++  border-radius: 0.25rem;
++  background: transparent;
++  color: #1f1f1f;
++  font: inherit;
++  cursor: pointer;
++  padding: 0 0.25rem;
++  box-sizing: border-box;
++}
++#panelHome.suite-ribbon .rb-btn[hidden] { display: none; }
++#panelHome.suite-ribbon .rb-btn:hover:not(:disabled) { background: #f0f2f3; }
++#panelHome.suite-ribbon .rb-btn:active:not(:disabled) { background: #e1e4e6; }
++#panelHome.suite-ribbon .rb-btn:focus-visible { outline: 2px solid #0b6ad2; outline-offset: -2px; }
++#panelHome.suite-ribbon .rb-btn:disabled { opacity: 0.4; cursor: default; }
++#panelHome.suite-ribbon .rb-btn[aria-pressed="true"] { background: #e5f0fb; color: #0b6ad2; }
++#panelHome.suite-ribbon .rb-s { height: 1.5rem; min-width: 1.75rem; }
++#panelHome.suite-ribbon .rb-s[aria-haspopup] { min-width: 2.25rem; }
++#panelHome.suite-ribbon .rb-l {
++  flex-direction: column;
++  justify-content: flex-start;
++  gap: 0.1875rem;
++  min-width: 2.625rem;
++  max-width: 4.5rem;
++  height: 4.5rem;
++  padding: 0.375rem 0.1875rem 0.125rem;
++}
++#panelHome.suite-ribbon .rb-l .rb-ico { margin-top: 0.125rem; }
++#panelHome.suite-ribbon .rb-label {
++  display: none;
++  font-size: 0.6875rem;
++  line-height: 0.8125rem;
++  text-align: center;
++}
++#panelHome.suite-ribbon.rb-labels-full .rb-l .rb-label {
++  display: block;
++  white-space: normal;
++  overflow-wrap: break-word;
++}
++#panelHome.suite-ribbon .rb-btn.rb-text { justify-content: flex-start; gap: 0.3125rem; padding: 0 0.375rem 0 0.25rem; }
++#panelHome.suite-ribbon .rb-btn.rb-text .rb-label {
++  display: block;
++  font-size: 0.75rem;
++  line-height: 0.875rem;
++  white-space: nowrap;
++  text-align: left;
++}
++#panelHome.suite-ribbon .rb-ico { display: block; flex: none; fill: currentColor; }
++#panelHome.suite-ribbon .rb-caret { display: block; flex: none; fill: currentColor; color: #5f6364; }
++#panelHome.suite-ribbon .rb-cap {
++  display: none;
++  height: 1.125rem;
++  align-items: center;
++  justify-content: center;
++  font-size: 0.6875rem;
++  color: #5f6364;
++  white-space: nowrap;
++}
++#panelHome.suite-ribbon.rb-labels-captions .rb-cap { display: flex; }
++#panelHome.suite-ribbon.rb-labels-captions .rb-cap-text { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
++/* A fold is a width decision: hidden while the group fits, shown when it does not. */
++#panelHome.suite-ribbon .rb-folded { display: none; }
++#panelHome.suite-ribbon .rb-group.is-folded > .rb-items,
++#panelHome.suite-ribbon .rb-group.is-folded > .rb-cap { display: none; }
++#panelHome.suite-ribbon .rb-group.is-folded > .rb-folded { display: inline-flex; }
++#panelHome.suite-ribbon.rb-labels-captions .rb-folded .rb-label { display: block; max-width: 3.5rem; }
++#panelHome.suite-ribbon .rb-combo { flex: none; height: 1.5rem; margin-right: 0.125rem; }
++#panelHome.suite-ribbon .rb-combo-btn {
++  width: 100%;
++  height: 100%;
++  display: flex;
++  align-items: center;
++  justify-content: space-between;
++  gap: 0.25rem;
++  padding: 0 0.25rem 0 0.375rem;
++  box-sizing: border-box;
++  border: 1px solid #cbd1d4;
++  border-radius: 0.25rem;
++  background: #ffffff;
++  color: #1f1f1f;
++  font: inherit;
++  font-size: 0.75rem;
++  cursor: pointer;
++}
++#panelHome.suite-ribbon .rb-combo-btn:hover:not(:disabled) { border-color: #8c959b; }
++#panelHome.suite-ribbon .rb-combo-btn:disabled { cursor: default; color: #5f6364; background: #f0f2f3; }
++#panelHome.suite-ribbon .rb-combo-val { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
++#panelHome.suite-ribbon .rb-combo-input {
++  width: 100%; height: 100%; box-sizing: border-box;
++  padding: 0 0.25rem; border: 1px solid #cbd1d4; border-radius: 0.25rem;
++  background: #ffffff; color: #1f1f1f; font: inherit; font-size: 0.75rem;
++}
++#panelHome.suite-ribbon .rb-combo-input:focus { outline: 2px solid #0b6ad2; outline-offset: -1px; }
++/* The folded group's controls move into a body-level menu, above the chrome. */
++.suite-ribbon-pop {
++  position: fixed;
++  z-index: 220;
++  min-width: 13.75rem;
++  max-width: 22rem;
++  max-height: 60vh;
++  overflow: auto;
++  padding: 0.5rem;
++  border: 1px solid #cbd1d4;
++  border-radius: 0.5rem;
++  background: #ffffff;
++  box-shadow: rgba(11, 13, 18, 0.06) 0 1px 2px 0, rgba(11, 13, 18, 0.14) 0 14px 34px 0;
++}
++.suite-ribbon-pop .rb-items { display: flex; align-items: center; flex-wrap: wrap; gap: 0.125rem; }
++.suite-ribbon-pop .rb-rows { height: auto; gap: 0.125rem; }
++@media (max-width: 600px) {
++  #panelHome.suite-ribbon { min-height: 5rem; padding-right: 0.25rem; }
++  #panelHome.suite-ribbon .rb-group { height: 4.75rem; }
++  #panelHome.suite-ribbon .rb-rows { height: 3.5rem; }
++  #panelHome.suite-ribbon.rb-labels-captions .rb-cap { display: none; }
++}
+diff --git a/webapp/src/suite_ribbon.mjs b/webapp/src/suite_ribbon.mjs
+new file mode 100644
+index 0000000..d3cbf51
+--- /dev/null
++++ b/webapp/src/suite_ribbon.mjs
+@@ -0,0 +1,301 @@
++/**
++ * The Suite ribbon renderer, shared in shape with Present and Sheets.
++ *
++ * Present's `webapp/ribbon.js` and OpenCalc's are the same shell: a model of
++ * tabs and groups, a group renderer that paints real controls in rows, an
++ * adaptive `fit()` that folds a group only when the band runs out of room, and
++ * CSS shared verbatim between the two editors. OpenDoc had none of that. Its
++ * Home tab was a patch that painted every group in its folded form, at every
++ * width, with wrapped labels and a caption row the CSS hid.
++ *
++ * This is that shell, cut down to the renderer: no command registry, no
++ * editor-specific state. Every control dispatches through the `dispatch(id)`
++ * callback the host supplies, so OpenDoc's own handlers and icons remain the
++ * single source of truth. Porting a future fix here fixes all three editors.
++ */
++const SVG_NS = 'http://www.w3.org/2000/svg';
++
++function h(tag, cls, text) {
++  const el = document.createElement(tag);
++  if (cls) el.className = cls;
++  if (text != null) el.textContent = text;
++  return el;
++}
++
++function icon(name, size) {
++  const svg = document.createElementNS(SVG_NS, 'svg');
++  svg.setAttribute('class', 'rb-ico');
++  svg.setAttribute('viewBox', '0 0 20 20');
++  svg.setAttribute('width', String(size));
++  svg.setAttribute('height', String(size));
++  svg.setAttribute('aria-hidden', 'true');
++  const use = document.createElementNS(SVG_NS, 'use');
++  // Names arrive either bare (`image_add`) or as a Doc href (`#fi-image_add`).
++  use.setAttribute('href', `#fi-${String(name).replace(/^#/, '').replace(/^fi-/, '')}`);
++  svg.appendChild(use);
++  return svg;
++}
++
++const caret = () => {
++  const el = icon('chevron_down', 10);
++  el.classList.add('rb-caret');
++  return el;
++};
++
++/** "Bold (Ctrl+B)" -> "Bold". */
++const shortLabel = (s) => s.replace(/\s*\(.*\)\s*$/, '');
++
++let openPop = null;
++
++function closePop() {
++  if (!openPop) return;
++  const { el, owner, items, group, restore } = openPop;
++  openPop = null;
++  el.remove();
++  owner.setAttribute('aria-expanded', 'false');
++  group.classList.remove('rb-fold-open');
++  restore(items);
++}
++
++function place(el, anchor) {
++  const r = anchor.getBoundingClientRect();
++  el.style.left = '0px';
++  el.style.top = '0px';
++  const width = el.offsetWidth;
++  const height = el.offsetHeight;
++  let left = r.left;
++  if (left + width > window.innerWidth - 4) left = Math.max(4, window.innerWidth - 4 - width);
++  let top = r.bottom + 2;
++  if (top + height > window.innerHeight - 4) {
++    top = r.top - 2 - height >= 4 ? r.top - 2 - height : Math.max(4, window.innerHeight - 4 - height);
++  }
++  el.style.left = `${Math.max(4, left)}px`;
++  el.style.top = `${top}px`;
++}
++
++function openPopover(owner, items, group, restore) {
++  closePop();
++  const el = h('div', 'popmenu suite-ribbon-pop');
++  el.setAttribute('role', 'menu');
++  el.appendChild(items);
++  document.body.appendChild(el);
++  place(el, owner);
++  owner.setAttribute('aria-expanded', 'true');
++  group.classList.add('rb-fold-open');
++  openPop = { el, owner, items, group, restore };
++  el.querySelector('button:not(:disabled)')?.focus({ preventScroll: true });
++}
++
++function originalIcon(original, fallback) {
++  const href = original?.querySelector('use')?.getAttribute('href');
++  return href || fallback || 'more_horizontal';
++}
++
++function control(item, dispatch) {
++  const original = document.getElementById(item.id);
++  const large = item.kind === 'large';
++  const button = h('button', `rb-btn rb-${large ? 'l' : 's'}`);
++  button.type = 'button';
++  button.dataset.cmd = item.id;
++  button.title = item.label;
++  button.setAttribute('aria-label', shortLabel(item.label));
++  button.appendChild(icon(item.icon || originalIcon(original), large ? 24 : 16));
++  if (large || item.text) {
++    button.appendChild(h('span', 'rb-label', shortLabel(item.label)));
++  }
++  if (item.text) button.classList.add('rb-text');
++  button.addEventListener('click', (event) => {
++    event.stopPropagation();
++    dispatch(item.id, button);
++  });
++  button.disabled = !!original?.disabled;
++  return button;
++}
++
++function combo(item, dispatch) {
++  const original = document.getElementById(item.id);
++  const wrap = h('div', 'rb-combo');
++  wrap.style.width = `${item.width || 96}px`;
++  // Some Doc combos are real inputs with their own listeners (font size). A
++  // proxy button cannot focus a display:none input, so show a live input that
++  // writes through and forwards the same events to the engine's control.
++  if (item.input) {
++    const input = h('input', 'rb-combo-input');
++    input.type = 'number';
++    input.min = '1';
++    input.max = '1638';
++    input.step = '0.5';
++    input.setAttribute('aria-label', item.label);
++    input.title = item.label;
++    input.placeholder = original?.placeholder || 'Size';
++    input.value = original?.value || '';
++    const forward = (type) => () => {
++      if (original) {
++        original.value = input.value;
++        original.dispatchEvent(new Event(type, { bubbles: true }));
++      }
++    };
++    input.addEventListener('input', forward('input'));
++    input.addEventListener('change', forward('change'));
++    input.disabled = !!original?.disabled;
++    wrap.appendChild(input);
++    return wrap;
++  }
++  const button = h('button', 'rb-combo-btn');
++  button.type = 'button';
++  button.dataset.cmd = item.id;
++  button.title = item.label;
++  button.setAttribute('aria-label', item.label);
++  button.setAttribute('aria-haspopup', 'listbox');
++  const value = h('span', 'rb-combo-val', item.value ? item.value(original) : '');
++  button.append(value, caret());
++  button.addEventListener('click', (event) => {
++    event.stopPropagation();
++    dispatch(item.id, button);
++  });
++  button.disabled = !!original?.disabled;
++  wrap.appendChild(button);
++  wrap.dataset.comboValue = item.id;
++  wrap._valueOf = item.value;
++  return wrap;
++}
++
++function rows(items, dispatch) {
++  const column = h('div', 'rb-rows');
++  column.dataset.rows = String(items.length);
++  for (const row of items) {
++    const line = h('div', 'rb-row');
++    for (const item of row) line.appendChild(render(item, dispatch));
++    column.appendChild(line);
++  }
++  return column;
++}
++
++function render(item, dispatch) {
++  if (Array.isArray(item)) return rows(item, dispatch);
++  return item.kind === 'combo' ? combo(item, dispatch) : control(item, dispatch);
++}
++
++function group(spec, dispatch) {
++  const root = h('div', 'rb-group sr-group');
++  root.setAttribute('role', 'group');
++  root.setAttribute('aria-label', spec.label);
++  root.dataset.fold = String(spec.fold ?? 99);
++
++  const items = h('div', 'rb-items sr-items');
++  for (const item of spec.items) items.appendChild(render(item, dispatch));
++
++  const caption = h('div', 'rb-cap sr-cap');
++  caption.appendChild(h('span', 'rb-cap-text', spec.label));
++
++  const folded = h('button', 'rb-btn rb-l rb-folded sr-fold');
++  folded.type = 'button';
++  folded.title = spec.label;
++  folded.setAttribute('aria-label', spec.label);
++  folded.setAttribute('aria-haspopup', 'true');
++  folded.setAttribute('aria-expanded', 'false');
++  folded.append(icon(spec.icon || 'more_horizontal', 24), h('span', 'rb-label', spec.label), caret());
++  folded.addEventListener('click', (event) => {
++    event.stopPropagation();
++    if (openPop && openPop.owner === folded) {
++      closePop();
++      return;
++    }
++    openPopover(folded, items, root, (moved) => root.insertBefore(moved, caption));
++  });
++  root.append(folded, items, caption);
++  return root;
++}
++
++/**
++ * Present's fit(): unfold everything, then fold the lowest-ranked groups until
++ * the band fits, then open again whichever now fit. A fold is a width
++ * decision, not a permanent state — this is the part the old Doc ribbon
++ * omitted, and why it sat collapsed on a 1200px window.
++ */
++function fit(host) {
++  if (!host) return;
++  for (const g of host.querySelectorAll('.rb-group.is-folded')) g.classList.remove('is-folded');
++  const groups = [...host.querySelectorAll('.rb-group')].sort((a, b) => Number(a.dataset.fold) - Number(b.dataset.fold));
++  const over = () => host.scrollWidth > host.clientWidth + 1;
++  for (const g of groups) {
++    if (!over()) break;
++    g.classList.add('is-folded');
++  }
++  for (const g of groups.filter((el) => el.classList.contains('is-folded')).reverse()) {
++    g.classList.remove('is-folded');
++    if (over()) g.classList.add('is-folded');
++  }
++}
++
++/** Keep control state honest: the engine owns disabled and pressed states. */
++function refresh(host) {
++  for (const button of host.querySelectorAll('button[data-cmd]')) {
++    const original = document.getElementById(button.dataset.cmd);
++    if (!original) continue;
++    if (button.disabled !== !!original.disabled) button.disabled = !!original.disabled;
++    const pressed = original.getAttribute('aria-pressed');
++    if (pressed != null) button.setAttribute('aria-pressed', pressed);
++    if (original.title) button.title = original.title;
++  }
++  for (const wrap of host.querySelectorAll('[data-combo-value]')) {
++    const original = document.getElementById(wrap.dataset.comboValue);
++    if (!original) continue;
++    const value = wrap.querySelector('.rb-combo-val');
++    const input = wrap.querySelector('.rb-combo-input');
++    // A font-name trigger is a button with its face in `title`; a font-size
++    // control is an input with its value in `value`. Use the model's reader.
++    const next = wrap._valueOf ? wrap._valueOf(original) : original.value;
++    if (value && value.textContent !== String(next ?? '')) value.textContent = String(next ?? '');
++    if (input && document.activeElement !== input && input.value !== original.value) input.value = original.value;
++  }
++}
++
++/**
++ * @param {{panel: Element, groups: Array, dispatch: (id:string, button:HTMLButtonElement)=>void}} spec
++ * @returns {{fit: ()=>void, refresh: ()=>void}}
++ */
++export function installSuiteRibbon({ panel, groups, dispatch }) {
++  // The boot re-enters this path more than once in a hosted frame. Installing
++  // twice would add a second full set of groups, squeeze every copy into a
++  // narrow flex slot and make fit() fold everything. One panel, one ribbon.
++  if (panel.dataset.suiteRibbon === '1') return { fit() {}, refresh() {} };
++  panel.dataset.suiteRibbon = '1';
++  for (const old of panel.querySelectorAll(':scope > .suite-ribbon-groups')) old.remove();
++  const host = h('div', 'suite-ribbon-groups');
++  for (const spec of groups) host.appendChild(group(spec, dispatch));
++  panel.classList.add('suite-ribbon', 'rb-labels-full', 'rb-labels-captions');
++  panel.prepend(host);
++
++  const fitNow = () => fit(host);
++  const refreshNow = () => refresh(host);
++  refreshNow();
++  fitNow();
++
++  // The panel is invisible while the boot splash and File page are up, so a
++  // first fit measures zero. Refit when the engine becomes ready and when the
++  // document lands, then on every real resize.
++  let queued = false;
++  const refit = () => {
++    if (queued) return;
++    queued = true;
++    requestAnimationFrame(() => { queued = false; refreshNow(); fitNow(); });
++  };
++  window.addEventListener('resize', refit, { passive: true });
++  document.addEventListener('input', refit, { passive: true });
++  document.addEventListener('change', refit, { passive: true });
++  new MutationObserver(refit).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
++  if (window.ResizeObserver) new ResizeObserver(refit).observe(panel);
++  requestAnimationFrame(refit);
++  setTimeout(refit, 400);
++  setTimeout(refit, 1500);
++
++  document.addEventListener('click', (event) => {
++    if (openPop && !event.target.closest('.suite-ribbon-pop') && !event.target.closest('.sr-fold')) closePop();
++  });
++  document.addEventListener('keydown', (event) => {
++    if (event.key === 'Escape' && openPop) { closePop(); event.stopPropagation(); }
++  });
++
++  return { fit: fitNow, refresh: refreshNow };
++}
