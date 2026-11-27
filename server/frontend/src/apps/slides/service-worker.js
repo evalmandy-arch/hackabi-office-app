@@ -212,9 +212,16 @@ const cacheFirst = async (event, type, cache) => {
 // match, not open: never create the cache for a user who doesn't pin
 const matchPinned = (request) => {
 	const key = canonicalMediaKey(request.url)
-	if (!key) return null
+	if (key) return caches.match(key, { cacheName: PINNED_CACHE_NAME }).catch(() => null)
 
-	return caches.match(key, { cacheName: PINNED_CACHE_NAME }).catch(() => null)
+	// The load-path API reads of a pinned presentation live here too. The
+	// expiring API cache can drop them after a day, but a pinned copy promises
+	// the presentation still opens offline.
+	const url = new URL(request.url)
+	if (url.pathname.startsWith('/api/method/')) {
+		return caches.match(request.url, { cacheName: PINNED_CACHE_NAME }).catch(() => null)
+	}
+	return null
 }
 
 const getPinnedResponse = async (event) => {
@@ -290,6 +297,9 @@ const getResponseForRequest = async (event, type, url) => {
 	if (type === 'shell') return getShellResponse(event)
 	if (type === 'suite-shell') return getSuiteShellResponse(event)
 	if (type === 'file') return getFileResponse(event)
+
+	const pinned = await getPinnedResponse(event)
+	if (pinned) return pinned
 
 	const cache = await openCache(API_CACHE_NAME)
 	if (!cache) return fetch(event.request)

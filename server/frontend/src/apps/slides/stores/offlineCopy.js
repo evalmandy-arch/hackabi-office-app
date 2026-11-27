@@ -135,7 +135,19 @@ const warmShellAndApi = async (id, loadOptions, signal) => {
 		() => {},
 	)
 	for (const { url, params } of presentationLoadRequests(id, loadOptions)) {
-		await frappeRequest({ url, method: 'GET', params }).catch(() => {})
+		const result = await frappeRequest({ url, method: 'GET', params }).catch(() => undefined)
+		if (result === undefined) continue
+		// Keep the exact same body the online client read, in the pinned cache
+		// the worker checks before its expiring API cache. A pinned copy must
+		// still open after the API cache's one-day sweep.
+		const key = `/api/method/${url}?${new URLSearchParams(params)}`
+		await (await openPinnedCache()).put(
+			key,
+			new Response(JSON.stringify({ message: result }), {
+				status: 200,
+				headers: { 'Content-Type': 'application/json' },
+			}),
+		).catch(() => {})
 	}
 }
 

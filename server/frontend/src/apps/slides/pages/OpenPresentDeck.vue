@@ -66,7 +66,9 @@ const props = defineProps<{ id: string; slug?: string }>()
 
 const frameEl = ref<HTMLIFrameElement | null>(null)
 
-const sandbox = 'allow-scripts allow-same-origin allow-modals'
+// The engine's Save As / Download a Copy / exports download through an anchor
+// inside the frame; Chromium needs this permission or they silently vanish.
+const sandbox = 'allow-scripts allow-same-origin allow-modals allow-downloads'
 
 const {
   loading,

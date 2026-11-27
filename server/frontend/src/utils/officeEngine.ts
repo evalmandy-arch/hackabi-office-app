@@ -111,6 +111,9 @@ export function useOfficeEngine(options: OfficeEngineOptions, frameEl: Ref<HTMLI
     timer: number
   } | null = null
 
+  /** One abortable gateway call per dock question, keyed by the frame's qid. */
+  const aiPending = new Map<string, AbortController>()
+
   /** Set while a reload is intentional, so the unload guard does not fight it. */
   let reloading = false
 
@@ -166,14 +169,15 @@ export function useOfficeEngine(options: OfficeEngineOptions, frameEl: Ref<HTMLI
   }
 
   function onMessage(event: MessageEvent): void {
-    // `frameEl` is assigned when the iframe is inserted. A message can only
-    // come from that iframe, so an unset ref (the frame booted before the
-    // ref committed) must not drop `ready` - that is the message the whole
-    // handshake waits for.
-    if (frameEl.value && event.source !== frameEl.value.contentWindow) return
+    // Only the editor frame may drive this page. Vue assigns the template ref
+    // when the iframe is mounted, before it can load a document, so requiring
+    // it here costs no `ready` message but closes the window where any
+    // same-origin window could spoof editor state before the ref existed.
+    const target = frameEl.value?.contentWindow
+    if (!target || event.source !== target) return
     if (event.origin !== window.location.origin) return
     const data = (event.data || {}) as EngineMessage
-    if (data.suite !== CHANNEL) return
+    if (data.suite !== CHANNEL || typeof data.type !== 'string') return
 
     switch (data.type) {
       case 'ready':
@@ -207,24 +211,50 @@ export function useOfficeEngine(options: OfficeEngineOptions, frameEl: Ref<HTMLI
         // The engine's AI dock asks us, never a provider directly. The host
         // resolves credentials and workflows, then answers with the same
         // OpenAI-shaped response the engine's adapters expect.
+        if (data.kind === 'cancel' && data.qid) {
+          const controller = aiPending.get(data.qid)
+          if (controller) {
+            aiPending.delete(data.qid)
+            controller.abort()
+          }
+          return
+        }
         if (data.kind !== 'request' || !data.qid || !data.request) return
         const qid = data.qid
+        const controller = new AbortController()
+        aiPending.set(qid, controller)
+        const answer = (payload: Record<string, unknown>) => {
+          // A cancellation removes the qid first; its late result is discarded
+          // instead of being posted for a question the dock no longer has.
+          if (aiPending.get(qid) !== controller) return
+          aiPending.delete(qid)
+          try {
+            post({ type: 'ai-provider.answer', qid, ...payload })
+          } catch {
+            // The frame left while the gateway was answering.
+          }
+        }
         void ai
-          .chat(data.request, String(data.purpose || 'chat'))
-          .then((response) => post({ type: 'ai-provider.answer', qid, response }))
+          .chat(data.request, String(data.purpose || 'chat'), controller.signal)
+          .then((response) => answer({ response }))
           .catch((cause: unknown) => {
-            const message = cause instanceof Error ? cause.message : 'The AI request failed.'
-            post({
-              type: 'ai-provider.answer',
-              qid,
-              error: { message },
+            if (controller.signal.aborted) return
+            answer({
+              error: { message: cause instanceof Error ? cause.message : 'The AI request failed.' },
               status: 500,
             })
           })
         return
       }
-      case 'ai-provider.cancel':
+      case 'ai-provider.cancel': {
+        if (!data.qid) return
+        const controller = aiPending.get(data.qid)
+        if (controller) {
+          aiPending.delete(data.qid)
+          controller.abort()
+        }
         return
+      }
       case 'bytes': {
         if (data.purpose === 'engine-save') {
           // The engine saved itself (QAT Save / Ctrl+S). Same bytes → same
@@ -489,6 +519,8 @@ export function useOfficeEngine(options: OfficeEngineOptions, frameEl: Ref<HTMLI
       window.clearTimeout(pendingBytes.timer)
       pendingBytes = null
     }
+    for (const controller of aiPending.values()) controller.abort()
+    aiPending.clear()
   }
 
   // Listen from setup time, not `onMounted`. A warm engine (its wasm and

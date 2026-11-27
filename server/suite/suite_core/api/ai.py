@@ -90,6 +90,23 @@ def execute(
 	}
 
 
+# Engine dock purposes are audit/routing labels, not all workflow ids. Map the
+# known ones onto the shared registry and send everything else through `chat`
+# instead of letting an arbitrary string become a "workflow".
+DOCK_WORKFLOWS = {
+    "chat": "chat",
+    "rewrite": "rewrite",
+    "draft": "chat",
+    "summarise": "summarise",
+    "translate": "translate",
+    "review": "review",
+    "comment": "chat",
+    "test": "chat",
+    "embed": "chat",
+    "plugin": "chat",
+}
+
+
 @frappe.whitelist()
 def chat(body: str, purpose: str = "chat") -> dict:
     """OpenAI-shaped completion for an embedded Office engine's AI dock.
@@ -101,8 +118,31 @@ def chat(body: str, purpose: str = "chat") -> dict:
         frappe.throw("Sign in to use AI tools.", frappe.PermissionError)
     payload = frappe.parse_json(body) if isinstance(body, str) else (body or {})
     messages = payload.get("messages") or []
-    if not isinstance(messages, list) or not messages:
-        frappe.throw("There is no AI request to run.", frappe.ValidationError)
+    if (
+        not isinstance(messages, list)
+        or not messages
+        or len(messages) > 60
+        or any(
+            not isinstance(item, dict)
+            or item.get("role") not in ("system", "user", "assistant")
+            or not isinstance(item.get("content"), str)
+            for item in messages
+        )
+    ):
+        frappe.throw("There is no valid AI request to run.", frappe.ValidationError)
+
+    workflow_id = DOCK_WORKFLOWS.get(str(purpose or "chat"), "chat")
+    workflow = workflows.get(workflow_id)
+    if not workflow:
+        frappe.throw("That AI workflow is not registered.", frappe.ValidationError)
+    size = sum(len(item["content"]) for item in messages)
+    if size > workflow["max_input"]:
+        frappe.throw("That document is too long for this AI request.", frappe.ValidationError)
+    # The dock builds a document-aware system message; only supply the central
+    # one when the caller did not, so the registry still owns the default.
+    if not any(item["role"] == "system" for item in messages):
+        messages = [{"role": "system", "content": workflow["system"]}, *messages]
+
     try:
         max_tokens = min(max(int(payload.get("max_completion_tokens") or 1600), 1), 4000)
     except (TypeError, ValueError):
@@ -111,7 +151,7 @@ def chat(body: str, purpose: str = "chat") -> dict:
     current = status()
     result = gateway.complete(
         messages,
-        workflow=purpose or "chat",
+        workflow=workflow_id,
         max_tokens=max_tokens,
         user=frappe.session.user,
         use_byok=bool(current.get("byok_set") and not current.get("configured")),

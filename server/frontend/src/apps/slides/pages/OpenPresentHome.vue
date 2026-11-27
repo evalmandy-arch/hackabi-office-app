@@ -44,7 +44,9 @@ const error = ref('')
 const loadingLabel = ref('Starting Slides...')
 const files = ref<any[]>([])
 
-const sandbox = 'allow-scripts allow-same-origin allow-modals'
+// Save As / Download a Copy / PDF and PNG exports use an anchor download in
+// the frame; without allow-downloads Chromium silently drops all of them.
+const sandbox = 'allow-scripts allow-same-origin allow-modals allow-downloads'
 const ENGINE_ROOT = '/assets/suite/unified/pptx'
 let observer: MutationObserver | null = null
 let injectTimer: number | null = null
@@ -72,7 +74,11 @@ async function resolveFrameSrc() {
 async function loadFiles() {
   try {
     const result = await call('suite.drive.api.office.list_files', { kind: 'slide', limit: 200 })
-    files.value = Array.isArray(result) ? result : []
+    // list_files covers every presentation-ish format, but document_info only
+    // accepts PPTX/PPTM. Offer only what the editor can actually open.
+    files.value = (Array.isArray(result) ? result : []).filter((file: any) =>
+      /\.(pptx|pptm)$/i.test(String(file?.file_name || file?.name || '')),
+    )
   } catch {
     files.value = []
   }
@@ -248,7 +254,14 @@ function onFrameLoad() {
 
   const pane = doc.querySelector('.rb-pane') || doc.body
   if (observer) observer.disconnect()
-  observer = new MutationObserver(() => injectDriveIntoOpenPane())
+  observer = new MutationObserver(() => {
+    if (!observer) return
+    // The injection rebuilds this same pane; watch our own writes would
+    // re-trigger the observer forever. Disconnect, inject, then re-arm.
+    observer.disconnect()
+    injectDriveIntoOpenPane()
+    observer.observe(pane, { childList: true, subtree: true })
+  })
   observer.observe(pane, { childList: true, subtree: true })
 }
 

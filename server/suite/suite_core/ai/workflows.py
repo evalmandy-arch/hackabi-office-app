@@ -8,6 +8,15 @@ the gateway enforces that list on every call.
 from __future__ import annotations
 
 WORKFLOWS = {
+	# The embedded Office docks chat about the open file. Their own system
+	# message carries the document context; this workflow is the central floor
+	# for limits, audit and tool permissions (none).
+	"chat": {
+		"label": "Ask in the editor",
+		"system": "Answer briefly and concretely about the open document.",
+		"max_input": 16000,
+		"tools": [],
+	},
 	"rewrite": {
 		"label": "Rewrite clearly",
 		"system": "Rewrite the text so it reads more clearly, keeping the meaning and tone.",

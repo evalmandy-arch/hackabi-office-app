@@ -65,12 +65,30 @@ export const ai = {
 
   clearKey: () => call('suite.suite_core.api.ai.clear_user_key') as Promise<AIStatus>,
 
-  /** Chat Completions proxy for the embedded Writer/Slides/Sheets AI docks. */
-  chat: (request: Record<string, unknown>, purpose = 'chat') =>
-    call('suite.suite_core.api.ai.chat', {
-      body: JSON.stringify(request),
-      purpose,
-    }) as Promise<Record<string, unknown>>,
+  /**
+   * Chat Completions proxy for the embedded Writer/Slides/Sheets AI docks.
+   * Uses fetch so a dock's Stop button can abort the request: `call()` has no
+   * signal support and kept generating (and billing) after the user cancelled.
+   */
+  chat: (request: Record<string, unknown>, purpose = 'chat', signal?: AbortSignal) =>
+    fetch('/api/method/suite.suite_core.api.ai.chat', {
+      method: 'POST',
+      credentials: 'include',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Frappe-CSRF-Token': (window as Window & { csrf_token?: string }).csrf_token || '',
+      },
+      body: JSON.stringify({ body: JSON.stringify(request), purpose }),
+      signal,
+    }).then(async (response) => {
+      const payload = (await response.json().catch(() => ({}))) as Record<string, unknown>
+      if (!response.ok || payload.exc) {
+        throw new Error(
+          String(payload.message || payload.exception || `The AI request failed (${response.status}).`),
+        )
+      }
+      return (payload.message || {}) as Record<string, unknown>
+    }),
 
   adminSettings: (values: {
     enabled: boolean
