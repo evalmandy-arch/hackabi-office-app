@@ -788,9 +788,9 @@ const minimizeMeeting = () => {
 	void enterPipNow()
 };
 
-// Diagnostic overlay: ?meetDebug=1, or automatically as soon as screen share
-// is tapped. The installed app has no address bar, so the share button is the
-// only way to reach diagnostics on the device that actually captures.
+// Diagnostic overlay: opt in with ?meetDebug=1. It used to open automatically
+// on share and on a stuck join while capture was being debugged; now that
+// native capture works, only an explicit URL flag shows it.
 const meetDebug = route.query.meetDebug === "1";
 const debugVisible = ref(meetDebug);
 const captureDebug = ref("");
@@ -895,23 +895,6 @@ const startDebugLoop = () => {
 	collectDebug();
 	debugTimer = window.setInterval(collectDebug, 250);
 };
-// A join that cannot reach the media server is the other case where the
-// person has no way to add ?meetDebug=1 on a phone. Show the panel by itself
-// once "Connecting…" has lasted long enough to be a real failure.
-let stuckJoinTimer: number | undefined;
-watch(sfuConnection.isConnecting, (connecting) => {
-	if (stuckJoinTimer !== undefined) {
-		window.clearTimeout(stuckJoinTimer);
-		stuckJoinTimer = undefined;
-	}
-	if (connecting && !debugVisible.value) {
-		stuckJoinTimer = window.setTimeout(() => {
-			stuckJoinTimer = undefined;
-			if (sfuConnection.isConnecting.value) startDebugLoop();
-		}, 8000);
-	}
-});
-
 // A meeting that was working and then sits on "Connecting…" is a stale
 // participant connection (the phone was suspended, the SFU dropped the room).
 // Retrying the transport alone can never recover it, so rebuild the socket and
@@ -973,7 +956,6 @@ watch(
 	{ immediate: true },
 );
 const startScreenShare = () => {
-	startDebugLoop();
 	void mediaControls.toggleScreenShare();
 };
 onMounted(() => {
@@ -981,7 +963,6 @@ onMounted(() => {
 });
 onUnmounted(() => {
 	if (debugTimer !== undefined) window.clearInterval(debugTimer);
-	if (stuckJoinTimer !== undefined) window.clearTimeout(stuckJoinTimer);
 	clearStallTimers();
 	document.removeEventListener("click", logTap, true);
 	document.removeEventListener("touchend", logTap, true);
