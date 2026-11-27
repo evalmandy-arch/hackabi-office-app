@@ -46,7 +46,7 @@ on:
         type: choice
         required: true
         default: both
-        options: [both, xlsx, pptx]
+        options: [both, xlsx, pptx, opendoc]
 
 permissions:
   contents: read
@@ -62,7 +62,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        engine: ${{ github.event.inputs.engine == 'xlsx' && fromJSON('["xlsx"]') || github.event.inputs.engine == 'pptx' && fromJSON('["pptx"]') || fromJSON('["xlsx","pptx"]') }}
+        engine: ${{ github.event.inputs.engine == 'xlsx' && fromJSON('["xlsx"]') || github.event.inputs.engine == 'pptx' && fromJSON('["pptx"]') || github.event.inputs.engine == 'opendoc' && fromJSON('["opendoc"]') || fromJSON('["xlsx","pptx"]') }}
 
     steps:
       - name: Checkout
@@ -96,6 +96,7 @@ jobs:
             ~/.cargo/git
             /tmp/opencalc-build/target
             /tmp/openpresent-build/target
+            /tmp/opendoc-build/target
           key: ${{ runner.os }}-cargo-${{ matrix.engine }}-${{ hashFiles('server/unified_office/upstreams/upstreams.lock.json') }}
           restore-keys: |
             ${{ runner.os }}-cargo-${{ matrix.engine }}-
@@ -106,6 +107,8 @@ jobs:
           set -e
           if [ "${{ matrix.engine }}" = "xlsx" ]; then
             bash scripts/build-opencalc.sh
+          elif [ "${{ matrix.engine }}" = "opendoc" ]; then
+            bash scripts/build-opendoc.sh
           else
             bash scripts/build-openpresent.sh
           fi
@@ -119,6 +122,8 @@ jobs:
           set -e
           if [ "${{ matrix.engine }}" = "xlsx" ]; then
             dir=suite/public/unified/xlsx; page=suite.html; wasm=pkg/casual_calc_wasm_bg.wasm
+          elif [ "${{ matrix.engine }}" = "opendoc" ]; then
+            dir=suite/public/unified/opendoc; page=editor.html; wasm=pkg/casual_doc_wasm_bg.wasm
           else
             dir=suite/public/unified/pptx; page=editor.html; wasm=pkg/casual_slide_wasm_bg.wasm
           fi
@@ -127,12 +132,14 @@ jobs:
           test -f "$dir/build-info.txt" || { echo "no build-info.txt"; exit 1; }
           # A `.wasm` served as octet-stream will not stream into the engine.
           grep -q 'suite-host.js' "$dir/$page" || { echo "$page does not load suite-host.js"; exit 1; }
-          # The AI dock is inside the engine and mounted by one tag; a tarball
-          # without it would install an editor with no assistant.
-          for f in ai/ai_init.mjs ai/ai_panel.mjs ai/ai_adapter.mjs ai/ai_dock.css; do
-            test -f "$dir/$f" || { echo "no $f"; exit 1; }
-          done
-          grep -q 'ai/ai_init.mjs' "$dir/editor.html" || { echo "editor.html does not mount the AI dock"; exit 1; }
+          # The AI dock is inside Calc and Present, mounted by one tag. OpenDoc
+          # owns its own dock, so this check does not apply to it.
+          if [ "${{ matrix.engine }}" != "opendoc" ]; then
+            for f in ai/ai_init.mjs ai/ai_panel.mjs ai/ai_adapter.mjs ai/ai_dock.css; do
+              test -f "$dir/$f" || { echo "no $f"; exit 1; }
+            done
+            grep -q 'ai/ai_init.mjs' "$dir/editor.html" || { echo "editor.html does not mount the AI dock"; exit 1; }
+          fi
           echo "$dir: $(find "$dir" -type f | wc -l) files"
           du -sh "$dir"
 
@@ -142,6 +149,8 @@ jobs:
           set -e
           if [ "${{ matrix.engine }}" = "xlsx" ]; then
             src=suite/public/unified/xlsx; out=dist-engines/opencalc
+          elif [ "${{ matrix.engine }}" = "opendoc" ]; then
+            src=suite/public/unified/opendoc; out=dist-engines/opendoc
           else
             src=suite/public/unified/pptx; out=dist-engines/openpresent
           fi
@@ -152,7 +161,7 @@ jobs:
       - name: Upload ${{ matrix.engine }}
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ matrix.engine == 'xlsx' && 'opencalc' || 'openpresent' }}
+          name: ${{ matrix.engine == 'xlsx' && 'opencalc' || matrix.engine == 'opendoc' && 'opendoc' || 'openpresent' }}
           path: server/dist-engines
           retention-days: 14
           if-no-files-found: error
