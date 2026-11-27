@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   pip: vi.fn(),
   onFrame: vi.fn(),
   onError: vi.fn(),
+  onStatus: vi.fn(),
 }))
 
 vi.mock('@/utils/native', () => ({
@@ -16,6 +17,7 @@ vi.mock('@/utils/native', () => ({
   nativeMeetEnterPictureInPicture: mocks.pip,
   onNativeScreenFrame: mocks.onFrame,
   onNativeScreenShareError: mocks.onError,
+  onNativeScreenShareStatus: mocks.onStatus,
 }))
 
 import { canScreenShare, screenShareHint } from './device'
@@ -90,7 +92,7 @@ describe('Meet mobile capabilities', () => {
     const starting = startNativeScreenShare(1000)
     window.setTimeout(() => onFrame?.('ZmFrZQ=='), 0)
 
-    await expect(starting).rejects.toThrow('blank screen frames')
+    await expect(starting).rejects.toThrow('no screen frames')
     expect(mocks.stop).toHaveBeenCalled()
   })
 

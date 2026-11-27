@@ -212,6 +212,14 @@ export function onNativeScreenShareError(handler: (message: string) => void): ()
   })
 }
 
+/** Stage markers from Android so a silent capture failure is diagnosable. */
+export function onNativeScreenShareStatus(handler: (stage: string) => void): () => void {
+  return listen(plugin('MeetNative'), 'screenShareStatus', (data) => {
+    const stage = (data as { stage?: string } | null)?.stage
+    if (stage) handler(stage)
+  })
+}
+
 /**
  * Register a native listener, tolerating a bridge that has none. Returns a
  * detach function so a repeated screen share does not stack listeners.

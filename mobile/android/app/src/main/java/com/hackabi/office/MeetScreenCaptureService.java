@@ -52,6 +52,7 @@ public class MeetScreenCaptureService extends Service {
     private Handler handler;
     private long lastEmitted;
     private boolean released;
+    private boolean announcedFirstFrame;
 
     @Override
     public void onCreate() {
@@ -67,6 +68,8 @@ public class MeetScreenCaptureService extends Service {
         }
         if (projection != null) return START_STICKY;
         released = false;
+        announcedFirstFrame = false;
+        MeetNativePlugin.emitStage("service_onstart");
 
         Intent data = intent == null ? null : intent.getParcelableExtra(EXTRA_PROJECTION_DATA);
         if (data == null) {
@@ -89,6 +92,7 @@ public class MeetScreenCaptureService extends Service {
                 fail("Android did not return a screen capture session");
                 return START_NOT_STICKY;
             }
+            MeetNativePlugin.emitStage("projection_created");
 
             thread = new HandlerThread("MeetScreenCapture");
             thread.start();
@@ -120,13 +124,14 @@ public class MeetScreenCaptureService extends Service {
                     "HackabiMeetCapture", width, height, metrics.densityDpi,
                     DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
                     imageReader.getSurface(), null, handler);
+            MeetNativePlugin.emitStage("display_created");
 
             // A projection can be created and still never mirror (for example
             // when the OS rejects the session silently). Without this the page
             // waits out its full timeout holding a live, frame-less track.
             handler.postDelayed(() -> {
                 if (lastEmitted == 0 && projection != null) {
-                    fail("Android produced no screen frames");
+                    fail("Android produced no screen frames (capture stopped after display_created)");
                 }
             }, 3000);
         } catch (Exception e) {
@@ -165,6 +170,10 @@ public class MeetScreenCaptureService extends Service {
             Bitmap frame = Bitmap.createBitmap(pixels, width, height, Bitmap.Config.ARGB_8888);
             ByteArrayOutputStream out = new ByteArrayOutputStream();
             frame.compress(Bitmap.CompressFormat.JPEG, 72, out);
+            if (!announcedFirstFrame) {
+                announcedFirstFrame = true;
+                MeetNativePlugin.emitStage("first_frame");
+            }
             MeetNativePlugin.emitFrame(Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP));
         } catch (Exception ignored) {
             // A dropped frame is harmless; the next one arrives in ~66ms.

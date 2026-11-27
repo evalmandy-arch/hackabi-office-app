@@ -18,6 +18,10 @@ import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
 
 import java.lang.ref.WeakReference;
+import java.util.Set;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.Collections;
+import java.util.IdentityHashMap;
 
 /**
  * Meet capabilities a WebView cannot provide on its own.
@@ -40,15 +44,42 @@ public class MeetNativePlugin extends Plugin {
     // last plugin instance loaded would send frames to another app task's
     // WebView when the suite runs in more than one Activity.
     private static WeakReference<MeetNativePlugin> sharing = new WeakReference<>(null);
+    // More than one WebView can be alive (launcher task + app tasks). A weak
+    // reference to "the last one that asked" used to be enough until the
+    // consent result was delivered to a different instance: frames and errors
+    // then went to a WebView that was not listening. Deliver to every live
+    // plugin instance; the page that is actually sharing is the only listener.
+    private static final CopyOnWriteArrayList<WeakReference<MeetNativePlugin>> instances =
+            new CopyOnWriteArrayList<>();
     private PluginCall pendingShare;
+
+    public MeetNativePlugin() {
+        instances.add(new WeakReference<>(this));
+    }
+
+    private static void notifyShareEvent(String event, JSObject data) {
+        Set<MeetNativePlugin> targets = Collections.newSetFromMap(new IdentityHashMap<MeetNativePlugin, Boolean>());
+        MeetNativePlugin owner = sharing.get();
+        if (owner != null) targets.add(owner);
+        for (WeakReference<MeetNativePlugin> ref : instances) {
+            MeetNativePlugin plugin = ref.get();
+            if (plugin != null) targets.add(plugin);
+        }
+        for (MeetNativePlugin plugin : targets) plugin.notifyListeners(event, data);
+    }
+
+    /** Progress marker so the page can say exactly where Android stopped. */
+    public static void emitStage(String stage) {
+        JSObject data = new JSObject();
+        data.put("stage", stage);
+        notifyShareEvent("screenShareStatus", data);
+    }
 
     /** Called by MeetScreenCaptureService for every captured frame. */
     public static void emitFrame(String jpegBase64) {
-        MeetNativePlugin plugin = sharing.get();
-        if (plugin == null) return;
         JSObject data = new JSObject();
         data.put("data", jpegBase64);
-        plugin.notifyListeners("screenFrame", data);
+        notifyShareEvent("screenFrame", data);
     }
 
     /**
@@ -57,11 +88,9 @@ public class MeetNativePlugin extends Plugin {
      * black tile.
      */
     public static void emitError(String message) {
-        MeetNativePlugin plugin = sharing.get();
-        if (plugin == null) return;
         JSObject data = new JSObject();
         data.put("message", message);
-        plugin.notifyListeners("screenShareError", data);
+        notifyShareEvent("screenShareError", data);
     }
 
     @PluginMethod
@@ -86,6 +115,10 @@ public class MeetNativePlugin extends Plugin {
             return;
         }
         pendingShare = call;
+        // Remember the WebView that asked before the system sheet takes over.
+        // The activity result is not guaranteed to land on this same instance.
+        sharing = new WeakReference<>(this);
+        emitStage("permission_requested");
         // Plugin methods run on Capacitor's plugin thread; the permission UI
         // must be started from the main thread.
         getBridge().executeOnMainThread(() ->
@@ -107,13 +140,22 @@ public class MeetNativePlugin extends Plugin {
         }
         // This callback runs on the instance whose WebView started the share.
         sharing = new WeakReference<>(this);
+        emitStage("permission_granted");
         Intent service = new Intent(getContext(), MeetScreenCaptureService.class);
         service.putExtra(MeetScreenCaptureService.EXTRA_PROJECTION_DATA, data);
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            getContext().startForegroundService(service);
-        } else {
-            getContext().startService(service);
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                getContext().startForegroundService(service);
+            } else {
+                getContext().startService(service);
+            }
+        } catch (Exception e) {
+            String reason = e.getClass().getSimpleName() + ": " + e.getMessage();
+            emitError("Screen capture could not start: " + reason);
+            call.reject(reason);
+            return;
         }
+        emitStage("service_started");
         JSObject ret = new JSObject();
         ret.put("started", true);
         call.resolve(ret);

@@ -12,6 +12,7 @@ import {
   nativeMeetStopScreenShare,
   onNativeScreenFrame,
   onNativeScreenShareError,
+  onNativeScreenShareStatus,
 } from '@/utils/native'
 
 const WIDTH = 960
@@ -46,12 +47,17 @@ let probeCallback: number | null = null
 let starting: Promise<MediaStream> | null = null
 let failPending: ((error: Error) => void) | null = null
 let detachErrorListener: (() => void) | null = null
+let detachStatusListener: (() => void) | null = null
 
 function bindNativeErrorListener(): void {
   detachErrorListener?.()
+  detachStatusListener?.()
   detachErrorListener = onNativeScreenShareError((message) => {
     debug.lastError = message
     failPending?.(new Error(message))
+  })
+  detachStatusListener = onNativeScreenShareStatus((stage) => {
+    debug.nativeStage = stage
   })
 }
 
@@ -64,6 +70,8 @@ export interface ScreenShareDebug {
   trackState: string
   lastPaintAt: number
   lastError: string
+  /** Last stage Android reported before going silent (permission/service/display/frame). */
+  nativeStage: string
   /** Brightest pixel read back from the stream we actually publish (-1 = no frame yet). */
   outPixels: number
   outWidth: number
@@ -81,6 +89,7 @@ let debug: ScreenShareDebug = {
   trackState: '',
   lastPaintAt: 0,
   lastError: '',
+  nativeStage: '',
   outPixels: -1,
   outWidth: 0,
   outHeight: 0,
@@ -296,6 +305,7 @@ async function startNativeScreenShareNow(timeoutMs: number): Promise<MediaStream
     trackState: '',
     lastPaintAt: 0,
     lastError: '',
+    nativeStage: '',
     outPixels: -1,
     outWidth: 0,
     outHeight: 0,
@@ -342,7 +352,7 @@ async function startNativeScreenShareNow(timeoutMs: number): Promise<MediaStream
         window.setTimeout(() => reject(new Error(
           seenPixels
             ? 'No screen frames arrived'
-            : 'Android sent blank screen frames. Check the screen-capture permission and try again.',
+            : `Android produced no screen frames (stage: ${debug.nativeStage || 'none'}). Check the screen-capture permission and try again.`,
         )), timeoutMs),
       ),
     ])
@@ -356,6 +366,8 @@ async function startNativeScreenShareNow(timeoutMs: number): Promise<MediaStream
 function cleanup(): void {
   detachErrorListener?.()
   detachErrorListener = null
+  detachStatusListener?.()
+  detachStatusListener = null
   stopStreamProbe()
   stream?.getTracks().forEach((track) => track.stop())
   stream = null
@@ -376,6 +388,7 @@ function cleanup(): void {
   failPending = null
   seenPixels = false
   lastPaintAt = 0
+  debug.nativeStage = ''
   debug.canvasAttached = false
   debug.trackState = ''
 }
