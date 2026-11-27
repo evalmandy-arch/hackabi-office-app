@@ -31,6 +31,12 @@ model_list:
 
 general_settings:
   master_key: os.environ/LITELLM_MASTER_KEY
+  # Only database users (email + password) may sign in to the admin UI.
+  # The initial admin account is moses@hackabi.com (proxy_admin).
+  disable_env_credential_login: true
+  # Only Proxy Admins may use the dashboard. The first SSO login for
+  # evalmandy@gmail.com is promoted via PROXY_ADMIN_ID in .env.ai.
+  ui_access_mode: "admin_only"
 
 litellm_settings:
   drop_params: true
