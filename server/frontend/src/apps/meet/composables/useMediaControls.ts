@@ -1387,6 +1387,8 @@ export function useMediaControls(deps: MediaControlsDeps): MediaControlsAPI {
 
 					const publication = await manager.publishScreenTrack(screenTrack);
 					if (!publication) {
+						lastScreenShareError =
+							"The screen track could not be published to the meeting server";
 						if (
 							mediaState.isScreenSharing &&
 							mediaState.screenShareStream === screenStream

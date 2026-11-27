@@ -836,6 +836,8 @@ onMounted(() => {
 				shareError: mediaControls.getScreenShareError(),
 				shareTrack: screenTrackInfo(),
 				shareClicks: mediaControls.getScreenShareClicks(),
+				sfuReady: sfuConnection.isSetupComplete.value,
+				sfuConnected: sfuConnection.sfuClient.isConnected(),
 				lastTap: lastTap.value,
 			});
 		}, 250);
