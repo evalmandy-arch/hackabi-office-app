@@ -878,6 +878,9 @@ const collectDebug = () => {
 		sfuReady: sfuConnection.isSetupComplete.value,
 		sfuConnected: sfuConnection.sfuClient.isConnected(),
 		connecting: sfuConnection.isConnecting.value,
+		joining: sfuConnection.joining.value,
+		lifecycle: sfuConnection.lifecycleState.value,
+		recovery: sfuConnection.recoveryTimeline.value.slice(-4),
 		inPreview: connectionState.isInPreview,
 		joinError: connectionState.connectionError || "",
 		videos: scanVideos(),
@@ -908,6 +911,67 @@ watch(sfuConnection.isConnecting, (connecting) => {
 		}, 8000);
 	}
 });
+
+// A meeting that was working and then sits on "Connecting…" is a stale
+// participant connection (the phone was suspended, the SFU dropped the room).
+// Retrying the transport alone can never recover it, so rebuild the socket and
+// room once, and only then offer the explicit Try Again path.
+const wasConnectedBefore = ref(false);
+watch(
+	sfuConnection.isSetupComplete,
+	(ready) => {
+		if (ready) wasConnectedBefore.value = true;
+	},
+	{ immediate: true },
+);
+let stallRecoveryTimer: number | undefined;
+let stallFailureTimer: number | undefined;
+let stallRecoveryAttempted = false;
+const clearStallTimers = () => {
+	if (stallRecoveryTimer !== undefined) {
+		window.clearTimeout(stallRecoveryTimer);
+		stallRecoveryTimer = undefined;
+	}
+	if (stallFailureTimer !== undefined) {
+		window.clearTimeout(stallFailureTimer);
+		stallFailureTimer = undefined;
+	}
+};
+watch(
+	[sfuConnection.isConnecting, sfuConnection.isSetupComplete],
+	([connecting, ready]) => {
+		if (ready) {
+			stallRecoveryAttempted = false;
+		}
+		if (
+			!connecting ||
+			ready ||
+			!wasConnectedBefore.value ||
+			showPreview.value ||
+			hasConnectionError.value
+		) {
+			clearStallTimers();
+			return;
+		}
+		if (stallRecoveryTimer !== undefined || stallRecoveryAttempted) return;
+		stallRecoveryTimer = window.setTimeout(() => {
+			stallRecoveryTimer = undefined;
+			if (!sfuConnection.isConnecting.value || sfuConnection.isSetupComplete.value) return;
+			stallRecoveryAttempted = true;
+			void sfuConnection.recoverConnection("stuck_connecting").finally(() => {
+				if (!sfuConnection.isConnecting.value) return;
+				stallFailureTimer = window.setTimeout(() => {
+					stallFailureTimer = undefined;
+					if (sfuConnection.isConnecting.value && !sfuConnection.isSetupComplete.value) {
+						connectionState.connectionError =
+							"The meeting connection stalled. Tap Try Again to rejoin.";
+					}
+				}, 20000);
+			});
+		}, 20000);
+	},
+	{ immediate: true },
+);
 const startScreenShare = () => {
 	startDebugLoop();
 	void mediaControls.toggleScreenShare();
@@ -918,6 +982,7 @@ onMounted(() => {
 onUnmounted(() => {
 	if (debugTimer !== undefined) window.clearInterval(debugTimer);
 	if (stuckJoinTimer !== undefined) window.clearTimeout(stuckJoinTimer);
+	clearStallTimers();
 	document.removeEventListener("click", logTap, true);
 	document.removeEventListener("touchend", logTap, true);
 });
