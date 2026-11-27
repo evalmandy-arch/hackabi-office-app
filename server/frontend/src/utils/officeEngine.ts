@@ -1,6 +1,8 @@
 import { call, toast } from 'frappe-ui'
 import { computed, ref, type Ref } from 'vue'
 
+import { ai } from '@/utils/ai'
+
 /**
  * The host half of a Suite Office engine frame.
  *
@@ -56,6 +58,13 @@ interface EngineMessage {
    *  Save/QAT/Ctrl+S path coming back to the host, not a response to a
    *  Suite-initiated `save` request. */
   purpose?: 'engine-save'
+  /** AI provider channel (same shape the engines use with a desktop host). */
+  qid?: string
+  kind?: 'request' | 'cancel'
+  request?: Record<string, unknown>
+  response?: Record<string, unknown>
+  status?: number
+  error?: { message?: string }
 }
 
 const CHANNEL = 'suiteOffice'
@@ -190,6 +199,28 @@ export function useOfficeEngine(options: OfficeEngineOptions, frameEl: Ref<HTMLI
         // reports a failed command and the page stays usable.
         if (!ready.value) error.value = data.message || 'The editor could not start.'
         else if (data.message) toast.error(data.message)
+        return
+      case 'ai-provider': {
+        // The engine's AI dock asks us, never a provider directly. The host
+        // resolves credentials and workflows, then answers with the same
+        // OpenAI-shaped response the engine's adapters expect.
+        if (data.kind !== 'request' || !data.qid || !data.request) return
+        const qid = data.qid
+        void ai
+          .chat(data.request, String(data.purpose || 'chat'))
+          .then((response) => post({ type: 'ai-provider.answer', qid, response }))
+          .catch((cause: unknown) => {
+            const message = cause instanceof Error ? cause.message : 'The AI request failed.'
+            post({
+              type: 'ai-provider.answer',
+              qid,
+              error: { message },
+              status: 500,
+            })
+          })
+        return
+      }
+      case 'ai-provider.cancel':
         return
       case 'bytes': {
         if (data.purpose === 'engine-save') {

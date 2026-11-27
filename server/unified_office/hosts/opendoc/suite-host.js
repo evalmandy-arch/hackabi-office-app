@@ -56,6 +56,38 @@
     }
   }
 
+  // AI host channel: the engine's dock asks Suite, which owns the key and the
+  // workflow. No key, prompt or document text is stored in this frame.
+  const aiWaiting = new Map()
+  let aiCounter = 0
+  function aiAsk(request, options = {}) {
+    const qid = `ai-provider:${++aiCounter}`
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        if (aiWaiting.delete(qid)) reject(new Error('timeout'))
+      }, 120000)
+      aiWaiting.set(qid, { resolve, reject, timer })
+      options.signal?.addEventListener?.('abort', () => {
+        if (!aiWaiting.delete(qid)) return
+        clearTimeout(timer)
+        post({ type: 'ai-provider', qid, kind: 'cancel', request: null })
+        const error = new Error('aborted')
+        error.name = 'AbortError'
+        reject(error)
+      }, { once: true })
+      post({ type: 'ai-provider', qid, kind: 'request', request, purpose: options.purpose || 'chat' })
+    })
+  }
+  function aiAnswer(data) {
+    const id = String(data.qid || '')
+    const waiting = aiWaiting.get(id)
+    if (!waiting) return
+    aiWaiting.delete(id)
+    clearTimeout(waiting.timer)
+    if (data.error) waiting.resolve({ error: data.error, status: data.status || 0 })
+    else waiting.resolve(data.response || null)
+  }
+
   function postReady() {
     if (readyPosted) return
     readyPosted = true
@@ -79,6 +111,7 @@
 
   function bind() {
     if (!session) return
+    session.aiProvider = aiAsk
     session.on('change', (event) => {
       post({ type: 'dirty', dirty: !!event?.detail?.dirty })
     })
@@ -125,6 +158,7 @@
   window.addEventListener('message', (event) => {
     if (event.source !== frame || event.origin !== ORIGIN) return
     if (!event.data || event.data.suite !== CHANNEL) return
+    if (event.data.type === 'ai-provider.answer') { aiAnswer(event.data); return }
     if (!engineReady) {
       queued.push(event)
       return

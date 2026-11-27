@@ -65,6 +65,13 @@ export const ai = {
 
   clearKey: () => call('suite.suite_core.api.ai.clear_user_key') as Promise<AIStatus>,
 
+  /** Chat Completions proxy for the embedded Writer/Slides/Sheets AI docks. */
+  chat: (request: Record<string, unknown>, purpose = 'chat') =>
+    call('suite.suite_core.api.ai.chat', {
+      body: JSON.stringify(request),
+      purpose,
+    }) as Promise<Record<string, unknown>>,
+
   adminSettings: (values: {
     enabled: boolean
     gateway_url?: string

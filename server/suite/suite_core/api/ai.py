@@ -91,6 +91,47 @@ def execute(
 
 
 @frappe.whitelist()
+def chat(body: str, purpose: str = "chat") -> dict:
+    """OpenAI-shaped completion for an embedded Office engine's AI dock.
+
+    The editor sends a Chat Completions body; the key and the workflow stay on
+    this side. No prompt or document text is logged — only metadata.
+    """
+    if frappe.session.user == "Guest":
+        frappe.throw("Sign in to use AI tools.", frappe.PermissionError)
+    payload = frappe.parse_json(body) if isinstance(body, str) else (body or {})
+    messages = payload.get("messages") or []
+    if not isinstance(messages, list) or not messages:
+        frappe.throw("There is no AI request to run.", frappe.ValidationError)
+    try:
+        max_tokens = min(max(int(payload.get("max_completion_tokens") or 1600), 1), 4000)
+    except (TypeError, ValueError):
+        max_tokens = 1600
+
+    current = status()
+    result = gateway.complete(
+        messages,
+        workflow=purpose or "chat",
+        max_tokens=max_tokens,
+        user=frappe.session.user,
+        use_byok=bool(current.get("byok_set") and not current.get("configured")),
+    )
+    return {
+        "id": "suite-ai",
+        "object": "chat.completion",
+        "model": result["model"],
+        "choices": [
+            {
+                "index": 0,
+                "message": {"role": "assistant", "content": result["text"]},
+                "finish_reason": "stop",
+            }
+        ],
+        "usage": result.get("usage") or {},
+    }
+
+
+@frappe.whitelist()
 def admin_settings(
 	enabled: int = None,
 	gateway_url: str = None,

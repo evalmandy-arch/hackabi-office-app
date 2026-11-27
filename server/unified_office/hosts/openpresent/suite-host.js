@@ -48,6 +48,39 @@
 
   const CHANNEL = 'suiteOffice'
   const ORIGIN = location.origin
+  globalThis.suiteAiProvider = aiAsk
+  // AI host channel: the engine's dock asks Suite, which owns the key and the
+  // workflow. No key, prompt or document text is stored in this frame.
+  const aiWaiting = new Map()
+  let aiCounter = 0
+  function aiAsk(request, options = {}) {
+    const qid = `ai-provider:${++aiCounter}`
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        if (aiWaiting.delete(qid)) reject(new Error('timeout'))
+      }, 120000)
+      aiWaiting.set(qid, { resolve, reject, timer })
+      options.signal?.addEventListener?.('abort', () => {
+        if (!aiWaiting.delete(qid)) return
+        clearTimeout(timer)
+        post({ type: 'ai-provider', qid, kind: 'cancel', request: null })
+        const error = new Error('aborted')
+        error.name = 'AbortError'
+        reject(error)
+      }, { once: true })
+      post({ type: 'ai-provider', qid, kind: 'request', request, purpose: options.purpose || 'chat' })
+    })
+  }
+  function aiAnswer(data) {
+    const id = String(data.qid || '')
+    const waiting = aiWaiting.get(id)
+    if (!waiting) return
+    aiWaiting.delete(id)
+    clearTimeout(waiting.timer)
+    if (data.error) waiting.resolve({ error: data.error, status: data.status || 0 })
+    else waiting.resolve(data.response || null)
+  }
+
   const PACKAGE_TYPES = new Set(['pptx', 'pptm'])
 
   /** The name this frame opened, and the only name it may upload. */
@@ -164,6 +197,7 @@
     if (event.origin !== ORIGIN) return
     const data = event.data
     if (!data || data.suite !== CHANNEL) return
+  if (data.type === 'ai-provider.answer') { aiAnswer(data); return }
 
     const run = async () => {
       switch (data.type) {
