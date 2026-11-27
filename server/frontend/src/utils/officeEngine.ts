@@ -192,6 +192,9 @@ export function useOfficeEngine(options: OfficeEngineOptions, frameEl: Ref<HTMLI
         return
       case 'error':
         if (pendingBytes) {
+          // The request is settled now; its 180 s timer must not survive to
+          // null out a *later* save while that one is still in flight.
+          window.clearTimeout(pendingBytes.timer)
           pendingBytes.reject(new Error(data.message || 'The editor failed.'))
           pendingBytes = null
         }
@@ -231,6 +234,7 @@ export function useOfficeEngine(options: OfficeEngineOptions, frameEl: Ref<HTMLI
         }
         const waiting = pendingBytes
         pendingBytes = null
+        if (waiting) window.clearTimeout(waiting.timer)
         if (!waiting || !data.bytes) return
         waiting.resolve({
           bytes: data.bytes,
@@ -303,7 +307,9 @@ export function useOfficeEngine(options: OfficeEngineOptions, frameEl: Ref<HTMLI
   async function writeEngineSave(data: EngineMessage): Promise<void> {
     if (!data.bytes) return
     try {
-      await writeBytes(data.bytes, String(data.format || 'xlsx'))
+      // A frame that omits the format gets this editor's own format, never the
+      // Sheets extension hardcoded here when Writer/Present were added.
+      await writeBytes(data.bytes, String(data.format || options.formats[0]))
       try {
         post({ type: 'saved', ok: true })
       } catch {

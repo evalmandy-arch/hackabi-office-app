@@ -1,7 +1,10 @@
 // shared by the service worker, so nothing here may import app modules
 export const MEDIA_CACHE_NAME = 'slides-media'
 export const API_CACHE_NAME = 'slides-api'
-export const ASSETS_CACHE_NAME = 'slides-assets'
+// Engine host scripts and the AI dock are patched in place at the same URL;
+// bump this name when they change so browsers do not keep the old modules for
+// the cache's full 30-day lifetime.
+export const ASSETS_CACHE_NAME = 'slides-assets-v2'
 export const SHELL_CACHE_NAME = 'slides-shell'
 export const PINNED_CACHE_NAME = 'slides-pinned'
 

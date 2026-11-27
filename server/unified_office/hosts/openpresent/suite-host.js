@@ -36,7 +36,7 @@
 //   frame → parent  { suite: 'suiteOffice', type: 'ready' }
 //                   { suite: 'suiteOffice', type: 'opened', name }
 //                   { suite: 'suiteOffice', type: 'dirty', dirty }
-//                   { suite: 'suiteOffice', type: 'bytes', bytes, name, format }
+//                   { suite: 'suiteOffice', type: 'bytes', bytes, name, format, purpose }
 //                   { suite: 'suiteOffice', type: 'notice', message }
 //                   { suite: 'suiteOffice', type: 'error', message }
 
@@ -91,6 +91,8 @@
   let lastSavedEdits = Number.NaN
   /** The edit counter as it stood when the bytes left; Drive confirms later. */
   let pendingSavedEdits = Number.NaN
+  /** In-engine Save stays pending until the host says the write landed. */
+  let pendingSave = null
   let engine = null
   /** The engine is usable, so `ready` can be answered at any time. */
   let engineReady = false
@@ -183,12 +185,19 @@
       pendingSavedEdits = engine && typeof engine.editsNow === 'function'
         ? engine.editsNow()
         : Number.NaN
-      post({ type: 'bytes', bytes: buffer, name: label, format: kind }, [buffer])
+      post({ type: 'bytes', bytes: buffer, name: label, format: kind, purpose: 'engine-save' }, [buffer])
       // Dirty is settled by the host's `saved` answer: the bytes leaving this
       // page is not the same thing as Drive having them, and a frame that says
       // "saved" before the write lands is lying about the one thing that
-      // matters.
-      return Promise.resolve(label)
+      // matters. Without `purpose` the host treated these bytes as a reply to
+      // a save it never asked for and silently discarded them.
+      return new Promise((resolve) => {
+        const timer = setTimeout(() => {
+          if (pendingSave?.resolve === resolve) pendingSave = null
+          resolve(label)
+        }, 180000)
+        pendingSave = { resolve, timer, label }
+      })
     },
   }
 
@@ -236,6 +245,12 @@
             else adoptBaseline()
           }
           pendingSavedEdits = Number.NaN
+          if (pendingSave) {
+            const { resolve, timer, label } = pendingSave
+            pendingSave = null
+            clearTimeout(timer)
+            resolve(label)
+          }
           return
         case 'command':
           if (engine && typeof data.id === 'string') await engine.runCommand(data.id)

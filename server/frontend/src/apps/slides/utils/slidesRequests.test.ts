@@ -26,7 +26,9 @@ describe('getRequestType', () => {
 		['a slides api call from a slides page', request('/api/method/suite.slides.api.presentation.get'), undefined, 'api'],
 		['the presentation doc through the generic client', request('/api/method/frappe.client.get?doctype=Presentation&name=p1'), undefined, 'api'],
 		['another doctype through the generic client', request('/api/method/frappe.client.get?doctype=File'), undefined, 'other'],
-		['a slides api call from a drive referrer and unknown client', request('/api/method/suite.slides.api.presentation.get', { referrer: `${ORIGIN}/drive` }), undefined, 'other'],
+		// Every Suite read API is cached for the whole shell now, not just the
+		// ones a slides client state happens to know about.
+		['a slides api call from a drive referrer and unknown client', request('/api/method/suite.slides.api.presentation.get', { referrer: `${ORIGIN}/drive` }), undefined, 'api'],
 		['a bundle chunk from a slides page', request(bundleChunk), undefined, 'asset'],
 		['a bundle chunk from a slides page that has left', request(bundleChunk), 'left', 'asset'],
 		['a bundle chunk from a drive referrer that entered slides', request(bundleChunk, { referrer: `${ORIGIN}/drive` }), 'entered', 'asset'],

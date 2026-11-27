@@ -227,7 +227,9 @@ describe('saveOfflineCopy', () => {
 	})
 
 	it('surfaces a ledger write failure, so the button can report it', async () => {
-		const setItem = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+		// The test shim supplies its own Storage object, so spy on the instance
+		// the source actually calls, not jsdom's prototype.
+		const setItem = vi.spyOn(localStorage, 'setItem').mockImplementation(() => {
 			throw new DOMException('full', 'QuotaExceededError')
 		})
 

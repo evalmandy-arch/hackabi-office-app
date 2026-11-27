@@ -18,7 +18,7 @@
 //   frame → parent  { suite: 'suiteOffice', type: 'ready' }
 //                   { suite: 'suiteOffice', type: 'opened', name }
 //                   { suite: 'suiteOffice', type: 'dirty', dirty }
-//                   { suite: 'suiteOffice', type: 'bytes', bytes, name, format }
+//                   { suite: 'suiteOffice', type: 'bytes', bytes, name, format, purpose? }
 //                   { suite: 'suiteOffice', type: 'notice', message }
 //                   { suite: 'suiteOffice', type: 'error', message }
 //
@@ -114,6 +114,25 @@
     session.aiProvider = aiAsk
     session.on('change', (event) => {
       post({ type: 'dirty', dirty: !!event?.detail?.dirty })
+    })
+    // With `?hostIo=1`, the engine's own File ▸ Save / Ctrl+S sends the bytes
+    // here instead of downloading them and marks the document clean. Forward
+    // them as an engine-save so Drive gets them; dropping this event lost the
+    // edit while the engine honestly believed it was saved. An *export* is a
+    // copy and must never overwrite the open document.
+    session.on('export-bytes', (event) => {
+      const detail = event?.detail || {}
+      if (detail.intent !== 'save' || !detail.bytes) return
+      const raw = String(detail.format || '')
+      const format = FORMATS[raw] || raw || 'docx'
+      const bytes = owned(detail.bytes)
+      post({
+        type: 'bytes',
+        purpose: 'engine-save',
+        bytes,
+        name: String(detail.name || fileName || 'document.docx'),
+        format,
+      }, [bytes])
     })
     session.on('error', (event) => {
       post({ type: 'error', message: event?.detail?.message || 'The editor reported an error.' })

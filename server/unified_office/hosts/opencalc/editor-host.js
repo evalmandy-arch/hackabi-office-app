@@ -55,6 +55,40 @@ const ORIGIN = location.origin
 const frame = window.parent
 const framed = frame !== window
 
+// AI host channel. The engine's dock lives in this page — not in suite.html —
+// so the provider the Suite page lends has to be installed HERE. Without it
+// `createAiProviders` sees no host function and every AI command is dead.
+const aiWaiting = new Map()
+let aiCounter = 0
+function aiAsk(request, options = {}) {
+  const qid = `ai-provider:${++aiCounter}`
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      if (aiWaiting.delete(qid)) reject(new Error('timeout'))
+    }, 120000)
+    aiWaiting.set(qid, { resolve, reject, timer })
+    options.signal?.addEventListener?.('abort', () => {
+      if (!aiWaiting.delete(qid)) return
+      clearTimeout(timer)
+      post({ type: 'ai-provider', qid, kind: 'cancel', request: null })
+      const error = new Error('aborted')
+      error.name = 'AbortError'
+      reject(error)
+    }, { once: true })
+    post({ type: 'ai-provider', qid, kind: 'request', request, purpose: options.purpose || 'chat' })
+  })
+}
+function aiAnswer(data) {
+  const id = String(data.qid || '')
+  const waiting = aiWaiting.get(id)
+  if (!waiting) return
+  aiWaiting.delete(id)
+  clearTimeout(waiting.timer)
+  if (data.error) waiting.resolve({ error: data.error, status: data.status || 0 })
+  else waiting.resolve(data.response || null)
+}
+if (framed) globalThis.suiteAiProvider = aiAsk
+
 /** One host save at a time — they always ride the engine's `doSaveNative`. */
 let hostSaveResolve = null
 const hostSaveListeners = []
@@ -511,6 +545,7 @@ if (framed) {
     if (event.origin !== ORIGIN) return
     const data = event.data
     if (!data || data.suite !== CHANNEL) return
+    if (data.type === 'ai-provider.answer') { aiAnswer(data); return }
     const handler = HANDLERS[data.type]
     if (!handler) return
     handler(data).catch((cause) => {
