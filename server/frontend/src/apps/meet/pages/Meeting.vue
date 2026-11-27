@@ -284,7 +284,7 @@
 
 			<pre
 				v-if="meetDebug"
-				class="fixed bottom-20 left-2 z-[90] max-w-[95vw] rounded-6 bg-black/80 p-2 text-[10px] text-white"
+				class="pointer-events-none fixed left-2 top-2 z-[90] max-w-[95vw] rounded-6 bg-black/80 p-2 text-[10px] text-white"
 			>{{ captureDebug }}</pre>
 
 			<StatsForNerdsOverlay v-if="showStatsForNerds" />
