@@ -813,6 +813,47 @@ const screenTrackInfo = () => {
 		settings: typeof track.getSettings === "function" ? track.getSettings() : null,
 	};
 };
+const scanVideos = () => {
+	const probe = document.createElement("canvas");
+	probe.width = 16;
+	probe.height = 9;
+	const probeCtx = probe.getContext("2d", { willReadFrequently: true });
+	return Array.from(document.querySelectorAll("video"))
+		.slice(0, 8)
+		.map((video, index) => {
+			const track = video.srcObject?.getVideoTracks?.()[0];
+			let pixels = -1;
+			if (probeCtx && video.videoWidth && video.videoHeight) {
+				try {
+					probeCtx.drawImage(video, 0, 0, 16, 9);
+					const data = probeCtx.getImageData(0, 0, 16, 9).data;
+					let max = 0;
+					for (let i = 0; i < data.length; i += 4) {
+						max = Math.max(max, data[i], data[i + 1], data[i + 2]);
+					}
+					pixels = max;
+				} catch {
+					pixels = -2;
+				}
+			}
+			return {
+				index,
+				id: video.id || (video.dataset.participantId ?? ""),
+				vw: video.videoWidth,
+				vh: video.videoHeight,
+				paused: video.paused,
+				ended: video.ended,
+				track: track
+					? {
+							state: track.readyState,
+							muted: track.muted,
+							enabled: track.enabled,
+						}
+					: null,
+				pixels,
+			};
+		});
+};
 const logTap = (event: MouseEvent | TouchEvent) => {
 	if (!meetDebug) return;
 	const target = event.target as HTMLElement | null;
@@ -838,6 +879,7 @@ onMounted(() => {
 				shareClicks: mediaControls.getScreenShareClicks(),
 				sfuReady: sfuConnection.isSetupComplete.value,
 				sfuConnected: sfuConnection.sfuClient.isConnected(),
+				videos: scanVideos(),
 				lastTap: lastTap.value,
 			});
 		}, 250);
