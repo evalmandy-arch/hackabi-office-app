@@ -46,7 +46,7 @@ jobs:
         include:
           - flavor: office
             application_id: org.hackabi.suite
-            min_version_code: 11
+            min_version_code: 12
             apk_path: mobile/android/app/build/outputs/apk/office/release/app-office-release.apk
             asset: HomeOffice-debug.apk
             artifact: home-office-office-release

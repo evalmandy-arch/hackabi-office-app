@@ -51,6 +51,19 @@ public class MeetNativePlugin extends Plugin {
         plugin.notifyListeners("screenFrame", data);
     }
 
+    /**
+     * Capture could not start (or stopped). Without this the page keeps a live
+     * canvas track that never receives a frame, which remote peers see as a
+     * black tile.
+     */
+    public static void emitError(String message) {
+        MeetNativePlugin plugin = sharing.get();
+        if (plugin == null) return;
+        JSObject data = new JSObject();
+        data.put("message", message);
+        plugin.notifyListeners("screenShareError", data);
+    }
+
     @PluginMethod
     public void screenShareSupported(PluginCall call) {
         JSObject ret = new JSObject();

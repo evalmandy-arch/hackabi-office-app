@@ -204,19 +204,45 @@ export function onNativeScreenFrame(handler: (base64: string) => void): void {
   })
 }
 
-/** Register a native listener, tolerating a bridge that has none. */
+/** Capture failed or was stopped by the system, with a reason for the UI. */
+export function onNativeScreenShareError(handler: (message: string) => void): () => void {
+  return listen(plugin('MeetNative'), 'screenShareError', (data) => {
+    const message = (data as { message?: string } | null)?.message
+    if (message) handler(message)
+  })
+}
+
+/**
+ * Register a native listener, tolerating a bridge that has none. Returns a
+ * detach function so a repeated screen share does not stack listeners.
+ */
 function listen(
   target: NativePlugin | null,
   event: string,
   handler: (data: unknown) => void,
-) {
+): () => void {
+  let handle: Promise<ListenerHandle> | ListenerHandle | undefined
   try {
-    const handle = target?.addListener?.(event, handler)
+    handle = target?.addListener?.(event, handler)
     if (handle && typeof (handle as Promise<ListenerHandle>).catch === 'function') {
       void (handle as Promise<ListenerHandle>).catch(() => {})
     }
   } catch {
     /* older bridge: the listener is simply absent */
+    return () => {}
+  }
+  return () => {
+    try {
+      if (handle && typeof (handle as ListenerHandle).remove === 'function') {
+        void (handle as ListenerHandle).remove()
+      } else if (handle && typeof (handle as Promise<ListenerHandle>).then === 'function') {
+        void (handle as Promise<ListenerHandle>)
+          .then((resolved) => resolved?.remove?.())
+          .catch(() => {})
+      }
+    } catch {
+      /* the page is going away; the bridge cleans up with it */
+    }
   }
 }
 

@@ -51,6 +51,7 @@ public class MeetScreenCaptureService extends Service {
     private HandlerThread thread;
     private Handler handler;
     private long lastEmitted;
+    private boolean released;
 
     @Override
     public void onCreate() {
@@ -65,6 +66,7 @@ public class MeetScreenCaptureService extends Service {
             return START_NOT_STICKY;
         }
         if (projection != null) return START_STICKY;
+        released = false;
 
         Intent data = intent == null ? null : intent.getParcelableExtra(EXTRA_PROJECTION_DATA);
         if (data == null) {
@@ -74,10 +76,34 @@ public class MeetScreenCaptureService extends Service {
         try {
             // Android 14+ requires the foreground service of type
             // mediaProjection to be running before MediaProjection is obtained.
-            startForeground(NOTIFICATION_ID, notification());
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                startForeground(NOTIFICATION_ID, notification(),
+                        android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION);
+            } else {
+                startForeground(NOTIFICATION_ID, notification());
+            }
             MediaProjectionManager manager =
                     (MediaProjectionManager) getSystemService(Context.MEDIA_PROJECTION_SERVICE);
             projection = manager.getMediaProjection(Activity.RESULT_OK, data);
+            if (projection == null) {
+                fail("Android did not return a screen capture session");
+                return START_NOT_STICKY;
+            }
+
+            thread = new HandlerThread("MeetScreenCapture");
+            thread.start();
+            handler = new Handler(thread.getLooper());
+
+            // Android 14 (API 34) throws from createVirtualDisplay() when no
+            // callback is registered first. Registering it also tells the web
+            // layer when the user stops the share from the system UI.
+            projection.registerCallback(new MediaProjection.Callback() {
+                @Override
+                public void onStop() {
+                    release();
+                    stopSelf();
+                }
+            }, handler);
 
             Point size = new Point();
             WindowManager wm = (WindowManager) getSystemService(Context.WINDOW_SERVICE);
@@ -88,19 +114,23 @@ public class MeetScreenCaptureService extends Service {
             int height = Math.max(2, Math.round(size.y * scale / 2) * 2);
 
             DisplayMetrics metrics = getResources().getDisplayMetrics();
-            thread = new HandlerThread("MeetScreenCapture");
-            thread.start();
-            handler = new Handler(thread.getLooper());
-
             imageReader = ImageReader.newInstance(width, height, android.graphics.PixelFormat.RGBA_8888, 3);
             imageReader.setOnImageAvailableListener(reader -> emitLatest(), handler);
             virtualDisplay = projection.createVirtualDisplay(
                     "HackabiMeetCapture", width, height, metrics.densityDpi,
                     DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
                     imageReader.getSurface(), null, handler);
+
+            // A projection can be created and still never mirror (for example
+            // when the OS rejects the session silently). Without this the page
+            // waits out its full timeout holding a live, frame-less track.
+            handler.postDelayed(() -> {
+                if (lastEmitted == 0 && projection != null) {
+                    fail("Android produced no screen frames");
+                }
+            }, 3000);
         } catch (Exception e) {
-            release();
-            stopSelf();
+            fail(e.getClass().getSimpleName() + ": " + e.getMessage());
         }
         return START_STICKY;
     }
@@ -165,7 +195,22 @@ public class MeetScreenCaptureService extends Service {
                 .build();
     }
 
+    /**
+     * Tell the page why capture died instead of leaving it on a live-but-empty
+     * track until the web-side timeout. Silence here is what made a broken
+     * projection look like a black screen.
+     */
+    private void fail(String reason) {
+        MeetNativePlugin.emitError(reason);
+        release();
+        stopSelf();
+    }
+
     private void release() {
+        // onStop can arrive while we are already releasing; projection.stop()
+        // then re-enters. One release is enough.
+        if (released) return;
+        released = true;
         if (imageReader != null) imageReader.setOnImageAvailableListener(null, null);
         if (virtualDisplay != null) virtualDisplay.release();
         if (projection != null) projection.stop();

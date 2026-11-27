@@ -6,6 +6,7 @@ const mocks = vi.hoisted(() => ({
   stop: vi.fn(),
   pip: vi.fn(),
   onFrame: vi.fn(),
+  onError: vi.fn(),
 }))
 
 vi.mock('@/utils/native', () => ({
@@ -14,6 +15,7 @@ vi.mock('@/utils/native', () => ({
   nativeMeetStopScreenShare: mocks.stop,
   nativeMeetEnterPictureInPicture: mocks.pip,
   onNativeScreenFrame: mocks.onFrame,
+  onNativeScreenShareError: mocks.onError,
 }))
 
 import { canScreenShare, screenShareHint } from './device'
@@ -89,6 +91,20 @@ describe('Meet mobile capabilities', () => {
     window.setTimeout(() => onFrame?.('ZmFrZQ=='), 0)
 
     await expect(starting).rejects.toThrow('blank screen frames')
+    expect(mocks.stop).toHaveBeenCalled()
+  })
+
+  it('fails fast when Android reports that capture could not start', async () => {
+    mocks.hasNativeMeet.mockReturnValue(true)
+    let onError: ((message: string) => void) | null = null
+    mocks.onError.mockImplementation((handler) => {
+      onError = handler
+    })
+
+    const starting = startNativeScreenShare(5000)
+    window.setTimeout(() => onError?.('IllegalStateException: no callback'), 0)
+
+    await expect(starting).rejects.toThrow('no callback')
     expect(mocks.stop).toHaveBeenCalled()
   })
 })

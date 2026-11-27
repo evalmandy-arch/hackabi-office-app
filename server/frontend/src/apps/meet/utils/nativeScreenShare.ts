@@ -7,7 +7,12 @@
  * no second publisher, no parallel media stack. The native permission dialog
  * and foreground-service notification are owned by MeetNativePlugin.
  */
-import { nativeMeetStartScreenShare, nativeMeetStopScreenShare, onNativeScreenFrame } from '@/utils/native'
+import {
+  nativeMeetStartScreenShare,
+  nativeMeetStopScreenShare,
+  onNativeScreenFrame,
+  onNativeScreenShareError,
+} from '@/utils/native'
 
 const WIDTH = 960
 const HEIGHT = 540
@@ -32,6 +37,23 @@ let probeCanvas: HTMLCanvasElement | null = null
 let probeContext: CanvasRenderingContext2D | null = null
 let probeTimer: number | null = null
 let probeCallback: number | null = null
+
+/**
+ * One in-flight start per page. A second tap used to get the half-built stream
+ * back immediately and publish the grey pre-fill before any real frame
+ * existed, which looked exactly like a black screen on the other side.
+ */
+let starting: Promise<MediaStream> | null = null
+let failPending: ((error: Error) => void) | null = null
+let detachErrorListener: (() => void) | null = null
+
+function bindNativeErrorListener(): void {
+  detachErrorListener?.()
+  detachErrorListener = onNativeScreenShareError((message) => {
+    debug.lastError = message
+    failPending?.(new Error(message))
+  })
+}
 
 export interface ScreenShareDebug {
   frames: number
@@ -244,8 +266,17 @@ function stopStreamProbe(): void {
 }
 
 /** Start native capture and return a stream the normal screen-share code can publish. */
-export async function startNativeScreenShare(timeoutMs = 15000): Promise<MediaStream> {
-  if (stream) return stream
+export function startNativeScreenShare(timeoutMs = 15000): Promise<MediaStream> {
+  if (starting) return starting
+  if (stream) return Promise.resolve(stream)
+  starting = startNativeScreenShareNow(timeoutMs).finally(() => {
+    starting = null
+  })
+  return starting
+}
+
+async function startNativeScreenShareNow(timeoutMs: number): Promise<MediaStream> {
+  bindNativeErrorListener()
   canvas = document.createElement('canvas')
   canvas.width = WIDTH
   canvas.height = HEIGHT
@@ -295,8 +326,9 @@ export async function startNativeScreenShare(timeoutMs = 15000): Promise<MediaSt
   attachStreamProbe(stream)
   onNativeScreenFrame((frame) => void paint(frame))
 
-  const ready = new Promise<void>((resolve) => {
+  const ready = new Promise<void>((resolve, reject) => {
     readyWithPixels = resolve
+    failPending = reject
   })
   const started = await nativeMeetStartScreenShare()
   if (!started) {
@@ -322,6 +354,8 @@ export async function startNativeScreenShare(timeoutMs = 15000): Promise<MediaSt
 }
 
 function cleanup(): void {
+  detachErrorListener?.()
+  detachErrorListener = null
   stopStreamProbe()
   stream?.getTracks().forEach((track) => track.stop())
   stream = null
@@ -336,6 +370,7 @@ function cleanup(): void {
   canvas = null
   context = null
   readyWithPixels = null
+  failPending = null
   seenPixels = false
   lastPaintAt = 0
   debug.canvasAttached = false
