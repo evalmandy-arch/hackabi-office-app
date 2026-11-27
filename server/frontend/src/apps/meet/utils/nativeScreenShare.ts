@@ -20,6 +20,8 @@ let seenPixels = false
 let lastBitmap: ImageBitmap | null = null
 let repaintFrame: number | null = null
 let lastPaintAt = 0
+/** A canvas track that supports `requestFrame()` gives us explicit frame pushes. */
+let canvasTrack: (MediaStreamTrack & { requestFrame?: () => void }) | null = null
 
 /**
  * Android WebViews only promote a canvas' contents into a capture stream when
@@ -68,6 +70,7 @@ async function paint(base64: string): Promise<void> {
     lastBitmap?.close?.()
     lastBitmap = bitmap
     context.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
+    canvasTrack?.requestFrame?.()
     lastPaintAt = Date.now()
     if (repaintFrame === null) {
       // captureStream() only samples a canvas when it is painted. Some WebViews
@@ -76,6 +79,7 @@ async function paint(base64: string): Promise<void> {
         repaintFrame = null
         if (canvas && context && lastBitmap && Date.now() - lastPaintAt >= 50) {
           context.drawImage(lastBitmap, 0, 0, canvas.width, canvas.height)
+          canvasTrack?.requestFrame?.()
           lastPaintAt = Date.now()
         }
         repaintFrame = window.requestAnimationFrame(repaint)
@@ -108,7 +112,26 @@ export async function startNativeScreenShare(timeoutMs = 15000): Promise<MediaSt
   }
 
   seenPixels = false
-  stream = canvas.captureStream(15)
+  // Paint once before captureStream: a WebView that has never composited the
+  // canvas gives every captured frame a black body, whatever we draw later.
+  if (typeof context.fillRect === 'function') {
+    context.fillStyle = '#333333'
+    context.fillRect(0, 0, canvas.width, canvas.height)
+  }
+  // Frame-rate 0 + requestFrame() is the reliable path where it exists — the
+  // track is pushed exactly when a native frame lands instead of sampled.
+  const probe = canvas.captureStream(0)
+  const probeTrack = (probe.getVideoTracks ? probe.getVideoTracks() : probe.getTracks())[0] as
+    | (MediaStreamTrack & { requestFrame?: () => void })
+    | undefined
+  const pushFrames = typeof probeTrack?.requestFrame === 'function'
+  stream = pushFrames ? probe : canvas.captureStream(15)
+  canvasTrack = (pushFrames ? probeTrack : (stream.getVideoTracks ? stream.getVideoTracks() : stream.getTracks())[0]) as
+    | (MediaStreamTrack & { requestFrame?: () => void })
+    | null
+  // Give the track one painted frame before native JPEGs arrive: some WebViews
+  // otherwise keep the first (black) frame cached in the encoder.
+  canvasTrack?.requestFrame?.()
   onNativeScreenFrame((frame) => void paint(frame))
 
   const ready = new Promise<void>((resolve) => {
@@ -140,6 +163,7 @@ export async function startNativeScreenShare(timeoutMs = 15000): Promise<MediaSt
 function cleanup(): void {
   stream?.getTracks().forEach((track) => track.stop())
   stream = null
+  canvasTrack = null
   if (repaintFrame !== null) {
     window.cancelAnimationFrame(repaintFrame)
     repaintFrame = null
