@@ -784,8 +784,18 @@ const minimizeMeeting = () => {
 const meetDebug = route.query.meetDebug === "1";
 const captureDebug = ref("");
 let debugTimer: number | undefined;
+const lastTap = ref("");
+const logTap = (event: MouseEvent | TouchEvent) => {
+	if (!meetDebug) return;
+	const target = event.target as HTMLElement | null;
+	lastTap.value = target
+		? `${target.tagName}.${String(target.className || "").slice(0, 60)}:${(target.textContent || "").trim().slice(0, 30)}`
+		: "none";
+};
 onMounted(() => {
 	if (meetDebug) {
+		document.addEventListener("click", logTap, true);
+		document.addEventListener("touchend", logTap, true);
 		debugTimer = window.setInterval(() => {
 			captureDebug.value = JSON.stringify({
 				...screenShareDebug(),
@@ -798,12 +808,15 @@ onMounted(() => {
 				shareError: mediaControls.getScreenShareError(),
 				shareTrack: mediaState.screenShareStream?.getVideoTracks?.()[0]?.readyState || "",
 				shareClicks: mediaControls.getScreenShareClicks(),
+				lastTap: lastTap.value,
 			});
 		}, 250);
 	}
 });
 onUnmounted(() => {
 	if (debugTimer !== undefined) window.clearInterval(debugTimer);
+	document.removeEventListener("click", logTap, true);
+	document.removeEventListener("touchend", logTap, true);
 });
 
 // --- Media Controls ---
