@@ -1,6 +1,10 @@
 import { onBeforeUnmount, ref, type Ref } from 'vue'
 
-import { isNativeApp, nativeEnableAutoPictureInPicture } from '@/utils/native'
+import {
+  isNativeApp,
+  nativeEnableAutoPictureInPicture,
+  nativeMeetEnterPictureInPicture,
+} from '@/utils/native'
 
 /**
  * Meet keeps running when the user leaves the window, without a button.
@@ -56,6 +60,31 @@ export function useMeetAutoPictureInPicture(
     }
   }
 
+  /** The manual phone control: float the meeting right now, not on tab hide. */
+  async function enterNow(): Promise<boolean> {
+    if (isNativeApp()) {
+      const entered = await nativeMeetEnterPictureInPicture()
+      if (!entered) showFallback.value = true
+      return entered
+    }
+    const video = attachStream()
+    if (!video || !document.pictureInPictureEnabled) {
+      showFallback.value = true
+      return false
+    }
+    try {
+      await video.play()
+      if (!document.pictureInPictureElement) await video.requestPictureInPicture()
+      showFallback.value = false
+      return true
+    } catch {
+      // A browser that needs a gesture cannot be forced into PiP from a timer;
+      // the in-page tile is the same meeting, floated over the page.
+      showFallback.value = true
+      return false
+    }
+  }
+
   async function enable() {
     if (listening) return
     listening = true
@@ -74,5 +103,5 @@ export function useMeetAutoPictureInPicture(
 
   onBeforeUnmount(disable)
 
-  return { nativeAutoEnabled, enable, disable }
+  return { nativeAutoEnabled, enable, disable, enterNow }
 }

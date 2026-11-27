@@ -15,11 +15,11 @@ const HEIGHT = 540
 let canvas: HTMLCanvasElement | null = null
 let context: CanvasRenderingContext2D | null = null
 let stream: MediaStream | null = null
-let firstFrame: (() => void) | null = null
-let gotFrame = false
-let blackFrames = false
+let readyWithPixels: (() => void) | null = null
+let seenPixels = false
 let lastBitmap: ImageBitmap | null = null
-let repaintTimer: number | null = null
+let repaintFrame: number | null = null
+let lastPaintAt = 0
 
 /**
  * Android WebViews only promote a canvas' contents into a capture stream when
@@ -28,14 +28,19 @@ let repaintTimer: number | null = null
  * device reports success. Keep it in the DOM, but off-screen and inert.
  */
 function attachCanvas(canvas: HTMLCanvasElement): void {
+  // Keep it inside the viewport: a canvas parked at -9999px is culled by some
+  // WebViews, and captureStream() then emits black even though frames arrive.
   canvas.style.position = 'fixed'
-  canvas.style.left = '-9999px'
+  canvas.style.left = '0'
   canvas.style.top = '0'
-  canvas.style.width = '1px'
-  canvas.style.height = '1px'
-  canvas.style.opacity = '0'
+  canvas.style.width = '2px'
+  canvas.style.height = '2px'
+  canvas.style.opacity = '0.01'
+  canvas.style.zIndex = '-1'
   canvas.style.pointerEvents = 'none'
   document.body.appendChild(canvas)
+  // Force a layout so the compositor has a box to sample before frames start.
+  canvas.getBoundingClientRect()
 }
 
 /** Detect the silent failure mode where frames arrive but contain no pixels. */
@@ -63,21 +68,27 @@ async function paint(base64: string): Promise<void> {
     lastBitmap?.close?.()
     lastBitmap = bitmap
     context.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
-    if (repaintTimer === null) {
-      // captureStream() only samples a canvas when it is painted. Android sends
-      // frames at ~15fps; repaint between them so the track stays live and the
-      // remote peer never sees a frozen (or black) tile.
-      repaintTimer = window.setInterval(() => {
-        if (canvas && context && lastBitmap) {
+    lastPaintAt = Date.now()
+    if (repaintFrame === null) {
+      // captureStream() only samples a canvas when it is painted. Some WebViews
+      // ignore setInterval painting entirely, so repaint on animation frames.
+      const repaint = () => {
+        repaintFrame = null
+        if (canvas && context && lastBitmap && Date.now() - lastPaintAt >= 50) {
           context.drawImage(lastBitmap, 0, 0, canvas.width, canvas.height)
+          lastPaintAt = Date.now()
         }
-      }, 66)
+        repaintFrame = window.requestAnimationFrame(repaint)
+      }
+      repaintFrame = window.requestAnimationFrame(repaint)
     }
-    if (!gotFrame) {
-      blackFrames = !hasVisiblePixels(context)
-      gotFrame = true
-      firstFrame?.()
-      firstFrame = null
+    // Do not publish on the first frame: the first JPEG can be black while the
+    // permission sheet closes. Wait for real pixels so remote peers never get
+    // a black tile that looks like a successful share.
+    if (!seenPixels && hasVisiblePixels(context)) {
+      seenPixels = true
+      readyWithPixels?.()
+      readyWithPixels = null
     }
   } catch {
     // One bad frame never ends a share; the next one is ~66ms away.
@@ -96,28 +107,32 @@ export async function startNativeScreenShare(timeoutMs = 15000): Promise<MediaSt
     throw new Error('This browser cannot turn native frames into a stream')
   }
 
-  gotFrame = false
-  blackFrames = false
+  seenPixels = false
   stream = canvas.captureStream(15)
   onNativeScreenFrame((frame) => void paint(frame))
 
   const ready = new Promise<void>((resolve) => {
-    firstFrame = resolve
+    readyWithPixels = resolve
   })
   const started = await nativeMeetStartScreenShare()
   if (!started) {
     cleanup()
     throw new Error('Screen capture permission was not granted')
   }
-  await Promise.race([
-    ready,
-    new Promise<void>((_, reject) =>
-      window.setTimeout(() => reject(new Error('No screen frames arrived')), timeoutMs),
-    ),
-  ])
-  if (blackFrames) {
+  try {
+    await Promise.race([
+      ready,
+      new Promise<void>((_, reject) =>
+        window.setTimeout(() => reject(new Error(
+          seenPixels
+            ? 'No screen frames arrived'
+            : 'Android sent blank screen frames. Check the screen-capture permission and try again.',
+        )), timeoutMs),
+      ),
+    ])
+  } catch (error) {
     stopNativeScreenShare()
-    throw new Error('Android sent blank screen frames. Check the screen-capture permission and try again.')
+    throw error
   }
   return stream
 }
@@ -125,18 +140,18 @@ export async function startNativeScreenShare(timeoutMs = 15000): Promise<MediaSt
 function cleanup(): void {
   stream?.getTracks().forEach((track) => track.stop())
   stream = null
-  if (repaintTimer !== null) {
-    window.clearInterval(repaintTimer)
-    repaintTimer = null
+  if (repaintFrame !== null) {
+    window.cancelAnimationFrame(repaintFrame)
+    repaintFrame = null
   }
   lastBitmap?.close?.()
   lastBitmap = null
   canvas?.remove()
   canvas = null
   context = null
-  firstFrame = null
-  gotFrame = false
-  blackFrames = false
+  readyWithPixels = null
+  seenPixels = false
+  lastPaintAt = 0
 }
 
 /** Always called by Meet's existing `stopScreenShare`, whatever the reason. */

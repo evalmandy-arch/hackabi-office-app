@@ -1443,7 +1443,12 @@ export function useMediaControls(deps: MediaControlsDeps): MediaControlsAPI {
 		} catch (error) {
 			if ((error as Error).name === "NotAllowedError") {
 				console.log("User cancelled screen share");
-			} else if ((error as Error).name === "NotSupportedError" || !navigator.mediaDevices || !("getDisplayMedia" in navigator.mediaDevices)) {
+			} else if (
+				(error as Error).name === "NotSupportedError" ||
+				!navigator.mediaDevices ||
+				!("getDisplayMedia" in navigator.mediaDevices) ||
+				typeof navigator.mediaDevices?.getDisplayMedia !== "function"
+			) {
 				console.error("Screen share not supported on this device:", error);
 				toast.error(screenShareHint());
 			} else {

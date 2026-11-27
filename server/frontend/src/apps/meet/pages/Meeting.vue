@@ -256,6 +256,7 @@
 						@toggle-camera="mediaControls.toggleCamera()"
 						@toggle-screen-share="mediaControls.toggleScreenShare()"
 						@toggle-fullscreen="toggleFullscreen"
+						@minimize="minimizeMeeting"
 						@toggle-raise-hand="raiseHand.toggleRaiseHand()"
 						@toggle-captions="toggleCaptions"
 						@report-problem="handleReportProblem"
@@ -747,6 +748,7 @@ const showPipFallback = ref(false);
 const {
 	enable: enableAutoPip,
 	disable: disableAutoPip,
+	enterNow: enterPipNow,
 } = useMeetAutoPictureInPicture(
 	pipVideo,
 	computed(() => mediaState.localStream as MediaStream | null),
@@ -760,6 +762,10 @@ watch(
 	},
 	{ immediate: true },
 );
+
+const minimizeMeeting = () => {
+	void enterPipNow()
+};
 
 // --- Media Controls ---
 const mediaControls = useMediaControls({
