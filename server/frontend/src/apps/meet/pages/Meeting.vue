@@ -269,25 +269,6 @@
 				</div>
 			</div>
 
-			<!-- Always-visible phone actions: the toolbar auto-hides, so share
-			     and minimise stay reachable without hunting for the toolbar. -->
-			<div v-if="isMobile" class="fixed right-3 top-3 z-[85] flex gap-2">
-				<button
-					type="button"
-					class="rounded-6 bg-black/65 px-3 py-1.5 text-xs font-medium text-white shadow"
-					@click="mediaControls.toggleScreenShare()"
-				>
-					{{ mediaState.isScreenSharing ? "Stop share" : "Share screen" }}
-				</button>
-				<button
-					type="button"
-					class="rounded-6 bg-black/65 px-3 py-1.5 text-xs font-medium text-white shadow"
-					@click="minimizeMeeting"
-				>
-					Minimise
-				</button>
-			</div>
-
 			<!-- One video element serves Document PiP and the in-page fallback. -->
 			<video
 				ref="pipVideo"
@@ -804,6 +785,16 @@ const meetDebug = route.query.meetDebug === "1";
 const captureDebug = ref("");
 let debugTimer: number | undefined;
 const lastTap = ref("");
+const screenTrackInfo = () => {
+	const track = mediaState.screenShareStream?.getVideoTracks?.()[0];
+	if (!track) return null;
+	return {
+		state: track.readyState,
+		muted: track.muted,
+		enabled: track.enabled,
+		settings: typeof track.getSettings === "function" ? track.getSettings() : null,
+	};
+};
 const logTap = (event: MouseEvent | TouchEvent) => {
 	if (!meetDebug) return;
 	const target = event.target as HTMLElement | null;
@@ -825,7 +816,7 @@ onMounted(() => {
 				unsupported: screenShareUnsupported(),
 				sharing: mediaState.isScreenSharing,
 				shareError: mediaControls.getScreenShareError(),
-				shareTrack: mediaState.screenShareStream?.getVideoTracks?.()[0]?.readyState || "",
+				shareTrack: screenTrackInfo(),
 				shareClicks: mediaControls.getScreenShareClicks(),
 				lastTap: lastTap.value,
 			});
