@@ -195,6 +195,7 @@ function createCameraHarness({
 	audioProducer = null,
 	createProducer,
 	publishScreenTrack,
+	recoverParticipantConnection = vi.fn().mockResolvedValue(true),
 	applyBackgroundEffects = vi.fn(),
 	backgroundEffects: backgroundEffectsOverride,
 	noiseCancellation: noiseCancellationOverride,
@@ -208,6 +209,7 @@ function createCameraHarness({
 	audioProducer?: TestVideoProducer | null;
 	createProducer?: ReturnType<typeof vi.fn>;
 	publishScreenTrack?: ReturnType<typeof vi.fn>;
+	recoverParticipantConnection?: ReturnType<typeof vi.fn>;
 	applyBackgroundEffects?: ReturnType<typeof vi.fn>;
 	backgroundEffects?: ReturnType<typeof useBackgroundEffects>;
 	noiseCancellation?: object;
@@ -326,6 +328,7 @@ function createCameraHarness({
 	const manager = {
 		mediaHandler,
 		publishMedia,
+		recoverParticipantConnection,
 		setLocalMediaTrack,
 		serializeSendMediaMutation: vi.fn((operation: () => Promise<unknown>) =>
 			operation(),
@@ -625,6 +628,49 @@ describe("useMediaControls", () => {
 			expect.anything(),
 		);
 		expect(harness.state.isScreenSharing).toBe(false);
+	});
+
+	it("rejoins and republishes when the SFU room was cleaned during capture consent", async () => {
+		const screenTrack = videoTrack("screen");
+		const screenStream = new FakeMediaStream([screenTrack]);
+		const screenProducer: TestVideoProducer = {
+			id: "rejoined-screen-producer",
+			track: screenTrack,
+			close: vi.fn(),
+		};
+		const recoverParticipantConnection = vi.fn().mockResolvedValue(true);
+		let harness!: ReturnType<typeof createCameraHarness>;
+		const publishScreenTrack = vi
+			.fn()
+			.mockRejectedValueOnce(
+				new Error("Room desk.hackabi.com::dead-room not found"),
+			)
+			.mockImplementationOnce(async () => {
+				harness.mediaHandler.screenProducer = screenProducer as never;
+				return {
+					id: screenProducer.id,
+					track: screenTrack,
+					paused: false,
+				};
+			});
+		harness = createCameraHarness({
+			getDisplayMedia: vi.fn().mockResolvedValue(screenStream),
+			publishScreenTrack,
+			recoverParticipantConnection,
+		});
+
+		await harness.controls.toggleScreenShare();
+
+		expect(recoverParticipantConnection).toHaveBeenCalledWith(
+			"stale_room_on_share",
+		);
+		expect(publishScreenTrack).toHaveBeenCalledTimes(2);
+		expect(harness.state.isScreenSharing).toBe(true);
+		expect(harness.sfuClient.sendScreenShare).toHaveBeenCalledWith(
+			"start_share",
+			expect.anything(),
+		);
+		expect(screenProducer.close).not.toHaveBeenCalled();
 	});
 
 	it("does not stop a replacement screen share when an old publication rejects", async () => {

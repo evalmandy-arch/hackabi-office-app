@@ -34,7 +34,7 @@ import {
 	startNativeScreenShare,
 	stopNativeScreenShare,
 } from "../utils/nativeScreenShare";
-import type { SFUClient } from "../utils/SFUClient";
+import { isStaleRoomError, type SFUClient } from "../utils/SFUClient";
 import type { SFUMeetingManager } from "../utils/SFUMeetingManager";
 import type { ConnectionState } from "./useConnectionState";
 import type { CurrentUser } from "./useCurrentUser";
@@ -1385,7 +1385,31 @@ export function useMediaControls(deps: MediaControlsDeps): MediaControlsAPI {
 						}
 					});
 
-					const publication = await manager.publishScreenTrack(screenTrack);
+					let publication = await manager.publishScreenTrack(screenTrack).catch(
+						async (pubErr: unknown) => {
+							// On Android the capture consent sheet suspends the WebView long
+							// enough for the SFU to drop the socket and delete the room.
+							// Publishing into that dead room always fails; rebuild the
+							// participant connection once, then publish into the new room.
+							if (!isStaleRoomError(pubErr)) throw pubErr;
+							console.warn(
+								"Screen share hit a stale SFU room; rejoining before publishing:",
+								pubErr,
+							);
+							const recovered = await manager.recoverParticipantConnection(
+								"stale_room_on_share",
+							);
+							if (!recovered || !sfuClient.isConnected()) throw pubErr;
+							if (
+								sfuManager.value !== manager ||
+								mediaState.screenShareStream !== screenStream ||
+								screenTrack.readyState !== "live"
+							) {
+								return null;
+							}
+							return manager.publishScreenTrack(screenTrack);
+						},
+					);
 					if (!publication) {
 						lastScreenShareError =
 							"The screen track could not be published to the meeting server";

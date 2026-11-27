@@ -1422,6 +1422,21 @@ export class ParticipantConnection {
 	}
 
 	private setupSFUEventHandlers(): void {
+		// The SFU removes a room once its last human is gone. A phone suspended
+		// by the screen-capture consent sheet can return with a socket that is
+		// still "connected" but no longer belongs to a room; the resulting
+		// `Room … not found` must trigger a full rejoin, not another transport
+		// retry against the dead room.
+		this.sfuClient.setStaleRoomHandler?.(() => {
+			void this.escalateRecovery({
+				scope: "signaling",
+				direction: "both",
+				reason: "stale_room",
+			}).catch((error) =>
+				console.warn("Stale SFU room recovery failed:", error),
+			);
+		});
+
 		this.sfuClient.on("participant_connection_replaced", (value: unknown) => {
 			if (!isUnknownRecord(value) || value.reason !== "takeover") return;
 			void Promise.resolve(
@@ -1844,7 +1859,10 @@ export class ParticipantConnection {
 				disconnectError ??= error;
 			}
 			try {
-				if (this.sfuClient) await this.sfuClient.disconnect();
+				if (this.sfuClient) {
+					this.sfuClient.setStaleRoomHandler?.(null);
+					await this.sfuClient.disconnect();
+				}
 			} catch (error) {
 				disconnectError ??= error;
 			}
@@ -1860,6 +1878,7 @@ export class ParticipantConnection {
 
 	reset(): void {
 		this.lifecycleAbortController.abort();
+		this.sfuClient?.setStaleRoomHandler?.(null);
 		this.lifecycleGeneration++;
 		this.expectedMedia.reset();
 		this.localProducerBytes.clear();
