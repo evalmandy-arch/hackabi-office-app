@@ -137,6 +137,12 @@ Applied in filename order by `scripts/build-opendoc.sh`, so they must stay
 | `0033-folded-popover-and-startup.patch` | folded-group icons resolve to real Fluent symbols instead of `#fi-#name`, controls with no aria-label get human labels instead of raw element ids, popovers paint above the title bar, and a missing `sample.docx` opens a blank document instead of an error banner | blank glyphs, `insertImageBtn`-style labels, clipped menus and a 404 on the standalone editor were visible breaks |
 | `0034-phone-rail-scrollbar.patch` | the horizontal phone File rail hides its desktop scrollbar without losing sideways scrolling | the grey bar ate touch room in the 54px band |
 | `0035-shared-ribbon-shell.patch` | replaces the permanently folded Home tab with Present/Calc's ribbon shell: a standalone renderer (`suite_ribbon.mjs`) that paints real control rows, group captions and combos, folds groups by width priority via `fit()`, and moves folded controls into a body-level menu | `0028` copied only the folded appearance: nine 52px labelled tiles in a 1183px band, ~700px of empty space, wrapped labels, hidden captions and no adaptive state at any width |
+| `0036-ribbon-ux.patch` | gives every hidden engine control a visible proxy anchor so popovers open under the button that was pressed (not at the window corner), widens the font/size combos, stops the current face from filtering the font list to one row, hides the size spinner, and closes an open popover before `fit()` moves its items | the shared ribbon hid the original controls; the engine's popover manager then measured an empty rect and painted menus over the tab strip, while the 42px size box and prefilled search made the Font pane look broken |
+
+`0036` adds `webapp/tests/suite_ribbon_anchor.test.mjs`. That test is the proof
+of the gap it closes: with the engine's original control hidden, the popover
+manager must measure the visible ribbon proxy instead of the empty rect that
+used to paint the font menu in the window's top-left corner.
 
 `0004` is deliberately one rule and no JavaScript: `#settingsBtn` stays in the
 DOM (so `editor_settings.mjs`'s `aria-expanded` bookkeeping and the
