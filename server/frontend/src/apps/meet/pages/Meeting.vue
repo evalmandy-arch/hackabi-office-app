@@ -282,6 +282,11 @@
 					: 'sr-only'"
 			/>
 
+			<pre
+				v-if="meetDebug"
+				class="fixed bottom-20 left-2 z-[90] max-w-[95vw] rounded-6 bg-black/80 p-2 text-[10px] text-white"
+			>{{ captureDebug }}</pre>
+
 			<StatsForNerdsOverlay v-if="showStatsForNerds" />
 
 			<LobbyOverlay
@@ -404,6 +409,7 @@ import type { Participant } from "../utils/media/ParticipantManager";
 import { pollKey, usePoll } from "../composables/usePoll.js";
 import { usePollStore } from "../composables/usePollStore.js";
 import { needsNativeAppHint } from "../utils/device";
+import { screenShareDebug } from "../utils/nativeScreenShare";
 
 // Router
 const route = useRoute();
@@ -766,6 +772,22 @@ watch(
 const minimizeMeeting = () => {
 	void enterPipNow()
 };
+
+// Diagnostic overlay: add ?meetDebug=1 to the meeting URL on the phone, then
+// start a screen share. Frames/painted/pixels tell us which layer is black.
+const meetDebug = route.query.meetDebug === "1";
+const captureDebug = ref("");
+let debugTimer: number | undefined;
+onMounted(() => {
+	if (meetDebug) {
+		debugTimer = window.setInterval(() => {
+			captureDebug.value = JSON.stringify(screenShareDebug());
+		}, 250);
+	}
+});
+onUnmounted(() => {
+	if (debugTimer !== undefined) window.clearInterval(debugTimer);
+});
 
 // --- Media Controls ---
 const mediaControls = useMediaControls({

@@ -23,6 +23,33 @@ let lastPaintAt = 0
 /** A canvas track that supports `requestFrame()` gives us explicit frame pushes. */
 let canvasTrack: (MediaStreamTrack & { requestFrame?: () => void }) | null = null
 
+export interface ScreenShareDebug {
+  frames: number
+  painted: number
+  seenPixels: boolean
+  pushFrames: boolean
+  canvasAttached: boolean
+  trackState: string
+  lastPaintAt: number
+  lastError: string
+}
+
+let debug: ScreenShareDebug = {
+  frames: 0,
+  painted: 0,
+  seenPixels: false,
+  pushFrames: false,
+  canvasAttached: false,
+  trackState: '',
+  lastPaintAt: 0,
+  lastError: '',
+}
+
+/** Small, sanitized snapshot for the `?meetDebug=1` overlay. Never logs pixels. */
+export function screenShareDebug(): ScreenShareDebug {
+  return { ...debug, trackState: canvasTrack?.readyState || '' }
+}
+
 /**
  * Android WebViews only promote a canvas' contents into a capture stream when
  * the canvas is in the document. A detached canvas yields a live track whose
@@ -62,6 +89,7 @@ function hasVisiblePixels(ctx: CanvasRenderingContext2D): boolean {
 }
 
 async function paint(base64: string): Promise<void> {
+  debug.frames += 1
   if (!canvas || !context) return
   try {
     const response = await fetch(`data:image/jpeg;base64,${base64}`)
@@ -89,13 +117,17 @@ async function paint(base64: string): Promise<void> {
     // Do not publish on the first frame: the first JPEG can be black while the
     // permission sheet closes. Wait for real pixels so remote peers never get
     // a black tile that looks like a successful share.
+    debug.painted += 1
+    debug.lastPaintAt = Date.now()
     if (!seenPixels && hasVisiblePixels(context)) {
       seenPixels = true
+      debug.seenPixels = true
       readyWithPixels?.()
       readyWithPixels = null
     }
-  } catch {
+  } catch (error) {
     // One bad frame never ends a share; the next one is ~66ms away.
+    debug.lastError = error instanceof Error ? error.message : String(error)
   }
 }
 
@@ -112,6 +144,16 @@ export async function startNativeScreenShare(timeoutMs = 15000): Promise<MediaSt
   }
 
   seenPixels = false
+  debug = {
+    frames: 0,
+    painted: 0,
+    seenPixels: false,
+    pushFrames: false,
+    canvasAttached: true,
+    trackState: '',
+    lastPaintAt: 0,
+    lastError: '',
+  }
   // Paint once before captureStream: a WebView that has never composited the
   // canvas gives every captured frame a black body, whatever we draw later.
   if (typeof context.fillRect === 'function') {
@@ -131,6 +173,7 @@ export async function startNativeScreenShare(timeoutMs = 15000): Promise<MediaSt
     | null
   // Give the track one painted frame before native JPEGs arrive: some WebViews
   // otherwise keep the first (black) frame cached in the encoder.
+  debug.pushFrames = pushFrames
   canvasTrack?.requestFrame?.()
   onNativeScreenFrame((frame) => void paint(frame))
 
@@ -176,6 +219,8 @@ function cleanup(): void {
   readyWithPixels = null
   seenPixels = false
   lastPaintAt = 0
+  debug.canvasAttached = false
+  debug.trackState = ''
 }
 
 /** Always called by Meet's existing `stopScreenShare`, whatever the reason. */
