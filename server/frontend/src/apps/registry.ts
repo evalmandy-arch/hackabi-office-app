@@ -24,6 +24,7 @@ import logoLockupDark from '@/assets/brand/logo-lockup-dark.png'
 import logoLockupLight from '@/assets/brand/logo-lockup-light.png'
 import writerLogo from '@/assets/app-logos/writer.svg'
 import pdfLogo from '@/assets/app-logos/pdf.svg'
+import aiLogo from '@/assets/app-logos/ai.svg'
 import { jmapUser, systemUser } from '@/boot/session'
 import { appEnabled, isDeskAdmin } from '@/apps/admin/access'
 
@@ -85,6 +86,7 @@ export const SUITE_APPS: SuiteApp[] = [
  * carry a second copy of it.
  */
 export const SUITE_EXTERNAL_APPS: SuiteApp[] = [
+      { id: 'ai', name: 'AI', prefix: '/ai', href: '/ai/', logo: aiLogo },
       { id: 'teams', name: 'Teams', prefix: '/g', href: '/g', logo: teamsLogo },
     { id: 'raven', name: 'Chat', prefix: '/raven', href: '/raven', logo: ravenLogo },
     // Pinned upstream service, served by Traefik under a path on this site.
@@ -104,7 +106,10 @@ export const SUITE_LAUNCHER_APPS: SuiteApp[] = [
  * Admin is offered only to a Desk Admin.
  */
 function appAccessible(appId: string): boolean {
-  return appEnabled(appId) && (appId !== 'admin' || isDeskAdmin.value)
+  // The AI gateway dashboard is an admin tool, like Admin itself: it is never
+  // advertised to other accounts even though the URL is on the same site.
+  const adminOnly = appId === 'admin' || appId === 'ai'
+  return appEnabled(appId) && (!adminOnly || isDeskAdmin.value)
 }
 
 /**
