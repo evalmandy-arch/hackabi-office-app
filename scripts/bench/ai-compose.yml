@@ -72,15 +72,26 @@ services:
       traefik.http.routers.suite-ai.tls.certresolver: "main-resolver"
       traefik.http.routers.suite-ai.priority: "50"
       traefik.http.routers.suite-ai.service: "suite-ai"
-      traefik.http.routers.suite-ai-root.rule: "Host(`desk.hackabi.com`) && (Path(`/ai`) || Path(`/ai/`))"
+      # /ai is the one public dashboard URL. LiteLLM mounts its UI at /ui, so
+      # rewrite the request internally instead of bouncing the browser there.
+      traefik.http.routers.suite-ai-root.rule: "Host(`desk.hackabi.com`) && PathRegexp(`^/ai/?$$`)"
       traefik.http.routers.suite-ai-root.entrypoints: "websecure"
       traefik.http.routers.suite-ai-root.tls.certresolver: "main-resolver"
       traefik.http.routers.suite-ai-root.priority: "60"
       traefik.http.routers.suite-ai-root.service: "suite-ai"
       traefik.http.routers.suite-ai-root.middlewares: "ai-ui-root"
-      traefik.http.middlewares.ai-ui-root.redirectregex.regex: "^https://desk\\.hackabi\\.com/ai/?$$"
-      traefik.http.middlewares.ai-ui-root.redirectregex.replacement: "https://desk.hackabi.com/ai/ui/"
-      traefik.http.middlewares.ai-ui-root.redirectregex.permanent: "true"
+      traefik.http.middlewares.ai-ui-root.replacepathregex.regex: "^/ai/?$$"
+      traefik.http.middlewares.ai-ui-root.replacepathregex.replacement: "/ai/ui/"
+      # Anyone who has the old /ai/ui/ bookmark is sent to the canonical URL.
+      traefik.http.routers.suite-ai-ui.rule: "Host(`desk.hackabi.com`) && (Path(`/ai/ui`) || Path(`/ai/ui/`))"
+      traefik.http.routers.suite-ai-ui.entrypoints: "websecure"
+      traefik.http.routers.suite-ai-ui.tls.certresolver: "main-resolver"
+      traefik.http.routers.suite-ai-ui.priority: "70"
+      traefik.http.routers.suite-ai-ui.service: "suite-ai"
+      traefik.http.routers.suite-ai-ui.middlewares: "ai-ui-canonical"
+      traefik.http.middlewares.ai-ui-canonical.redirectregex.regex: "^https://desk\\.hackabi\\.com/ai/ui/?$$"
+      traefik.http.middlewares.ai-ui-canonical.redirectregex.replacement: "https://desk.hackabi.com/ai/"
+      traefik.http.middlewares.ai-ui-canonical.redirectregex.permanent: "true"
       traefik.http.services.suite-ai.loadbalancer.server.port: "4000"
     networks:
       - frappe_default

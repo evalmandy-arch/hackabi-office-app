@@ -94,8 +94,8 @@ export const SUITE_APPS: SuiteApp[] = [
  */
 const aiSsoHref =
 	typeof window === 'undefined'
-		? '/ai/sso/key/generate?return_to=%2Fai%2Fui%2F'
-		: `/ai/sso/key/generate?return_to=${encodeURIComponent(`${window.location.origin}/ai/ui/`)}`
+		? '/ai/sso/key/generate?return_to=%2Fai%2F'
+		: `/ai/sso/key/generate?return_to=${encodeURIComponent(`${window.location.origin}/ai/`)}`
 
 export const SUITE_EXTERNAL_APPS: SuiteApp[] = [
       { id: 'ai', name: 'AI', prefix: '/ai', href: aiSsoHref, logo: aiLogo },

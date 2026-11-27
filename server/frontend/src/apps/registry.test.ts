@@ -51,7 +51,7 @@ describe('the AI tile', () => {
 		expect(ai?.href).toBeTruthy()
 		const url = new URL(ai!.href!, window.location.origin)
 		expect(url.pathname).toBe('/ai/sso/key/generate')
-		expect(url.searchParams.get('return_to')).toBe(`${window.location.origin}/ai/ui/`)
+		expect(url.searchParams.get('return_to')).toBe(`${window.location.origin}/ai/`)
 	})
 })
 
