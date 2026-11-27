@@ -370,6 +370,9 @@ function cleanup(): void {
   canvas = null
   context = null
   readyWithPixels = null
+  // Leaving the meeting while capture is still starting must not leave the
+  // caller waiting for the timeout.
+  failPending?.(new Error('Screen share was stopped'))
   failPending = null
   seenPixels = false
   lastPaintAt = 0
