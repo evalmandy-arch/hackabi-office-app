@@ -12,7 +12,7 @@ APK_FILES = (
 
 # Keep in step with mobile/android/app/build.gradle so a phone can tell which
 # build it has and whether it points at the single site.
-OFFICE_VERSION = "1.10 (build 11)"
+OFFICE_VERSION = "1.11 (build 12)"
 
 
 def _stamp(path: str) -> str:
