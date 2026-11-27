@@ -254,7 +254,7 @@
 						@toggle-reactions="toggleReactions($event)"
 						@toggle-microphone="mediaControls.toggleMicrophone()"
 						@toggle-camera="mediaControls.toggleCamera()"
-						@toggle-screen-share="mediaControls.toggleScreenShare()"
+						@toggle-screen-share="startScreenShare"
 						@toggle-fullscreen="toggleFullscreen"
 						@minimize="minimizeMeeting"
 						@toggle-raise-hand="raiseHand.toggleRaiseHand()"
@@ -283,7 +283,7 @@
 			/>
 
 			<div
-				v-if="meetDebug"
+				v-if="debugVisible"
 				class="pointer-events-auto fixed left-2 top-2 z-[90] max-w-[95vw] rounded-6 bg-black/80 p-2 text-[10px] text-white"
 			>
 				<button
@@ -788,9 +788,11 @@ const minimizeMeeting = () => {
 	void enterPipNow()
 };
 
-// Diagnostic overlay: add ?meetDebug=1 to the meeting URL on the phone, then
-// start a screen share. Frames/painted/pixels tell us which layer is black.
+// Diagnostic overlay: ?meetDebug=1, or automatically as soon as screen share
+// is tapped. The installed app has no address bar, so the share button is the
+// only way to reach diagnostics on the device that actually captures.
 const meetDebug = route.query.meetDebug === "1";
+const debugVisible = ref(meetDebug);
 const captureDebug = ref("");
 let debugTimer: number | undefined;
 const lastTap = ref("");
@@ -855,35 +857,44 @@ const scanVideos = () => {
 		});
 };
 const logTap = (event: MouseEvent | TouchEvent) => {
-	if (!meetDebug) return;
+	if (!debugVisible.value) return;
 	const target = event.target as HTMLElement | null;
 	lastTap.value = target
 		? `${target.tagName}.${String(target.className || "").slice(0, 60)}:${(target.textContent || "").trim().slice(0, 30)}`
 		: "none";
 };
+const collectDebug = () => {
+	captureDebug.value = JSON.stringify({
+		...screenShareDebug(),
+		nativePlugin: isNativeScreenShareAvailable(),
+		canShare: canScreenShare(),
+		displayMedia: typeof navigator?.mediaDevices?.getDisplayMedia === "function",
+		androidWebView: isAndroidWebView(),
+		unsupported: screenShareUnsupported(),
+		sharing: mediaState.isScreenSharing,
+		shareError: mediaControls.getScreenShareError(),
+		shareTrack: screenTrackInfo(),
+		shareClicks: mediaControls.getScreenShareClicks(),
+		sfuReady: sfuConnection.isSetupComplete.value,
+		sfuConnected: sfuConnection.sfuClient.isConnected(),
+		videos: scanVideos(),
+		lastTap: lastTap.value,
+	});
+};
+const startDebugLoop = () => {
+	if (debugTimer !== undefined) return;
+	debugVisible.value = true;
+	document.addEventListener("click", logTap, true);
+	document.addEventListener("touchend", logTap, true);
+	collectDebug();
+	debugTimer = window.setInterval(collectDebug, 250);
+};
+const startScreenShare = () => {
+	startDebugLoop();
+	void mediaControls.toggleScreenShare();
+};
 onMounted(() => {
-	if (meetDebug) {
-		document.addEventListener("click", logTap, true);
-		document.addEventListener("touchend", logTap, true);
-		debugTimer = window.setInterval(() => {
-			captureDebug.value = JSON.stringify({
-				...screenShareDebug(),
-				nativePlugin: isNativeScreenShareAvailable(),
-				canShare: canScreenShare(),
-				displayMedia: typeof navigator?.mediaDevices?.getDisplayMedia === "function",
-				androidWebView: isAndroidWebView(),
-				unsupported: screenShareUnsupported(),
-				sharing: mediaState.isScreenSharing,
-				shareError: mediaControls.getScreenShareError(),
-				shareTrack: screenTrackInfo(),
-				shareClicks: mediaControls.getScreenShareClicks(),
-				sfuReady: sfuConnection.isSetupComplete.value,
-				sfuConnected: sfuConnection.sfuClient.isConnected(),
-				videos: scanVideos(),
-				lastTap: lastTap.value,
-			});
-		}, 250);
-	}
+	if (debugVisible.value) startDebugLoop();
 });
 onUnmounted(() => {
 	if (debugTimer !== undefined) window.clearInterval(debugTimer);

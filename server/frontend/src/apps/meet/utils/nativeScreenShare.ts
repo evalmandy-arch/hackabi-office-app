@@ -23,6 +23,16 @@ let lastPaintAt = 0
 /** A canvas track that supports `requestFrame()` gives us explicit frame pushes. */
 let canvasTrack: (MediaStreamTrack & { requestFrame?: () => void }) | null = null
 
+// A second consumer of the published stream, purely for diagnostics: Android
+// WebView can accept a canvas stream and encode black, which looks identical
+// to a capture failure from the remote side. Reading the stream back separates
+// "we never painted" from "the compositor dropped it on the way out".
+let probeVideo: HTMLVideoElement | null = null
+let probeCanvas: HTMLCanvasElement | null = null
+let probeContext: CanvasRenderingContext2D | null = null
+let probeTimer: number | null = null
+let probeCallback: number | null = null
+
 export interface ScreenShareDebug {
   frames: number
   painted: number
@@ -32,6 +42,12 @@ export interface ScreenShareDebug {
   trackState: string
   lastPaintAt: number
   lastError: string
+  /** Brightest pixel read back from the stream we actually publish (-1 = no frame yet). */
+  outPixels: number
+  outWidth: number
+  outHeight: number
+  outFrames: number
+  outError: string
 }
 
 let debug: ScreenShareDebug = {
@@ -43,6 +59,11 @@ let debug: ScreenShareDebug = {
   trackState: '',
   lastPaintAt: 0,
   lastError: '',
+  outPixels: -1,
+  outWidth: 0,
+  outHeight: 0,
+  outFrames: 0,
+  outError: '',
 }
 
 /** Small, sanitized snapshot for the `?meetDebug=1` overlay. Never logs pixels. */
@@ -131,6 +152,97 @@ async function paint(base64: string): Promise<void> {
   }
 }
 
+/**
+ * Read the published stream back into a tiny probe canvas. `outPixels` is the
+ * brightest sample of the last decoded frame: 0 means the track really is
+ * black, >0 means the stream is fine and the black tile is downstream.
+ */
+function attachStreamProbe(target: MediaStream): void {
+  try {
+    const video = document.createElement('video')
+    video.muted = true
+    video.playsInline = true
+    video.autoplay = true
+    video.style.position = 'fixed'
+    video.style.left = '0'
+    video.style.top = '0'
+    video.style.width = '2px'
+    video.style.height = '2px'
+    video.style.opacity = '0.01'
+    video.style.pointerEvents = 'none'
+    video.srcObject = target
+    document.body.appendChild(video)
+    probeVideo = video
+
+    probeCanvas = document.createElement('canvas')
+    probeCanvas.width = 16
+    probeCanvas.height = 9
+    probeContext = probeCanvas.getContext('2d', { willReadFrequently: true })
+    void video.play().catch(() => {})
+
+    const countFrame = () => {
+      debug.outFrames += 1
+      const tracked = probeVideo as
+        | (HTMLVideoElement & { requestVideoFrameCallback?: (cb: () => void) => number })
+        | null
+      if (tracked?.requestVideoFrameCallback) {
+        probeCallback = tracked.requestVideoFrameCallback(countFrame)
+      }
+    }
+    const tracked = video as HTMLVideoElement & {
+      requestVideoFrameCallback?: (cb: () => void) => number
+    }
+    if (tracked.requestVideoFrameCallback) {
+      probeCallback = tracked.requestVideoFrameCallback(countFrame)
+    }
+
+    const sample = () => {
+      probeTimer = null
+      if (!probeVideo || !probeContext) return
+      if (probeVideo.videoWidth && probeVideo.videoHeight) {
+        try {
+          probeContext.drawImage(probeVideo, 0, 0, 16, 9)
+          const data = probeContext.getImageData(0, 0, 16, 9).data
+          let max = 0
+          for (let i = 0; i < data.length; i += 4) {
+            max = Math.max(max, data[i], data[i + 1], data[i + 2])
+          }
+          debug.outPixels = max
+          debug.outWidth = probeVideo.videoWidth
+          debug.outHeight = probeVideo.videoHeight
+        } catch (error) {
+          debug.outError = error instanceof Error ? error.message : String(error)
+        }
+      }
+      probeTimer = window.setTimeout(sample, 500)
+    }
+    sample()
+  } catch {
+    /* diagnostics only: never let the probe break a share */
+  }
+}
+
+function stopStreamProbe(): void {
+  if (probeTimer !== null) {
+    window.clearTimeout(probeTimer)
+    probeTimer = null
+  }
+  if (probeCallback !== null && probeVideo) {
+    const tracked = probeVideo as HTMLVideoElement & {
+      cancelVideoFrameCallback?: (id: number) => void
+    }
+    tracked.cancelVideoFrameCallback?.(probeCallback)
+    probeCallback = null
+  }
+  if (probeVideo) {
+    probeVideo.srcObject = null
+    probeVideo.remove()
+    probeVideo = null
+  }
+  probeCanvas = null
+  probeContext = null
+}
+
 /** Start native capture and return a stream the normal screen-share code can publish. */
 export async function startNativeScreenShare(timeoutMs = 15000): Promise<MediaStream> {
   if (stream) return stream
@@ -153,6 +265,11 @@ export async function startNativeScreenShare(timeoutMs = 15000): Promise<MediaSt
     trackState: '',
     lastPaintAt: 0,
     lastError: '',
+    outPixels: -1,
+    outWidth: 0,
+    outHeight: 0,
+    outFrames: 0,
+    outError: '',
   }
   // Paint once before captureStream: a WebView that has never composited the
   // canvas gives every captured frame a black body, whatever we draw later.
@@ -175,6 +292,7 @@ export async function startNativeScreenShare(timeoutMs = 15000): Promise<MediaSt
   // otherwise keep the first (black) frame cached in the encoder.
   debug.pushFrames = pushFrames
   canvasTrack?.requestFrame?.()
+  attachStreamProbe(stream)
   onNativeScreenFrame((frame) => void paint(frame))
 
   const ready = new Promise<void>((resolve) => {
@@ -204,6 +322,7 @@ export async function startNativeScreenShare(timeoutMs = 15000): Promise<MediaSt
 }
 
 function cleanup(): void {
+  stopStreamProbe()
   stream?.getTracks().forEach((track) => track.stop())
   stream = null
   canvasTrack = null
