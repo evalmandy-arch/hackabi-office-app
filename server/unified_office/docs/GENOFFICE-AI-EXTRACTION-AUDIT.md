@@ -89,5 +89,28 @@ If the spike fails, port only the skills/prompt content and the validation
 patterns. In either case: no Pydantic AI, no GenOffice `ee/`, no GenOffice
 provider runtime, no GenOffice UI.
 
+## Spike result (2026-11-27)
+
+The time-boxed spike **passed its first gate**:
+
+- Vendored `packages/agent-core` source + tests verbatim into
+  `server/frontend/src/ai/agent-core/` (36 files, Apache-2.0, pin above).
+- `vitest run src/ai/agent-core/tests` → **17 files, 272 tests passed** with the
+  Suite's own toolchain. The only change was the build-only `tsconfig.json`
+  `extends` target; no source or test file was edited.
+- Added Suite-authored `suiteAgentTransport.ts` (Frappe/LiteLLM seam) and
+  `suiteSkill.ts` (permission/approval/guard bridge) plus
+  `agent.spike.test.ts` → **3 tests passed**, proving:
+  1. one `AgentLoop` tool call executes with a Frappe user/tenant context and a
+     pre-tool engine snapshot;
+  2. a consequential tool is refused without approval, and a false "I sent …"
+     claim is corrected by `verifyResponse`;
+  3. cancelling the transport settles cleanly with no error.
+
+**Still open before this ships:** the server needs a streaming endpoint with
+tool-call deltas; the current `ai.chat` endpoint is non-streaming and accepts
+no tool schemas, so `SuiteAgentTransport` currently emits one delta and folds
+tool results into a user turn. No editor dock is wired to the loop yet.
+
 This is a follow-on ADR candidate. It should not land while the current AI SSO
 and Writer ribbon fixes are still being stabilised.

@@ -39,3 +39,28 @@ ops. Decisions and the exact deviations are in `docs/DECISION-REVISIONS.md`
 in the new `ai_host.mjs`, which reports `framed: false`
 (`HOST_LENDS_MODEL = false`) because the Suite implements no `aiProvider`
 `postMessage` channel to lend a model over.
+
+---
+
+## GenOffice — agent core (spike, vendored into the Suite frontend)
+
+**Source:** `genspark-ai/genoffice`, commit
+`19a389b39be75f611ec21dcda4a7b91a658239d2` (2026-11-14, the pin in
+`upstreams/upstreams.lock.json`), **Apache-2.0**. `ee/**` is excluded (separate
+licence: development/testing only, no production or hosted use).
+
+**Vendored paths (verbatim):** `server/frontend/src/ai/agent-core/src/*.ts` from
+`packages/agent-core/src/`, `server/frontend/src/ai/agent-core/tests/*.test.ts`
+from `packages/agent-core/tests/`, plus that package's `LICENSE` and
+`package.json`. Nothing from `packages/ai-provider`, `packages/cli`, any app's
+`AiPanel.tsx` or `ee/**` was copied.
+
+**One build-only edit:** `agent-core/tsconfig.json` now extends
+`../../../tsconfig.json` (the Suite frontend config) instead of GenOffice's
+`../../tsconfig.base.json`, which is not vendored. No source or test file was
+edited. `vitest.config.ts` is kept upstream.
+
+**Suite-authored files:** `server/frontend/src/ai/suiteAgentTransport.ts`,
+`server/frontend/src/ai/suiteSkill.ts` and `agent.spike.test.ts` are new files,
+not upstream code. They implement the transport/skill seam against Frappe and
+the central LiteLLM gateway. See `docs/GENOFFICE-AI-EXTRACTION-AUDIT.md`.
