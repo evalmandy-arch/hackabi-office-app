@@ -1315,6 +1315,9 @@ export function useMediaControls(deps: MediaControlsDeps): MediaControlsAPI {
 		await manager?.stopScreenShare(metadata);
 	};
 
+	let lastScreenShareError = "";
+	const getScreenShareError = () => lastScreenShareError;
+
 	const toggleScreenShare = async () => {
 		try {
 			if (mediaState.isScreenSharing) {
@@ -1441,6 +1444,7 @@ export function useMediaControls(deps: MediaControlsDeps): MediaControlsAPI {
 				}
 			}
 		} catch (error) {
+			lastScreenShareError = (error as Error)?.message || String(error);
 			if ((error as Error).name === "NotAllowedError") {
 				console.log("User cancelled screen share");
 			} else if (
@@ -1604,6 +1608,7 @@ export function useMediaControls(deps: MediaControlsDeps): MediaControlsAPI {
 		toggleMicrophone,
 		toggleCamera,
 		toggleScreenShare,
+		getScreenShareError,
 		switchInputDevice,
 		applySpeakerDevice,
 		applyBackgroundEffectsToLocalStream,

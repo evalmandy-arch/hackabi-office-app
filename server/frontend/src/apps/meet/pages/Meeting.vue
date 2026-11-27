@@ -795,6 +795,8 @@ onMounted(() => {
 				androidWebView: isAndroidWebView(),
 				unsupported: screenShareUnsupported(),
 				sharing: mediaState.isScreenSharing,
+				shareError: mediaControls.getScreenShareError(),
+				shareTrack: mediaState.screenShareStream?.getVideoTracks?.()[0]?.readyState || "",
 			});
 		}, 250);
 	}
