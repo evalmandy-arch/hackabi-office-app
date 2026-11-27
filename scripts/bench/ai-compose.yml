@@ -25,11 +25,32 @@ services:
     environment:
       LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY:?set LITELLM_MASTER_KEY in .env.ai}
       LITELLM_ENABLE_MCP_STDIO: "true"
+      # The admin UI is mounted at https://desk.hackabi.com/ai/ by Traefik.
+      SERVER_ROOT_PATH: /ai
       OPENAI_API_KEY: ${OPENAI_API_KEY:-unused}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-unused}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-unused}
     ports:
       - "127.0.0.1:4140:4000"
+    labels:
+      traefik.enable: "true"
+      traefik.http.routers.suite-ai.rule: "Host(`desk.hackabi.com`) && PathPrefix(`/ai`)"
+      traefik.http.routers.suite-ai.entrypoints: "websecure"
+      traefik.http.routers.suite-ai.tls.certresolver: "main-resolver"
+      traefik.http.routers.suite-ai.priority: "50"
+      traefik.http.routers.suite-ai.service: "suite-ai"
+      traefik.http.routers.suite-ai.middlewares: "suite-ai-auth"
+      traefik.http.routers.suite-ai-root.rule: "Host(`desk.hackabi.com`) && (Path(`/ai`) || Path(`/ai/`))"
+      traefik.http.routers.suite-ai-root.entrypoints: "websecure"
+      traefik.http.routers.suite-ai-root.tls.certresolver: "main-resolver"
+      traefik.http.routers.suite-ai-root.priority: "60"
+      traefik.http.routers.suite-ai-root.service: "suite-ai"
+      traefik.http.routers.suite-ai-root.middlewares: "suite-ai-auth,ai-ui-root"
+      traefik.http.middlewares.ai-ui-root.redirectregex.regex: "^https://desk\\.hackabi\\.com/ai/?$$"
+      traefik.http.middlewares.ai-ui-root.redirectregex.replacement: "https://desk.hackabi.com/ai/ui/"
+      traefik.http.middlewares.ai-ui-root.redirectregex.permanent: "true"
+      traefik.http.services.suite-ai.loadbalancer.server.port: "4000"
+      traefik.http.middlewares.suite-ai-auth.basicauth.users: "admin:${AI_UI_ADMIN_HASH:?set AI_UI_ADMIN_HASH in .env.ai}"
     networks:
       - frappe_default
     volumes:
