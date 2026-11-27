@@ -149,6 +149,15 @@ async function paint(base64: string): Promise<void> {
     const bitmap = await createImageBitmap(blob)
     lastBitmap?.close?.()
     lastBitmap = bitmap
+    // Android captures at the device's own aspect ratio: a portrait phone is
+    // tall, not 16:9. Match the canvas to the frame instead of stretching it
+    // into the 960x540 placeholder that existed before the first JPEG arrived.
+    if (bitmap.width > 0 && bitmap.height > 0) {
+      if (canvas.width !== bitmap.width || canvas.height !== bitmap.height) {
+        canvas.width = bitmap.width
+        canvas.height = bitmap.height
+      }
+    }
     context.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
     canvasTrack?.requestFrame?.()
     lastPaintAt = Date.now()

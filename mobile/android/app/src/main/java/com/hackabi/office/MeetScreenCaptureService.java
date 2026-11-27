@@ -41,8 +41,10 @@ public class MeetScreenCaptureService extends Service {
 
     private static final String CHANNEL = "meet_screen_capture";
     private static final int NOTIFICATION_ID = 9021;
-    private static final int MAX_WIDTH = 960;
-    private static final int MAX_HEIGHT = 540;
+    // Bound the LONG edge, not a fixed 960x540 box. A portrait phone (e.g.
+    // 1080x2400) used to be squeezed to 240x540 and looked unreadable; now it
+    // becomes 576x1280 and keeps the device's aspect ratio.
+    private static final int MAX_LONG_EDGE = 1280;
     private static final long FRAME_INTERVAL_MS = 66; // 15 fps
 
     private MediaProjection projection;
@@ -112,8 +114,7 @@ public class MeetScreenCaptureService extends Service {
             Point size = new Point();
             WindowManager wm = (WindowManager) getSystemService(Context.WINDOW_SERVICE);
             wm.getDefaultDisplay().getRealSize(size);
-            float scale = Math.min((float) MAX_WIDTH / size.x, (float) MAX_HEIGHT / size.y);
-            scale = Math.min(1f, scale);
+            float scale = Math.min(1f, (float) MAX_LONG_EDGE / Math.max(size.x, size.y));
             int width = Math.max(2, Math.round(size.x * scale / 2) * 2);
             int height = Math.max(2, Math.round(size.y * scale / 2) * 2);
 
@@ -124,7 +125,7 @@ public class MeetScreenCaptureService extends Service {
                     "HackabiMeetCapture", width, height, metrics.densityDpi,
                     DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
                     imageReader.getSurface(), null, handler);
-            MeetNativePlugin.emitStage("display_created");
+            MeetNativePlugin.emitStage("display_created_" + width + "x" + height);
 
             // A projection can be created and still never mirror (for example
             // when the OS rejects the session silently). Without this the page
@@ -169,7 +170,7 @@ public class MeetScreenCaptureService extends Service {
             }
             Bitmap frame = Bitmap.createBitmap(pixels, width, height, Bitmap.Config.ARGB_8888);
             ByteArrayOutputStream out = new ByteArrayOutputStream();
-            frame.compress(Bitmap.CompressFormat.JPEG, 72, out);
+            frame.compress(Bitmap.CompressFormat.JPEG, 80, out);
             if (!announcedFirstFrame) {
                 announcedFirstFrame = true;
                 MeetNativePlugin.emitStage("first_frame");
