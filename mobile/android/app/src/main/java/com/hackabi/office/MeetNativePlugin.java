@@ -36,7 +36,10 @@ import java.util.IdentityHashMap;
  * Registered in MainActivity and AppTaskActivity; wired in
  * server/frontend/src/utils/native.ts and apps/meet/utils/nativeScreenShare.ts.
  */
-@CapacitorPlugin(name = "MeetNative")
+// Capacitor only forwards an activity result to the plugin that declares its
+// request code. Without this, Android's consent answer went to Cordova and
+// handleOnActivityResult never ran: capture stopped at "permission_requested".
+@CapacitorPlugin(name = "MeetNative", requestCodes = { 9021 })
 public class MeetNativePlugin extends Plugin {
 
     private static final int REQUEST_SCREEN_CAPTURE = 9021;
