@@ -408,7 +408,13 @@ import { deviceManager } from "../utils/media/DeviceManager";
 import type { Participant } from "../utils/media/ParticipantManager";
 import { pollKey, usePoll } from "../composables/usePoll.js";
 import { usePollStore } from "../composables/usePollStore.js";
-import { needsNativeAppHint } from "../utils/device";
+import {
+	canScreenShare,
+	isAndroidWebView,
+	isNativeScreenShareAvailable,
+	needsNativeAppHint,
+	screenShareUnsupported,
+} from "../utils/device";
 import { screenShareDebug } from "../utils/nativeScreenShare";
 
 // Router
@@ -781,7 +787,15 @@ let debugTimer: number | undefined;
 onMounted(() => {
 	if (meetDebug) {
 		debugTimer = window.setInterval(() => {
-			captureDebug.value = JSON.stringify(screenShareDebug());
+			captureDebug.value = JSON.stringify({
+				...screenShareDebug(),
+				nativePlugin: isNativeScreenShareAvailable(),
+				canShare: canScreenShare(),
+				displayMedia: typeof navigator?.mediaDevices?.getDisplayMedia === "function",
+				androidWebView: isAndroidWebView(),
+				unsupported: screenShareUnsupported(),
+				sharing: mediaState.isScreenSharing,
+			});
 		}, 250);
 	}
 });
