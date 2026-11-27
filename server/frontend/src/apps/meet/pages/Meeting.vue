@@ -877,6 +877,9 @@ const collectDebug = () => {
 		shareClicks: mediaControls.getScreenShareClicks(),
 		sfuReady: sfuConnection.isSetupComplete.value,
 		sfuConnected: sfuConnection.sfuClient.isConnected(),
+		connecting: sfuConnection.isConnecting.value,
+		inPreview: connectionState.isInPreview,
+		joinError: connectionState.connectionError || "",
 		videos: scanVideos(),
 		lastTap: lastTap.value,
 	});
@@ -889,6 +892,22 @@ const startDebugLoop = () => {
 	collectDebug();
 	debugTimer = window.setInterval(collectDebug, 250);
 };
+// A join that cannot reach the media server is the other case where the
+// person has no way to add ?meetDebug=1 on a phone. Show the panel by itself
+// once "Connecting…" has lasted long enough to be a real failure.
+let stuckJoinTimer: number | undefined;
+watch(sfuConnection.isConnecting, (connecting) => {
+	if (stuckJoinTimer !== undefined) {
+		window.clearTimeout(stuckJoinTimer);
+		stuckJoinTimer = undefined;
+	}
+	if (connecting && !debugVisible.value) {
+		stuckJoinTimer = window.setTimeout(() => {
+			stuckJoinTimer = undefined;
+			if (sfuConnection.isConnecting.value) startDebugLoop();
+		}, 8000);
+	}
+});
 const startScreenShare = () => {
 	startDebugLoop();
 	void mediaControls.toggleScreenShare();
@@ -898,6 +917,7 @@ onMounted(() => {
 });
 onUnmounted(() => {
 	if (debugTimer !== undefined) window.clearInterval(debugTimer);
+	if (stuckJoinTimer !== undefined) window.clearTimeout(stuckJoinTimer);
 	document.removeEventListener("click", logTap, true);
 	document.removeEventListener("touchend", logTap, true);
 });
