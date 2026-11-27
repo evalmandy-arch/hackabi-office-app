@@ -1316,9 +1316,12 @@ export function useMediaControls(deps: MediaControlsDeps): MediaControlsAPI {
 	};
 
 	let lastScreenShareError = "";
+	let screenShareClicks = 0;
 	const getScreenShareError = () => lastScreenShareError;
+	const getScreenShareClicks = () => screenShareClicks;
 
 	const toggleScreenShare = async () => {
+		screenShareClicks += 1;
 		try {
 			if (mediaState.isScreenSharing) {
 				await stopScreenShare("user-click");
@@ -1609,6 +1612,7 @@ export function useMediaControls(deps: MediaControlsDeps): MediaControlsAPI {
 		toggleCamera,
 		toggleScreenShare,
 		getScreenShareError,
+		getScreenShareClicks,
 		switchInputDevice,
 		applySpeakerDevice,
 		applyBackgroundEffectsToLocalStream,

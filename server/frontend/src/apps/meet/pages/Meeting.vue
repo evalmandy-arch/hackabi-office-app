@@ -797,6 +797,7 @@ onMounted(() => {
 				sharing: mediaState.isScreenSharing,
 				shareError: mediaControls.getScreenShareError(),
 				shareTrack: mediaState.screenShareStream?.getVideoTracks?.()[0]?.readyState || "",
+				shareClicks: mediaControls.getScreenShareClicks(),
 			});
 		}, 250);
 	}
