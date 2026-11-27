@@ -282,10 +282,19 @@
 					: 'sr-only'"
 			/>
 
-			<pre
+			<div
 				v-if="meetDebug"
-				class="pointer-events-none fixed left-2 top-2 z-[90] max-w-[95vw] rounded-6 bg-black/80 p-2 text-[10px] text-white"
-			>{{ captureDebug }}</pre>
+				class="pointer-events-auto fixed left-2 top-2 z-[90] max-w-[95vw] rounded-6 bg-black/80 p-2 text-[10px] text-white"
+			>
+				<button
+					type="button"
+					class="mb-1 rounded bg-white/20 px-2 py-0.5 text-[10px]"
+					@click="copyDebug"
+				>
+					Copy diagnostics
+				</button>
+				<pre class="pointer-events-none select-text">{{ captureDebug }}</pre>
+			</div>
 
 			<StatsForNerdsOverlay v-if="showStatsForNerds" />
 
@@ -785,6 +794,15 @@ const meetDebug = route.query.meetDebug === "1";
 const captureDebug = ref("");
 let debugTimer: number | undefined;
 const lastTap = ref("");
+const copyDebug = async () => {
+	try {
+		await navigator.clipboard.writeText(captureDebug.value);
+		toast.success("Diagnostics copied");
+	} catch {
+		toast.error("Clipboard unavailable here");
+	}
+};
+
 const screenTrackInfo = () => {
 	const track = mediaState.screenShareStream?.getVideoTracks?.()[0];
 	if (!track) return null;
