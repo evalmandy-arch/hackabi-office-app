@@ -269,6 +269,25 @@
 				</div>
 			</div>
 
+			<!-- Always-visible phone actions: the toolbar auto-hides, so share
+			     and minimise stay reachable without hunting for the toolbar. -->
+			<div v-if="isMobile" class="fixed right-3 top-3 z-[85] flex gap-2">
+				<button
+					type="button"
+					class="rounded-6 bg-black/65 px-3 py-1.5 text-xs font-medium text-white shadow"
+					@click="mediaControls.toggleScreenShare()"
+				>
+					{{ mediaState.isScreenSharing ? "Stop share" : "Share screen" }}
+				</button>
+				<button
+					type="button"
+					class="rounded-6 bg-black/65 px-3 py-1.5 text-xs font-medium text-white shadow"
+					@click="minimizeMeeting"
+				>
+					Minimise
+				</button>
+			</div>
+
 			<!-- One video element serves Document PiP and the in-page fallback. -->
 			<video
 				ref="pipVideo"
