@@ -1,7 +1,13 @@
 import { createPartialResponse } from 'workbox-range-requests'
 
 import { canonicalMediaKey } from './utils/canonicalMediaKey'
-import { getRequestType, isBundleAsset, isCacheable } from './utils/slidesRequests'
+import {
+	getRequestType,
+	isBundleAsset,
+	isEngineAsset,
+	isPdfcraftAsset,
+	isCacheable,
+} from './utils/slidesRequests'
 import {
 	MEDIA_CACHE_NAME,
 	API_CACHE_NAME,
@@ -27,6 +33,7 @@ const DAY = 24 * 60 * 60 * 1000
 // membership is what makes a cache expiring; the sweep reads straight off this
 const CACHE_MAX_AGE = {
 	[MEDIA_CACHE_NAME]: DAY,
+	[API_CACHE_NAME]: DAY,
 	[ASSETS_CACHE_NAME]: 30 * DAY,
 	[SUITE_SHELL_CACHE_NAME]: 30 * DAY,
 	[FILES_CACHE_NAME]: 7 * DAY,
@@ -232,7 +239,9 @@ const getAssetResponse = async (event, url) => {
 	const cache = await openCache(ASSETS_CACHE_NAME)
 	if (!cache) return fetch(event.request)
 
-	if (isBundleAsset(url)) return cacheFirst(event, 'asset', cache)
+	if (isBundleAsset(url) || isEngineAsset(url) || isPdfcraftAsset(url)) {
+		return cacheFirst(event, 'asset', cache)
+	}
 	return staleWhileRevalidate(event, cache)
 }
 
@@ -272,6 +281,12 @@ const getFileResponse = async (event) => {
 const getResponseForRequest = async (event, type, url) => {
 	if (type === 'media') return getMediaResponse(event)
 	if (type === 'asset') return getAssetResponse(event, url)
+	if (type === 'manifest') {
+		// current.json is stable while the build id inside it changes: refresh
+		// it online, but let an offline page still find the last known build.
+		const cache = await openCache(ASSETS_CACHE_NAME)
+		return cache ? networkFirst(event, 'asset', cache) : fetch(event.request)
+	}
 	if (type === 'shell') return getShellResponse(event)
 	if (type === 'suite-shell') return getSuiteShellResponse(event)
 	if (type === 'file') return getFileResponse(event)

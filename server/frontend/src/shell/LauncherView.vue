@@ -25,6 +25,8 @@
             :logo="app.logo"
             :label="app.name"
             @click="openLauncherApp(app)"
+            @mouseenter="prefetchApp(app)"
+            @focusin="prefetchApp(app)"
           />
 
           <LauncherTile :logo="settingsLogo" :label="__('Settings')" @click="openSettings()" />
@@ -69,6 +71,33 @@ const shellVersion = ref<string | null>(null)
 // Every launch is its own destination — a new tab on the web, a separate
 // task inside the installed Android shell — so an app you start never
 // replaces the launcher or an app you already have open.
+// Warm a route's lazy chunk before the click. The router keeps the import
+// function on the matched record, so calling it is exactly the work a
+// navigation would do — without changing the current route.
+const prefetched = new Set<string>()
+const prefetchApp = (app: (typeof apps.value)[number]) => {
+  const path = app.href ?? app.prefix
+  if (prefetched.has(path)) return
+  prefetched.add(path)
+  try {
+    for (const record of router.resolve(path).matched) {
+      const load = record.components?.default as unknown as (() => Promise<unknown>) | undefined
+      if (typeof load === 'function') void load().catch(() => {})
+    }
+  } catch {
+    // A route that cannot be resolved simply has nothing to warm.
+  }
+}
+
+onMounted(() => {
+  // After first paint, warm the most common apps a few at a time. This keeps
+  // the launcher fast to show and the next app fast to open.
+  const warm = () => apps.value.slice(0, 6).forEach((app, index) => setTimeout(() => prefetchApp(app), index * 150))
+  const idle = (window as Window & { requestIdleCallback?: (fn: () => void) => void }).requestIdleCallback
+  if (idle) idle(warm)
+  else setTimeout(warm, 600)
+})
+
 const openLauncherApp = (app: (typeof apps.value)[number]) => {
   openApp(router, {
     name: app.id,
