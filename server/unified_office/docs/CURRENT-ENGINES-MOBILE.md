@@ -26,7 +26,7 @@ in the shell. Every engine below runs inside the site today unless marked "plann
 | **Chat** | **Raven** (`/raven`, server-side PWA, needs `Raven User` role — granted via Admin console) | Web app, not native; acceptable on mobile |
 | **Teams** | **Gameplan** (`/g`, server-side) | Same |
 | **Admin** | `/admin` console — accounts + app access + `Raven User` role sync | Phone-usable |
-| **Collab** | Hocuspocus v4 (`@hocuspocus/provider@4.1.0`) for Sheets/Writer; tiptap↔Yjs | Wire format sensitive; only Sheets is wired today |
+| **Collab** | `opendoc-share` only — Casual CRDT relay at `/collab` for Writer (`/rooms/<id>`), Present (`?room=`) and Sheets (`?doc=`) | Hocuspocus v4/Yjs removed with the native editors; see `docs/COLLABORATION-ENGINE.md` |
 
 ## 3. What "use the current engines as the basis" means concretely
 
