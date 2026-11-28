@@ -20,12 +20,7 @@
         </span>
         <Button variant="solid" @click="reload">Reload latest</Button>
       </div>
-      <div
-        v-if="loading"
-        class="absolute inset-0 grid place-items-center bg-surface-white/80 text-sm text-ink-gray-6"
-      >
-        {{ loadingLabel }}
-      </div>
+      <EditorLoading :loading="loading" :label="loadingLabel" />
       <div
         v-if="error"
         class="absolute inset-0 grid place-items-center bg-surface-white p-6 text-center"
@@ -46,6 +41,7 @@
 import { Button } from 'frappe-ui'
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 
+import EditorLoading from '@/components/office/EditorLoading.vue'
 import { useOfficeEngine } from '@/utils/officeEngine'
 
 /**

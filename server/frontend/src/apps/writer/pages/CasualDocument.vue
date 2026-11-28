@@ -26,12 +26,7 @@
         <span>Someone else saved this document. Your edits are still here, but they cannot be written over theirs.</span>
         <Button variant="solid" @click="reload">Reload latest</Button>
       </div>
-      <div
-        v-if="loading"
-        class="absolute inset-0 grid place-items-center bg-surface-white/80 text-sm text-ink-gray-6"
-      >
-        Opening document…
-      </div>
+      <EditorLoading :loading="loading" label="Opening document…" />
       <div
         v-if="error"
         class="absolute inset-0 grid place-items-center bg-surface-white p-6 text-center"
@@ -55,6 +50,7 @@ import {
   type EditorTransport,
 } from '@/bridges/editorHost'
 import { loadEditorBundle, type EditorBundle } from '@/bridges/loadIsolatedBundle'
+import EditorLoading from '@/components/office/EditorLoading.vue'
 
 /**
  * DOCX documents opened with the Casual Docs engine (isolated React 19 bundle).

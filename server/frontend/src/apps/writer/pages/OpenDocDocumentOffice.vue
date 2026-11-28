@@ -17,12 +17,7 @@
         <span>Someone else saved this document. Your edits are still here, but they cannot be written over theirs.</span>
         <Button variant="solid" @click="reload">Reload latest</Button>
       </div>
-      <div
-        v-if="loading"
-        class="absolute inset-0 grid place-items-center bg-surface-white/80 text-sm text-ink-gray-6"
-      >
-        {{ displayedLoadingLabel }}
-      </div>
+      <EditorLoading :loading="loading" :label="displayedLoadingLabel" />
       <div
         v-if="error"
         class="absolute inset-0 grid place-items-center bg-surface-white p-6 text-center"
@@ -42,6 +37,7 @@ import { Button, call, toast } from 'frappe-ui'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { onBeforeRouteLeave, useRouter } from 'vue-router'
 
+import EditorLoading from '@/components/office/EditorLoading.vue'
 import { confirmLeave } from '@/utils/confirmLeave'
 import { useOfficeEngine } from '@/utils/officeEngine'
 
