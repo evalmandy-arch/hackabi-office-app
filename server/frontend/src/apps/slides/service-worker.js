@@ -99,6 +99,9 @@ const trimFilesCache = async () => {
 const handleSWActivate = async () => {
 	// this takes control of all client pages that are already open
 	await self.clients.claim()
+	// stable-path engine assets (pptx/xlsx) are cache-first; dropping the old
+	// asset cache is what actually delivers a patched dock to an existing user.
+	await caches.delete('slides-assets-v2').catch(() => {})
 	// a failed sweep must not block activation
 	await Promise.all(
 		Object.entries(CACHE_MAX_AGE).map(([name, maxAge]) =>
