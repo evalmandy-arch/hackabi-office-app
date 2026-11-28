@@ -157,15 +157,15 @@ export default defineConfig(({ mode }) => ({
           ]
         : []),
     ],
-    // Keep single ProseMirror / Yjs / reka-ui / vue singletons across the 7
-    // merged editors (drive/writer/sheets/mail collab) — see _resolved.json.
+    // Keep single ProseMirror / reka-ui / vue singletons across the editors
+    // that still use Tiptap (mail, forms) — see _resolved.json. Yjs/Hocuspocus
+    // were removed with the native editors; the WASM engines use opendoc-share.
     // @vueuse/core must NOT be deduped: frappe-ui needs v10 while reka-ui
     // ships with its own nested v14, and collapsing them onto one copy breaks
     // reka-ui (e.g. TabsIndicator's useResizeObserver call under vueuse 10).
     dedupe: [
       'vue',
       'vue-router',
-      'yjs',
       '@tiptap/pm',
       // The frappe-ui submodule's editor imports @tiptap/pm/* subpaths directly;
       // without deduping each one, its copy of prosemirror-tables registers the
@@ -209,7 +209,6 @@ export default defineConfig(({ mode }) => ({
       // pre-bundle it so Vite provides the interop instead of serving raw CJS as ESM.
       'feather-icons',
       'frappe-ui > lowlight',
-      'yjs',
       'tailwind.config.js',
       // Pre-bundle these so the aliased frappe-ui source and the app share ONE
       // instance. Vite serves bare imports from a linked/aliased dep raw, while

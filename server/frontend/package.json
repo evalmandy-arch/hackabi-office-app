@@ -21,7 +21,6 @@
   },
   "dependencies": {
     "@floating-ui/dom": "^1.7.4",
-    "@hocuspocus/provider": "^4.1.0",
     "@iframe-resizer/child": "5.5.9",
     "@iframe-resizer/vue": "5.5.9",
     "@mediapipe/face_detection": "0.4.1646425229",
@@ -87,11 +86,7 @@
     "vue": "^3.5.38",
     "vue-echarts": "^8.0.1",
     "vue-router": "^4.6.3",
-    "xlsx": "^0.18.5",
-    "y-indexeddb": "^9.0.12",
-    "y-protocols": "^1.0.7",
-    "y-webrtc": "^10.3.0",
-    "yjs": "^13.6.30"
+    "xlsx": "^0.18.5"
   },
   "devDependencies": {
     "@tiptap/extension-text": "^3.26.0",
