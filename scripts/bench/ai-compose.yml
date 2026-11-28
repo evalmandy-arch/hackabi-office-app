@@ -50,6 +50,9 @@ services:
       PROXY_BASE_URL: https://desk.hackabi.com/ai
       GENERIC_CLIENT_ID: ${LITELLM_SSO_CLIENT_ID:?set LITELLM_SSO_CLIENT_ID in .env.ai}
       GENERIC_CLIENT_SECRET: ${LITELLM_SSO_CLIENT_SECRET:?set LITELLM_SSO_CLIENT_SECRET in .env.ai}
+      # oauthlib otherwise omits client_id from the token POST. Frappe needs it
+      # in the body because the proxy strips LiteLLM's HTTP Basic header.
+      GENERIC_INCLUDE_CLIENT_ID: "true"
       GENERIC_AUTHORIZATION_ENDPOINT: https://desk.hackabi.com/api/method/frappe.integrations.oauth2.authorize
       GENERIC_TOKEN_ENDPOINT: https://desk.hackabi.com/api/method/frappe.integrations.oauth2.get_token
       GENERIC_USERINFO_ENDPOINT: https://desk.hackabi.com/api/method/frappe.integrations.oauth2.openid_profile
