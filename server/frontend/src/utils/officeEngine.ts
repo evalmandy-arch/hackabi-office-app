@@ -1,7 +1,17 @@
-import { call, toast } from 'frappe-ui'
+import { toast } from 'frappe-ui'
 import { computed, ref, type Ref } from 'vue'
 
 import { ai } from '@/utils/ai'
+import { getMethod } from './get'
+import {
+  enqueueSave,
+  queuedSaves,
+  readDocument,
+  rememberDocument,
+  persistStorage,
+  removeQueuedSave,
+  type OfflineDocument,
+} from './offlineDocuments'
 
 /**
  * The host half of a Suite Office engine frame.
@@ -95,6 +105,9 @@ export function useOfficeEngine(options: OfficeEngineOptions, frameEl: Ref<HTMLI
   const ready = ref(false)
   const error = ref('')
   const notice = ref('')
+  /** Offline state: local copy written, and saves waiting to be replayed. */
+  const offlineReady = ref(false)
+  const offlineQueued = ref(0)
   /** The file moved on the server; nothing may be written until it is reloaded. */
   const conflict = ref(false)
 
@@ -296,56 +309,134 @@ export function useOfficeEngine(options: OfficeEngineOptions, frameEl: Ref<HTMLI
     }
   }
 
-  /** Read the file out of Drive without a cached copy. */
-  async function readFile(): Promise<ArrayBuffer> {
-    const response = await fetch(
-      `/api/method/suite.drive.api.files.get_file_content?entity_name=${encodeURIComponent(options.id)}&trigger_download=0`,
-      { credentials: 'include', headers: { Accept: 'application/octet-stream' }, cache: 'no-store' },
-    )
-    if (!response.ok) throw new Error(`Could not fetch the file (${response.status})`)
-    return response.arrayBuffer()
+  /** Read the file out of Drive, falling back to the durable local copy. */
+  async function readFile(fallback?: ArrayBuffer): Promise<ArrayBuffer> {
+    if (!navigator.onLine && fallback) return fallback
+    try {
+      const response = await fetch(
+        `/api/method/suite.drive.api.files.get_file_content?entity_name=${encodeURIComponent(options.id)}&trigger_download=0`,
+        { credentials: 'include', headers: { Accept: 'application/octet-stream' }, cache: 'no-store' },
+      )
+      if (!response.ok) throw new Error(`Could not fetch the file (${response.status})`)
+      return response.arrayBuffer()
+    } catch (cause) {
+      if (fallback) return fallback
+      throw cause
+    }
   }
 
-  /** POST the bytes to Drive. The one write path; both Save buttons route here. */
-  async function writeBytes(bytes: ArrayBuffer, format: string): Promise<void> {
+  /** The one network write path. Returns the new revision token. */
+  async function postBytes(
+    bytes: ArrayBuffer,
+    format: string,
+    name: string,
+    expectedRevision: string,
+  ): Promise<string> {
     if (format && !options.formats.includes(format)) {
       throw new Error(
         `The editor produced ${format.toUpperCase()} bytes rather than ${options.label}, so nothing was saved.`,
       )
     }
     const form = new FormData()
-    form.append(
-      'document',
-      new Blob([bytes], { type: options.mime }),
-      info.value?.file_name || `${options.noun}.${options.label.toLowerCase()}`,
-    )
-
+    form.append('document', new Blob([bytes], { type: options.mime }), name)
     const params = new URLSearchParams({ file: options.id })
-    if (revision) params.set('expected_content_hash', revision)
-
+    if (expectedRevision) params.set('expected_content_hash', expectedRevision)
     const response = await fetch(`/api/method/${options.saveEndpoint}?${params}`, {
       method: 'POST',
       credentials: 'include',
       headers: { 'X-Frappe-CSRF-Token': (window as Window & { csrf_token?: string }).csrf_token || '' },
       body: form,
     })
-
     const payload = (await response.json().catch(() => ({}))) as Record<string, unknown>
     if (!response.ok || payload.exc) throw new Error(saveErrorMessage(payload, response.status))
+    return String(((payload.message || {}) as { content_hash?: string }).content_hash || '')
+  }
 
-    const result = (payload.message || {}) as { content_hash?: string }
-    revision = result.content_hash || ''
-    dirty.value = false
-    conflict.value = false
-    await refreshInfo()
+  function isOfflineError(cause: unknown): boolean {
+    return (
+      !navigator.onLine ||
+      cause instanceof TypeError ||
+      /failed to fetch|networkerror|offline/i.test(String(cause))
+    )
+  }
+
+  async function localDocument(bytes: ArrayBuffer, name: string): Promise<OfflineDocument> {
+    return {
+      id: options.id,
+      name: options.id,
+      fileName: name,
+      revision,
+      bytes,
+      engineBuild: '',
+      canWrite: canWrite.value,
+      savedAt: Date.now(),
+      app: options.label === 'DOCX' ? 'writer' : options.label === 'PPTX' ? 'present' : 'sheets',
+    }
+  }
+
+  async function updateQueueCount(): Promise<void> {
+    offlineQueued.value = (await queuedSaves()).filter((item) => item.fileId === options.id).length
+  }
+
+  /** POST the bytes to Drive; offline writes are kept durably and replayed later. */
+  async function writeBytes(bytes: ArrayBuffer, format: string): Promise<void> {
+    const name = info.value?.file_name || `${options.noun}.${options.label.toLowerCase()}`
+    try {
+      revision = await postBytes(bytes, format, name, revision)
+      dirty.value = false
+      conflict.value = false
+      await rememberDocument(await localDocument(bytes, name))
+      await updateQueueCount()
+      await refreshInfo()
+    } catch (cause) {
+      if (!isOfflineError(cause)) throw cause
+      await rememberDocument(await localDocument(bytes, name))
+      await enqueueSave({
+        id: crypto.randomUUID(),
+        fileId: options.id,
+        fileName: name,
+        bytes,
+        revision,
+        createdAt: Date.now(),
+      })
+      await updateQueueCount()
+      dirty.value = false
+      notice.value = 'Saved on this device — it will sync when you are back online.'
+    }
+  }
+
+  /** Replay local saves in order once the connection returns. */
+  async function syncQueue(): Promise<void> {
+    if (!navigator.onLine) return
+    const pending = (await queuedSaves()).filter((item) => item.fileId === options.id)
+    for (const item of pending) {
+      try {
+        revision = await postBytes(item.bytes, options.formats[0], item.fileName, item.revision)
+        await removeQueuedSave(item.id)
+        await rememberDocument(await localDocument(item.bytes, item.fileName))
+        dirty.value = false
+      } catch (cause) {
+        const message = cause instanceof Error ? cause.message : String(cause)
+        if (/changed on the server/i.test(message)) {
+          conflict.value = true
+          notice.value = 'This file changed on the server while you were offline.'
+          break
+        }
+        if (isOfflineError(cause)) break
+        notice.value = message
+        break
+      }
+    }
+    await updateQueueCount()
+    if (!offlineQueued.value && !conflict.value) notice.value = ''
   }
 
   /** Re-read size/hash after a save so the header is not stale. Never fatal. */
   async function refreshInfo(): Promise<void> {
     try {
-      info.value = (await call('suite.drive.api.unified.document_info', {
+      info.value = await getMethod<OfficeFileInfo>('suite.drive.api.unified.document_info', {
         file: options.id,
-      })) as OfficeFileInfo
+      })
     } catch {
       // The save already succeeded; a stale header is not worth an error banner.
     }
@@ -434,13 +525,41 @@ export function useOfficeEngine(options: OfficeEngineOptions, frameEl: Ref<HTMLI
     revision = ''
 
     try {
-      const found = (await call('suite.drive.api.unified.document_info', {
-        file: options.id,
-      })) as OfficeFileInfo
+      const local = await readDocument(options.id).catch(() => undefined)
+      let found: OfficeFileInfo
+      try {
+        found = await getMethod<OfficeFileInfo>('suite.drive.api.unified.document_info', {
+          file: options.id,
+        })
+      } catch (cause) {
+        if (!local) throw cause
+        found = {
+          name: options.id,
+          file_name: local.fileName,
+          file_size: local.bytes.byteLength,
+          content_hash: local.revision,
+          modified: '',
+          can_write: local.canWrite,
+        }
+        offlineReady.value = true
+        notice.value = 'Working from your offline copy.'
+      }
       info.value = found
       revision = found.content_hash || ''
 
-      const [bytes, src] = await Promise.all([readFile(), resolveFrameSrc()])
+      const [bytes, src] = await Promise.all([readFile(local?.bytes), resolveFrameSrc()])
+      void rememberDocument({
+        id: options.id,
+        name: options.id,
+        fileName: found.file_name,
+        revision,
+        bytes,
+        engineBuild: '',
+        canWrite: found.can_write,
+        savedAt: Date.now(),
+        app: options.label === 'DOCX' ? 'writer' : options.label === 'PPTX' ? 'present' : 'sheets',
+      })
+      void updateQueueCount()
       // A collaboration invite is the room key in the page URL. The engine
       // reads `?room=` / `?doc=` on its own window, and `?collab=` names the
       // collaboration endpoint; the document bytes still come from Drive with
@@ -528,11 +647,15 @@ export function useOfficeEngine(options: OfficeEngineOptions, frameEl: Ref<HTMLI
     // Registered before the iframe is inserted (see below), because a warm
     // engine can post `ready` within milliseconds of the frame loading.
     window.addEventListener('beforeunload', warnBeforeUnload)
+    window.addEventListener('online', syncQueue)
+    void persistStorage()
+    void syncQueue()
   }
 
   function unmount(): void {
     window.removeEventListener('message', onMessage)
     window.removeEventListener('beforeunload', warnBeforeUnload)
+    window.removeEventListener('online', syncQueue)
     if (pendingBytes) {
       window.clearTimeout(pendingBytes.timer)
       pendingBytes = null
@@ -583,6 +706,9 @@ export function useOfficeEngine(options: OfficeEngineOptions, frameEl: Ref<HTMLI
     error,
     conflict,
     notice,
+    offlineReady,
+    offlineQueued,
+    syncQueue,
     frameSrc,
     frameReady,
     title,

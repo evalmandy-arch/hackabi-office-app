@@ -74,6 +74,7 @@ const SUITE_PATHS = [
 	'/mail',
 	'/calendar',
 	'/meet',
+	'/admin',
 	'/forms',
 	'/writer',
 	'/sheets',

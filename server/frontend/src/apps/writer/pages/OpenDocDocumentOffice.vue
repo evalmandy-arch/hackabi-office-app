@@ -28,6 +28,12 @@
           <Button variant="outline" @click="reload">Try again</Button>
         </div>
       </div>
+      <OfflineStatus
+        :notice="notice"
+        :queued="offlineQueued"
+        :conflict="conflict"
+        @sync="syncQueue"
+      />
       <EditorAiHost
         :id="props.id || ''"
         :name="info?.file_name || ''"
@@ -46,6 +52,7 @@ import { onBeforeRouteLeave, useRouter } from 'vue-router'
 
 import EditorAiHost from '@/components/office/EditorAiHost.vue'
 import EditorLoading from '@/components/office/EditorLoading.vue'
+import OfflineStatus from '@/components/office/OfflineStatus.vue'
 import { confirmLeave } from '@/utils/confirmLeave'
 import { useOfficeEngine } from '@/utils/officeEngine'
 
@@ -116,6 +123,9 @@ const {
   error,
   conflict,
   dirty,
+  notice,
+  offlineQueued,
+  syncQueue,
   info,
   canWrite,
   write,

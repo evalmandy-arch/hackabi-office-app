@@ -6,6 +6,10 @@
     <div v-if="savedName" class="shrink-0 border-b border-outline-green-2 bg-surface-green-1 px-4 py-2 text-p-sm text-ink-green-7">
       Saved to Drive as {{ savedName }}.
     </div>
+    <div v-if="offlineNotice || offlineQueued" class="flex shrink-0 items-center gap-2 border-b border-outline-gray-2 bg-surface-base px-4 py-2 text-p-sm text-ink-gray-7">
+      <span class="min-w-0 flex-1">{{ offlineNotice || `${offlineQueued} edit(s) waiting to sync.` }}</span>
+      <Button v-if="offlineQueued" variant="outline" @click="syncQueue">Sync now</Button>
+    </div>
 
     <main class="min-h-0 flex-1">
       <!-- pdfcraft runs in same-document host mode: its original UI draws into
@@ -21,9 +25,18 @@
 </template>
 
 <script setup lang="ts">
-import { call, toast } from 'frappe-ui'
+import { Button, call, toast } from 'frappe-ui'
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
+
+import { getMethod } from '@/utils/get'
+import {
+  enqueueSave,
+  queuedSaves,
+  readDocument,
+  rememberDocument,
+  removeQueuedSave,
+} from '@/utils/offlineDocuments'
 
 type DriveRow = { name: string; file_name: string }
 
@@ -40,6 +53,8 @@ const ready = ref(false)
 const error = ref('')
 const savedName = ref('')
 const dirty = ref(false)
+const offlineNotice = ref('')
+const offlineQueued = ref(0)
 const deepLinkFile = String(route.query.file || '')
 
 let disposed = false
@@ -56,11 +71,32 @@ function toBase64(bytes: ArrayBuffer): string {
 
 async function loadFiles(): Promise<void> {
   try {
-    const rows = await call('suite.drive.api.office.list_files', { kind: 'pdf', limit: 200 })
-    files.value = (rows || []) as DriveRow[]
+    const rows = await getMethod<DriveRow[]>('suite.drive.api.office.list_files', {
+      kind: 'pdf',
+      limit: 200,
+    })
+    files.value = rows || []
   } catch {
     files.value = []
   }
+}
+
+async function updateQueueCount(): Promise<void> {
+  offlineQueued.value = (await queuedSaves()).filter((item) => item.fileId === deepLinkFile).length
+}
+
+async function remember(bytes: ArrayBuffer, name: string): Promise<void> {
+  await rememberDocument({
+    id: deepLinkFile || name,
+    name: deepLinkFile || name,
+    fileName: name,
+    revision: '',
+    bytes,
+    engineBuild: '',
+    canWrite: true,
+    savedAt: Date.now(),
+    app: 'pdf',
+  })
 }
 
 async function openSelected(): Promise<void> {
@@ -69,15 +105,23 @@ async function openSelected(): Promise<void> {
   const row = files.value.find((item) => item.name === selected.value)
   error.value = ''
   try {
-    const response = await fetch(
-      `/api/method/suite.drive.api.files.get_file_content?entity_name=${encodeURIComponent(selected.value)}&trigger_download=0`,
-      { credentials: 'same-origin' },
-    )
-    if (!response.ok) throw new Error(`Drive returned ${response.status}`)
-    const bytes = await response.arrayBuffer()
-    el.dispatchEvent(new CustomEvent('pdfcraft:open', {
-      detail: { name: row?.file_name || 'document.pdf', bytes },
-    }))
+    let bytes: ArrayBuffer
+    try {
+      const response = await fetch(
+        `/api/method/suite.drive.api.files.get_file_content?entity_name=${encodeURIComponent(selected.value)}&trigger_download=0`,
+        { credentials: 'same-origin' },
+      )
+      if (!response.ok) throw new Error(`Drive returned ${response.status}`)
+      bytes = await response.arrayBuffer()
+    } catch (cause) {
+      const local = await readDocument(selected.value).catch(() => undefined)
+      if (!local) throw cause
+      bytes = local.bytes
+      offlineNotice.value = 'Working from your offline copy.'
+    }
+    const name = row?.file_name || 'document.pdf'
+    void remember(bytes, name)
+    el.dispatchEvent(new CustomEvent('pdfcraft:open', { detail: { name, bytes } }))
   } catch (cause) {
     error.value = cause instanceof Error ? cause.message : 'Could not open that PDF.'
   }
@@ -95,19 +139,58 @@ async function onReady(): Promise<void> {
 
 async function onSave(event: Event): Promise<void> {
   const detail = (event as CustomEvent).detail || {}
+  const bytes = detail.bytes as ArrayBuffer
+  const name = detail.name || 'document.pdf'
   try {
-    const data = toBase64(detail.bytes as ArrayBuffer)
     const result = (await call('suite.suite_core.api.pdf.save_bytes', {
-      name: detail.name || 'document.pdf',
-      data,
+      name,
+      data: toBase64(bytes),
       parent: null,
     })) as { file_name: string }
     savedName.value = result.file_name
+    await remember(bytes, name)
     await loadFiles()
     toast.success('PDF saved to Drive.')
   } catch (cause) {
+    if (!navigator.onLine || cause instanceof TypeError) {
+      await remember(bytes, name)
+      await enqueueSave({
+        id: crypto.randomUUID(),
+        fileId: deepLinkFile || name,
+        fileName: name,
+        bytes,
+        revision: '',
+        createdAt: Date.now(),
+      })
+      await updateQueueCount()
+      offlineNotice.value = 'Saved on this device — it will sync when you are back online.'
+      return
+    }
     error.value = cause instanceof Error ? cause.message : 'Could not save this PDF.'
   }
+}
+
+async function syncQueue(): Promise<void> {
+  if (!navigator.onLine) return
+  const pending = (await queuedSaves()).filter((item) => item.fileId === (deepLinkFile || item.fileId))
+  for (const item of pending) {
+    try {
+      const result = (await call('suite.suite_core.api.pdf.save_bytes', {
+        name: item.fileName,
+        data: toBase64(item.bytes),
+        parent: null,
+      })) as { file_name: string }
+      savedName.value = result.file_name
+      await removeQueuedSave(item.id)
+      await remember(item.bytes, item.fileName)
+    } catch (cause) {
+      if (!navigator.onLine || cause instanceof TypeError) break
+      error.value = cause instanceof Error ? cause.message : 'Could not sync a local PDF.'
+      break
+    }
+  }
+  await updateQueueCount()
+  if (!offlineQueued.value) offlineNotice.value = ''
 }
 
 function onDirty(event: Event): void {
@@ -128,6 +211,9 @@ onMounted(async () => {
   const el = canvas.value
   if (!el) return
   window.addEventListener('beforeunload', warnBeforeUnload)
+  window.addEventListener('online', syncQueue)
+  void updateQueueCount()
+  void syncQueue()
   el.addEventListener('pdfcraft:ready', onReady)
   el.addEventListener('pdfcraft:save', onSave)
   el.addEventListener('pdfcraft:dirty', onDirty)
@@ -147,6 +233,7 @@ onMounted(async () => {
 onBeforeUnmount(() => {
   disposed = true
   window.removeEventListener('beforeunload', warnBeforeUnload)
+  window.removeEventListener('online', syncQueue)
   const el = canvas.value
   if (!el) return
   el.removeEventListener('pdfcraft:ready', onReady)
