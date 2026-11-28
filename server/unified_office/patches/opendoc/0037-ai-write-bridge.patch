@@ -1,0 +1,46 @@
+--- a/webapp/src/editor_palette.mjs
++++ b/webapp/src/editor_palette.mjs
+@@ -175,6 +175,30 @@
+       {
+         id: "edit.pasteText",
+         label: "Paste without formatting",
+         group: "Clipboard",
+         kw: "plain text unformatted keep text only",
+         contextMenu: true,
+         enabled: !!ed.doc && !!ed.selection,
+         disabledReason: "Place the caret before pasting",
+         run: () => ed.pasteAsText(),
+       },
++      {
++        // The Suite host asks for these over the existing host command channel.
++        // They reuse the editor's own paste/replace primitives, so every AI edit
++        // is one ordinary undo step and no host-side serializer is involved.
++        id: "suite.ai.insert",
++        label: "",
++        group: "AI",
++        kw: "",
++        hostOnly: true,
++        enabled: !!ed.doc && !!ed.selection,
++        disabledReason: "Place the caret before inserting",
++        run: (text) => ed.pasteText(String(text || ""), "paste"),
++      },
++      {
++        id: "suite.ai.replace",
++        label: "",
++        group: "AI",
++        kw: "",
++        hostOnly: true,
++        enabled: !!ed.doc && !!ed.selection,
++        disabledReason: "Select text before replacing it",
++        run: async (text) => {
++          const sel = ed.selection;
++          if (!sel) return { ok: false, refusal: "Select text first" };
++          await ed.runEdit(() => ed.doc.replaceSelection(
++            sel.anchor.node, sel.anchor.offset, sel.focus.node, sel.focus.offset, String(text || "")
++          ));
++          return { ok: true };
++        },
++      },
+       {
+         id: "edit.pasteImage",
+         label: t("edit.pasteImage"),

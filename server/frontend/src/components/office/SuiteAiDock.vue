@@ -1,0 +1,115 @@
+<!--
+  The single AI surface for Writer, Present and Sheets. The engine docks are
+  hidden; this drawer is mounted by every editor host page and talks through
+  one agent session (useSuiteAgent) to the central gateway.
+-->
+<template>
+  <aside
+    v-if="open"
+    class="absolute inset-x-0 bottom-0 z-20 flex max-h-[72%] flex-col border-t border-outline-gray-1 bg-surface-white shadow-lg sm:inset-y-0 sm:left-auto sm:right-0 sm:max-h-none sm:w-[380px] sm:border-l sm:border-t-0"
+    aria-label="Suite AI assistant"
+  >
+    <header class="flex shrink-0 items-center justify-between gap-2 border-b border-outline-gray-1 px-4 py-3">
+      <div class="min-w-0">
+        <div class="text-sm font-medium text-ink-gray-9">Suite AI</div>
+        <div class="truncate text-xs text-ink-gray-5">{{ editorName }}</div>
+      </div>
+      <div class="flex items-center gap-1">
+        <Button variant="ghost" :disabled="!messages.length" @click="emit('clear')">Clear</Button>
+        <Button variant="ghost" aria-label="Close AI assistant" @click="emit('close')">✕</Button>
+      </div>
+    </header>
+
+    <div class="flex-1 space-y-3 overflow-y-auto px-4 py-3">
+      <div
+        v-for="(message, index) in messages"
+        :key="index"
+        class="text-sm leading-6"
+        :class="message.role === 'user' ? 'text-ink-gray-9' : 'text-ink-gray-7'"
+      >
+        <div class="mb-0.5 text-xs font-medium uppercase tracking-wide text-ink-gray-5">
+          {{ message.role === 'user' ? 'You' : message.role === 'tool' ? 'Edit' : 'Assistant' }}
+        </div>
+        <template v-if="message.role === 'tool'">
+          <div v-for="(result, i) in message.results" :key="i" class="whitespace-pre-wrap">
+            {{ result.summary || result.output }}
+          </div>
+        </template>
+        <div v-else class="whitespace-pre-wrap">{{ message.text }}</div>
+      </div>
+
+      <div v-if="busy && !messages.length" class="text-sm text-ink-gray-5">Starting the editor…</div>
+      <div v-if="error" class="text-sm text-ink-red-6">{{ error }}</div>
+    </div>
+
+    <div
+      v-if="pending"
+      class="shrink-0 space-y-2 border-t border-outline-amber-1 bg-surface-amber-1 px-4 py-3 text-sm"
+    >
+      <div class="font-medium text-ink-gray-9">Approve this edit?</div>
+      <div class="text-ink-gray-7">{{ pending.label }}</div>
+      <pre class="max-h-24 overflow-auto whitespace-pre-wrap text-xs text-ink-gray-6">{{ pending.input }}</pre>
+      <div class="flex items-center gap-2">
+        <Button variant="solid" @click="emit('approve')">Approve</Button>
+        <Button variant="outline" @click="emit('reject')">Reject</Button>
+      </div>
+    </div>
+
+    <div class="shrink-0 border-t border-outline-gray-1 p-3">
+      <div v-if="!canWrite" class="mb-2 text-xs text-ink-gray-5">
+        You have view access. The assistant cannot edit this file.
+      </div>
+      <textarea
+        v-model="draft"
+        rows="3"
+        class="w-full resize-none rounded border border-outline-gray-2 bg-surface-white p-2 text-sm text-ink-gray-9 outline-none focus:border-outline-gray-4"
+        placeholder="Ask about this document, or ask for an edit…"
+        :disabled="busy || !canWrite"
+        @keydown.enter.exact.prevent="submit"
+      />
+      <div class="mt-2 flex items-center justify-between gap-2">
+        <span class="text-xs text-ink-gray-5">Enter to send · Shift+Enter for a new line</span>
+        <div class="flex items-center gap-2">
+          <Button v-if="busy" variant="outline" @click="emit('stop')">Stop</Button>
+          <Button variant="solid" :disabled="busy || !draft.trim() || !canWrite" @click="submit">Send</Button>
+        </div>
+      </div>
+    </div>
+  </aside>
+</template>
+
+<script setup lang="ts">
+import { Button } from 'frappe-ui'
+import { ref } from 'vue'
+
+import type { AgentMessage } from '@/ai/agent-core/src'
+import type { PendingApproval } from '@/ai/useSuiteAgent'
+
+const props = defineProps<{
+  open: boolean
+  messages: readonly AgentMessage[]
+  busy: boolean
+  error: string
+  pending: PendingApproval | null
+  canWrite: boolean
+  editorName: string
+}>()
+
+const emit = defineEmits<{
+  close: []
+  send: [text: string]
+  stop: []
+  approve: []
+  reject: []
+  clear: []
+}>()
+
+const draft = ref('')
+
+function submit() {
+  const text = draft.value.trim()
+  if (!text || props.busy) return
+  draft.value = ''
+  emit('send', text)
+}
+</script>

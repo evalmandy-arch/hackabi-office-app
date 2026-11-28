@@ -252,6 +252,18 @@
             resolve(label)
           }
           return
+        case 'ai-write': {
+          const qid = String(data.qid || '')
+          const write = globalThis.__suiteAiWrite
+          const fn = data.action === 'replace' ? write?.replace : write?.insert
+          try {
+            const result = fn ? await fn(String(data.text || '')) : { ok: false, message: 'This editor cannot edit yet.' }
+            post({ type: 'ai-write.answer', qid, ok: Boolean(result?.ok), message: result?.message || '' })
+          } catch (cause) {
+            post({ type: 'ai-write.answer', qid, ok: false, message: cause instanceof Error ? cause.message : 'The edit was refused.' })
+          }
+          return
+        }
         case 'command':
           if (engine && typeof data.id === 'string') await engine.runCommand(data.id)
           return

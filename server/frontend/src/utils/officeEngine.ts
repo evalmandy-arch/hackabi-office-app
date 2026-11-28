@@ -113,6 +113,12 @@ export function useOfficeEngine(options: OfficeEngineOptions, frameEl: Ref<HTMLI
 
   /** One abortable gateway call per dock question, keyed by the frame's qid. */
   const aiPending = new Map<string, AbortController>()
+  /** Approved document edits are applied inside the frame, one undo step each. */
+  const writePending = new Map<string, {
+    resolve: (value: { ok: boolean; message?: string }) => void
+    timer: number
+  }>()
+  let writeCounter = 0
 
   /** Set while a reload is intentional, so the unload guard does not fight it. */
   let reloading = false
@@ -253,6 +259,18 @@ export function useOfficeEngine(options: OfficeEngineOptions, frameEl: Ref<HTMLI
           aiPending.delete(data.qid)
           controller.abort()
         }
+        return
+      }
+      case 'ai-write.answer': {
+        const qid = String(data.qid || '')
+        const waiting = writePending.get(qid)
+        if (!waiting) return
+        writePending.delete(qid)
+        window.clearTimeout(waiting.timer)
+        waiting.resolve({
+          ok: Boolean(data.ok),
+          message: typeof data.message === 'string' ? data.message : '',
+        })
         return
       }
       case 'bytes': {
@@ -521,6 +539,33 @@ export function useOfficeEngine(options: OfficeEngineOptions, frameEl: Ref<HTMLI
     }
     for (const controller of aiPending.values()) controller.abort()
     aiPending.clear()
+    for (const waiting of writePending.values()) window.clearTimeout(waiting.timer)
+    writePending.clear()
+  }
+
+  function askWrite(action: 'insert' | 'replace' | 'comment' | 'send', text: string) {
+    return new Promise<{ ok: boolean; message?: string }>((resolve) => {
+      const qid = `ai-write:${++writeCounter}`
+      const timer = window.setTimeout(() => {
+        if (!writePending.delete(qid)) return
+        resolve({ ok: false, message: 'The editor did not answer in time.' })
+      }, 30000)
+      writePending.set(qid, { resolve, timer })
+      try {
+        post({ type: 'ai-write', qid, action, text })
+      } catch {
+        writePending.delete(qid)
+        window.clearTimeout(timer)
+        resolve({ ok: false, message: 'The editor is not on screen.' })
+      }
+    })
+  }
+
+  const write = {
+    insert: (text: string) => askWrite('insert', text),
+    replace: (text: string) => askWrite('replace', text),
+    comment: (text: string) => askWrite('comment', text),
+    send: (text: string) => askWrite('send', text),
   }
 
   // Listen from setup time, not `onMounted`. A warm engine (its wasm and
@@ -547,6 +592,7 @@ export function useOfficeEngine(options: OfficeEngineOptions, frameEl: Ref<HTMLI
     open,
     save,
     command,
+    write,
     reload,
     mount,
     unmount,

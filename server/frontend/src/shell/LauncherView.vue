@@ -113,8 +113,8 @@ const openAt = (route: string) => () =>
 const composeMail = openAt('/mail?compose=1')
 const startInstantMeeting = openAt('/meet')
 const createCalendarEvent = openAt('/calendar?new=1')
-const createSheet = openAt('/sheets/new')
-const createPresentation = openAt('/slides/presentation/new')
+const createSheet = openAt('/sheets')
+const createPresentation = openAt('/slides')
 
 // Which app each launcher shortcut opens. A shortcut for an app this account
 // cannot use is not offered in the palette either, so it never advertises an

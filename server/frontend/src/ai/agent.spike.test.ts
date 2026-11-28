@@ -127,10 +127,59 @@ describe('Suite agent skill seam', () => {
     expect(allowed.isError).toBeUndefined()
     expect(approvedSkill.verifyResponse?.('I sent the email.', [{ name: 'send_mail', ok: true }])).toBeNull()
   })
+
+  it('asks for approval before every edit and audits the decision', async () => {
+    const executed: string[] = []
+    const audit: string[] = []
+    const tool: SuiteTool = {
+      definition: { name: 'insert_text', description: 'Insert text', inputSchema: { type: 'object' } },
+      execute: (call) => {
+        executed.push(String(call.input.text))
+        return { output: 'inserted', summary: 'inserted text', mutated: true }
+      },
+    }
+    const approved = { ...context, approved: new Set<string>() }
+    const skill = createSuiteSkill({
+      id: 'writer',
+      systemPrompt: 'You edit documents.',
+      tools: [tool],
+      context: () => approved,
+      requestApproval: async (call) => call.name === 'insert_text',
+      audit: (entry) => audit.push(`${entry.tool}:${entry.approved}:${entry.ok}`),
+    })
+
+    const result = await skill.executeTool({ id: 't', name: 'insert_text', input: { text: 'hi' } })
+    expect(result.output).toBe('inserted')
+    expect(executed).toEqual(['hi'])
+    expect(audit).toEqual(['insert_text:true:true'])
+  })
+
+  it('does not execute an edit the person rejected', async () => {
+    const executed: string[] = []
+    const tool: SuiteTool = {
+      definition: { name: 'insert_text', description: 'Insert text', inputSchema: { type: 'object' } },
+      execute: (call) => {
+        executed.push(String(call.input.text))
+        return { output: 'inserted', summary: 'inserted text', mutated: true }
+      },
+    }
+    const skill = createSuiteSkill({
+      id: 'writer',
+      systemPrompt: 'You edit documents.',
+      tools: [tool],
+      context: () => context,
+      requestApproval: () => false,
+    })
+
+    const result = await skill.executeTool({ id: 't', name: 'insert_text', input: { text: 'no' } })
+    expect(result.isError).toBe(true)
+    expect(result.output).toContain('did not approve')
+    expect(executed).toEqual([])
+  })
 })
 
 vi.mock('../utils/ai', () => ({
-  ai: { chat: vi.fn() },
+  ai: { turn: vi.fn() },
 }))
 
 import { ai } from '../utils/ai'
@@ -138,15 +187,16 @@ import { SuiteAgentTransport } from './suiteAgentTransport'
 
 describe('SuiteAgentTransport', () => {
   it('finishes cleanly when the user cancels', () => {
-    const chat = vi.mocked(ai.chat)
-    chat.mockImplementation(() => new Promise(() => {}))
+    const turn = vi.mocked(ai.turn)
+    turn.mockImplementation(() => new Promise(() => {}))
     const onDone = vi.fn()
     const onError = vi.fn()
-    const transport = new SuiteAgentTransport('chat')
+    const transport = new SuiteAgentTransport()
     const handle = transport.stream(
       { system: 'sys', messages: [{ role: 'user', text: 'hi' }], tools: [] },
       {
         onDelta: () => {},
+        onToolCall: () => {},
         onDone,
         onError,
       },
@@ -154,5 +204,34 @@ describe('SuiteAgentTransport', () => {
     handle.cancel()
     expect(onDone).toHaveBeenCalledTimes(1)
     expect(onError).not.toHaveBeenCalled()
+  })
+
+  it('emits parsed tool calls from the gateway response', async () => {
+    const turn = vi.mocked(ai.turn)
+    turn.mockResolvedValue({
+      choices: [{
+        message: {
+          content: '',
+          tool_calls: [{
+            id: 'call-1',
+            type: 'function',
+            function: { name: 'insert_text', arguments: '{"text":"hello"}' },
+          }],
+        },
+      }],
+    })
+    const onToolCall = vi.fn()
+    const onDone = vi.fn()
+    new SuiteAgentTransport().stream(
+      {
+        system: 'sys',
+        messages: [{ role: 'user', text: 'insert hello' }],
+        tools: [{ name: 'insert_text', description: 'Insert text', inputSchema: { type: 'object' } }],
+      },
+      { onDelta: () => {}, onToolCall, onDone, onError: () => {} },
+    )
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(onToolCall).toHaveBeenCalledWith({ id: 'call-1', name: 'insert_text', input: { text: 'hello' } })
+    expect(onDone).toHaveBeenCalledTimes(1)
   })
 })

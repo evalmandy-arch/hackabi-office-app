@@ -1,48 +1,69 @@
 /**
- * The Suite's implementation of GenOffice's `AgentTransport` seam.
+ * The Suite's `AgentTransport` over the central Frappe/LiteLLM gateway.
  *
- * This is the spike version: it talks to the existing, non-streaming
- * `suite.suite_core.api.ai.chat` endpoint and emits one delta. The server will
- * gain a streaming endpoint with tool calls before this ships; the interface
- * stays the same when that happens.
+ * One turn is one `suite.suite_core.api.ai.turn` call: the Frappe endpoint owns
+ * the key and the workflow, describes tools to the model, and returns the
+ * assistant message. The transport only translates between the agent-core
+ * message shape and Chat Completions — it never executes a tool itself.
  */
 import { ai } from '../utils/ai'
 import type {
   AgentMessage,
   AgentStreamCallbacks,
   AgentStreamHandle,
+  AgentToolCall,
   AgentToolDef,
   AgentTransport,
 } from './agent-core/src'
 
-type ChatMessage = { role: string; content: string }
+type ChatMessage = Record<string, unknown>
 
-function toChatMessage(message: AgentMessage): ChatMessage[] {
-  if (message.role === 'user' || message.role === 'assistant') {
-    return [{ role: message.role, content: message.text }]
+function toChatMessages(messages: readonly AgentMessage[]): ChatMessage[] {
+  const out: ChatMessage[] = []
+  for (const message of messages) {
+    if (message.role === 'user' || message.role === 'assistant') {
+      const content = message.text || ''
+      if (message.role === 'assistant' && message.toolCalls?.length) {
+        out.push({
+          role: 'assistant',
+          content: content || null,
+          tool_calls: message.toolCalls.map((call) => ({
+            id: call.id,
+            type: 'function',
+            function: { name: call.name, arguments: JSON.stringify(call.input) },
+          })),
+        })
+      } else {
+        out.push({ role: message.role, content })
+      }
+      continue
+    }
+    for (const result of message.results) {
+      out.push({
+        role: 'tool',
+        tool_call_id: result.id,
+        name: result.name,
+        content: result.output,
+      })
+    }
   }
-  // The current Frappe endpoint only accepts system/user/assistant. Tool
-  // results are folded into a user turn until the streaming endpoint lands.
-  return [
-    {
-      role: 'user',
-      content: `Tool results:\n${message.results
-        .map((result) => `${result.name}: ${result.output}`)
-        .join('\n')}`,
-    },
-  ]
+  return out
 }
 
-function describeTools(tools: readonly AgentToolDef[]): string {
-  if (!tools.length) return '(none)'
-  return tools
-    .map((tool) => `${tool.name}: ${JSON.stringify(tool.inputSchema)}`)
-    .join('\n')
+function parseToolCall(raw: unknown): AgentToolCall | null {
+  const call = raw as { id?: unknown; function?: { name?: unknown; arguments?: unknown } } | null
+  if (!call?.id || !call.function?.name) return null
+  let input: Record<string, unknown> = {}
+  try {
+    const parsed = JSON.parse(String(call.function.arguments || '{}')) as Record<string, unknown>
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) input = parsed
+  } catch {
+    return { id: String(call.id), name: String(call.function.name), input: {}, inputError: 'Invalid tool arguments.' }
+  }
+  return { id: String(call.id), name: String(call.function.name), input }
 }
 
 export class SuiteAgentTransport implements AgentTransport {
-  constructor(private readonly workflow = 'chat') {}
-
   stream(
     request: { system: string; messages: AgentMessage[]; tools: AgentToolDef[] },
     callbacks: AgentStreamCallbacks,
@@ -58,20 +79,33 @@ export class SuiteAgentTransport implements AgentTransport {
     }
     onAbort = () => settle(() => callbacks.onDone())
     controller.signal.addEventListener('abort', onAbort, { once: true })
-    const system = `${request.system}\n\nTools available to this run:\n${describeTools(request.tools)}`
-    const messages = [
-      { role: 'system', content: system },
-      ...request.messages.flatMap(toChatMessage),
+
+    const messages: ChatMessage[] = [
+      { role: 'system', content: request.system },
+      ...toChatMessages(request.messages),
     ]
+    const tools = request.tools.map((tool) => ({
+      type: 'function',
+      function: {
+        name: tool.name,
+        description: tool.description,
+        parameters: tool.inputSchema,
+      },
+    }))
 
     void ai
-      .chat({ messages }, this.workflow, controller.signal)
+      .turn({ messages, tools }, controller.signal)
       .then((result) =>
         settle(() => {
-          const choices = result.choices as Array<{ message?: { content?: string } }> | undefined
-          const text = String(choices?.[0]?.message?.content ?? '')
+          const choice = (result.choices as Array<{ message?: Record<string, unknown> }> | undefined)?.[0]
+          const message = choice?.message || {}
+          const text = String(message.content || '')
           if (text) callbacks.onDelta(text)
-          callbacks.onStopReason?.('stop')
+          for (const raw of (message.tool_calls as unknown[]) || []) {
+            const call = parseToolCall(raw)
+            if (call) callbacks.onToolCall(call)
+          }
+          callbacks.onStopReason?.(message.tool_calls ? 'tool_calls' : 'stop')
           callbacks.onDone()
         }),
       )
@@ -86,8 +120,6 @@ export class SuiteAgentTransport implements AgentTransport {
         }),
       )
 
-    return {
-      cancel: () => controller.abort(),
-    }
+    return { cancel: () => controller.abort() }
   }
 }

@@ -172,6 +172,97 @@ def chat(body: str, purpose: str = "chat") -> dict:
 
 
 @frappe.whitelist()
+def turn(body: str) -> dict:
+    """One agent turn: messages + tool definitions in, one assistant message out.
+
+    The browser never executes a model-proposed tool here. Tools are only
+    described to the model; the Suite host decides what to run, asks the person
+    to approve it, and audits the result. Kept separate from `chat` so an
+    existing engine dock cannot accidentally gain tool access.
+    """
+    if frappe.session.user == "Guest":
+        frappe.throw("Sign in to use AI tools.", frappe.PermissionError)
+    payload = frappe.parse_json(body) if isinstance(body, str) else (body or {})
+    messages = payload.get("messages") or []
+    tools = payload.get("tools") or []
+    if (
+        not isinstance(messages, list)
+        or not messages
+        or len(messages) > 80
+        or any(
+            not isinstance(item, dict)
+            or item.get("role") not in ("system", "user", "assistant", "tool")
+            or not isinstance(item.get("content"), str)
+            for item in messages
+        )
+    ):
+        frappe.throw("There is no valid AI request to run.", frappe.ValidationError)
+    if not isinstance(tools, list) or len(tools) > 20:
+        frappe.throw("Too many AI tools were supplied.", frappe.ValidationError)
+    clean_tools = []
+    for tool in tools:
+        function = tool.get("function") if isinstance(tool, dict) else None
+        if not isinstance(function, dict):
+            continue
+        name = str(function.get("name") or "")
+        if not name or len(name) > 64 or not name.replace("_", "").isalnum():
+            frappe.throw("An AI tool has an invalid name.", frappe.ValidationError)
+        schema = function.get("parameters") or {"type": "object", "properties": {}}
+        if not isinstance(schema, dict):
+            frappe.throw("An AI tool has an invalid schema.", frappe.ValidationError)
+        clean_tools.append({
+            "type": "function",
+            "function": {
+                "name": name,
+                "description": str(function.get("description") or "")[:500],
+                "parameters": schema,
+            },
+        })
+    size = sum(len(item["content"]) for item in messages)
+    if size > 120000:
+        frappe.throw("That conversation is too long for this AI request.", frappe.ValidationError)
+
+    result = gateway.complete(
+        messages,
+        workflow="chat",
+        max_tokens=min(max(int(payload.get("max_tokens") or 1600), 1), 4000),
+        tools=clean_tools,
+        user=frappe.session.user,
+    )
+    message = {"role": "assistant", "content": result["text"]}
+    if result.get("tool_calls"):
+        message["tool_calls"] = result["tool_calls"]
+    return {
+        "id": "suite-ai",
+        "object": "chat.completion",
+        "model": result["model"],
+        "choices": [{"index": 0, "message": message, "finish_reason": "tool_calls" if message.get("tool_calls") else "stop"}],
+        "usage": result.get("usage") or {},
+    }
+
+
+@frappe.whitelist()
+def audit_tool(tool: str, file: str = "", approved: int = 0, ok: int = 0) -> None:
+    """Record a host-side tool decision. Never store tool input or output."""
+    if frappe.session.user == "Guest":
+        frappe.throw("Sign in to use AI tools.", frappe.PermissionError)
+    try:
+        frappe.get_doc({
+            "doctype": "Suite AI Log",
+            "user": frappe.session.user,
+            "workflow": "tool:" + str(tool)[:60],
+            "model": "host",
+            "source": "editor",
+            "status": "Applied" if int(ok) else ("Approved" if int(approved) else "Rejected"),
+            "tokens": 0,
+            "latency_ms": 0,
+            "error": str(file)[:200],
+        }).insert(ignore_permissions=True)
+    except Exception:  # noqa: BLE001 - audit must never break an editor action
+        pass
+
+
+@frappe.whitelist()
 def admin_settings(
 	enabled: int = None,
 	gateway_url: str = None,

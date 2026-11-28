@@ -147,7 +147,7 @@ export const routes: RouteRecordRaw[] = [
         name: 'drive-Document',
         meta: { allowGuest: true },
         redirect: (to) => ({
-          name: 'writer-document',
+          name: 'writer-docx',
           params: { id: to.params.entityName, slug: to.params.slug },
         }),
       },

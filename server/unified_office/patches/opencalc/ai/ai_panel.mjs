@@ -163,6 +163,16 @@ export function mountAssistant(adapter) {
   installCatalogue();
   installStyleSheet();
 
+  // The Suite host draws the one AI drawer. Keep the engine's own write path
+  // (one undo step) but hand it to the host over postMessage; the dock CSS is
+  // hidden so there is never a second AI UI on screen.
+  globalThis.__suiteAiWrite = Object.freeze({
+    insert: (text) => Promise.resolve(adapter.insert(text)),
+    replace: (text) => adapter.replace
+      ? Promise.resolve(adapter.replace(text))
+      : Promise.resolve({ ok: false, message: "Replacing is not available here." }),
+  });
+
   let providers = null;
   let settingsDialog = null;
   let controller = null;

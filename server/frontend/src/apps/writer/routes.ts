@@ -29,16 +29,18 @@ export const routes: RouteRecordRaw[] = [
         meta: { documentPage: true },
       },
       {
+        // The native Writer Document editor is gone. Old links keep working by
+        // opening the same Drive file in OpenDoc instead.
         path: 'w/:id/:slug?',
-        name: 'writer-document',
-        component: () => import('@/apps/writer/pages/Document.vue'),
-        props: true,
-        meta: { documentPage: true, allowGuest: true },
+        redirect: (route) => ({
+          name: 'writer-docx',
+          params: { id: route.params.id, slug: route.params.slug },
+          query: route.query,
+        }),
       },
       {
         // DOCX files opened with the OpenDoc engine over the shared
-        // `suiteOffice` transport (same as Present). The previous host page is
-        // left in place for rollback while the engine is verified.
+        // `suiteOffice` transport (same as Present).
         path: 'docx/:id/:slug?',
         name: 'writer-docx',
         component: () => import('@/apps/writer/pages/OpenDocDocumentOffice.vue'),

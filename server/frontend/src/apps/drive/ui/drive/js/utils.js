@@ -20,11 +20,11 @@ export function getFileLink(entity, copy = true) {
   let link
   if (entity.file_type === 'Link') link = entity.file_url
   else if (entity.content_doctype === 'Presentation') {
-    link = `${window.location.origin}/slides/presentation/${entity.content_docname}`
+    link = `${window.location.origin}/slides/pptx/${entity.name}`
   } else if (entity.content_doctype === 'Sheet') {
-    link = `${window.location.origin}/sheets/${entity.content_docname || entity.name}`
+    link = `${window.location.origin}/sheets/xlsx/${entity.name}`
   } else if (entity.file_type === 'Document' || entity.file_type === 'Markdown') {
-    link = `${window.location.origin}/writer/w/${entity.name}`
+    link = `${window.location.origin}/writer/docx/${entity.name}`
   } else {
     link = `${window.location.origin}/drive/${getLinkStem(entity)}`
   }
@@ -126,9 +126,9 @@ export const openEntity = (entity, new_tab = false) => {
       window.open(entity.file_url, '_blank')
     }
   } else if (entity.file_type === 'Presentation') {
-    router.push({ name: 'slides-editor', params: { presentationId: entity.name } })
+    router.push({ name: 'slides-open-present', params: { id: entity.name } })
   } else if (entity.file_type === 'Document' || entity.file_type === 'Markdown') {
-    router.push({ name: 'writer-document', params: { id: entity.name } })
+    router.push({ name: 'writer-docx', params: { id: entity.name } })
   } else {
     router.push({ name: 'drive-File', params: { entityName: entity.name } })
   }

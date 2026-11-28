@@ -33,6 +33,13 @@
           <Button variant="outline" @click="reload">Try again</Button>
         </div>
       </div>
+      <EditorAiHost
+        :id="props.id"
+        :name="info?.file_name || ''"
+        editor="present"
+        :can-write="canWrite"
+        :write="write"
+      />
     </div>
   </div>
 </template>
@@ -41,6 +48,7 @@
 import { Button } from 'frappe-ui'
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 
+import EditorAiHost from '@/components/office/EditorAiHost.vue'
 import EditorLoading from '@/components/office/EditorLoading.vue'
 import { useOfficeEngine } from '@/utils/officeEngine'
 
@@ -70,6 +78,9 @@ const {
   loading,
   error,
   conflict,
+  info,
+  canWrite,
+  write,
   frameSrc,
   loadingLabel,
   open,

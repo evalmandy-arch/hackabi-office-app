@@ -90,6 +90,38 @@ export const ai = {
       return (payload.message || {}) as Record<string, unknown>
     }),
 
+  /**
+   * Agent turn: the only endpoint allowed to carry tool definitions. Tool calls
+   * are returned to the caller for approval — the server never executes them.
+   */
+  turn: (request: Record<string, unknown>, signal?: AbortSignal) =>
+    fetch('/api/method/suite.suite_core.api.ai.turn', {
+      method: 'POST',
+      credentials: 'include',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Frappe-CSRF-Token': (window as Window & { csrf_token?: string }).csrf_token || '',
+      },
+      body: JSON.stringify({ body: JSON.stringify(request) }),
+      signal,
+    }).then(async (response) => {
+      const payload = (await response.json().catch(() => ({}))) as Record<string, unknown>
+      if (!response.ok || payload.exc) {
+        throw new Error(
+          String(payload.message || payload.exception || `The AI request failed (${response.status}).`),
+        )
+      }
+      return (payload.message || {}) as Record<string, unknown>
+    }),
+
+  auditTool: (values: { tool: string; file: string; approved: boolean; ok: boolean }) =>
+    call('suite.suite_core.api.ai.audit_tool', {
+      tool: values.tool,
+      file: values.file,
+      approved: values.approved ? 1 : 0,
+      ok: values.ok ? 1 : 0,
+    }) as Promise<void>,
+
   adminSettings: (values: {
     enabled: boolean
     gateway_url?: string

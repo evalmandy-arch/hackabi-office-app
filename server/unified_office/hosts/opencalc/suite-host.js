@@ -145,6 +145,18 @@ window.addEventListener('message', (event) => {
         // The host wrote the bytes to Drive. Only now is the workbook clean.
         if (data.ok) markDirty(false)
         return
+      case 'ai-write': {
+        const qid = String(data.qid || '')
+        const write = globalThis.__suiteAiWrite
+        const fn = data.action === 'replace' ? write?.replace : write?.insert
+        try {
+          const result = fn ? await fn(String(data.text || '')) : { ok: false, message: 'This editor cannot edit yet.' }
+          post({ type: 'ai-write.answer', qid, ok: Boolean(result?.ok), message: result?.message || '' })
+        } catch (cause) {
+          post({ type: 'ai-write.answer', qid, ok: false, message: cause instanceof Error ? cause.message : 'The edit was refused.' })
+        }
+        return
+      }
       case 'hello':
         // A warm engine (its wasm already in the HTTP cache) can finish booting
         // before the parent page has a listener. Answering `hello` makes the

@@ -242,6 +242,22 @@
         }
         return
       }
+      case 'ai-write': {
+        const qid = String(data.qid || '')
+        const action = String(data.action || 'insert')
+        const text = String(data.text || '')
+        const id = action === 'replace' ? 'suite.ai.replace'
+          : action === 'comment' ? 'suite.ai.comment'
+          : action === 'send' ? 'suite.ai.send'
+          : 'suite.ai.insert'
+        try {
+          const result = await session.execute(id, [text])
+          post({ type: 'ai-write.answer', qid, ok: result?.ok !== false, message: result?.message || result?.refusal || '' })
+        } catch (cause) {
+          post({ type: 'ai-write.answer', qid, ok: false, message: cause instanceof Error ? cause.message : 'The edit was refused.' })
+        }
+        return
+      }
       case 'command': {
         if (!data.id) return
         try {

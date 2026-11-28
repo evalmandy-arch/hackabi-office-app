@@ -40,12 +40,28 @@ function refusedTool(name: string, reason: string): ToolExecution {
   return { output: `Refused ${name}: ${reason}`, summary: `${name} refused`, isError: true }
 }
 
+export interface SuiteAuditEntry {
+  tool: string
+  user: string
+  tenant: string
+  approved: boolean
+  ok: boolean
+  summary: string
+}
+
 export function createSuiteSkill(options: {
   id: string
   systemPrompt: string
   tools: SuiteTool[]
   context: () => SuiteToolContext
   buildContext?: () => string
+  /**
+   * When present, EVERY tool call must be approved by the person before it
+   * runs. Absent for legacy callers: only consequential tools need a prior
+   * `context.approved` entry.
+   */
+  requestApproval?: (call: AgentToolCall, context: SuiteToolContext) => Promise<boolean> | boolean
+  audit?: (entry: SuiteAuditEntry) => void
 }): AgentSkill {
   const byName = new Map(options.tools.map((tool) => [tool.definition.name, tool]))
 
@@ -55,21 +71,45 @@ export function createSuiteSkill(options: {
     tools: options.tools.map((tool) => tool.definition),
     buildContext: options.buildContext,
 
-    executeTool(call: AgentToolCall): ToolExecution | Promise<ToolExecution> {
+    async executeTool(call: AgentToolCall): Promise<ToolExecution> {
       const tool = byName.get(call.name)
       if (!tool) return refusedTool(call.name, 'not in this workflow')
       const context = options.context()
       if (!context.user || context.user === 'Guest') {
         return refusedTool(call.name, 'not signed in')
       }
-      if (tool.consequential && !context.approved.has(call.name)) {
+
+      let approved = true
+      if (options.requestApproval) {
+        approved = await options.requestApproval(call, context)
+        if (!approved) return refusedTool(call.name, 'you did not approve this edit')
+      } else if (tool.consequential && !context.approved.has(call.name)) {
         return refusedTool(call.name, 'needs explicit approval')
       }
-      return Promise.resolve(tool.execute(call, context)).then((result) => ({
-        output: result.output,
-        summary: result.summary,
-        mutated: result.mutated,
-      }))
+
+      try {
+        const result = await tool.execute(call, context)
+        options.audit?.({
+          tool: call.name,
+          user: context.user,
+          tenant: context.tenant,
+          approved,
+          ok: true,
+          summary: result.summary,
+        })
+        return { output: result.output, summary: result.summary, mutated: result.mutated }
+      } catch (cause) {
+        const message = cause instanceof Error ? cause.message : 'the edit could not be applied'
+        options.audit?.({
+          tool: call.name,
+          user: context.user,
+          tenant: context.tenant,
+          approved,
+          ok: false,
+          summary: message,
+        })
+        return { output: `${call.name} failed: ${message}`, summary: `${call.name} failed`, isError: true }
+      }
     },
 
     verifyResponse(finalText: string, executed: readonly ExecutedToolCall[]): string | null {
