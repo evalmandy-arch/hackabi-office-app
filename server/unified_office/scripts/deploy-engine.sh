@@ -99,7 +99,7 @@ done
 
 echo "== serve =="
 sleep 1
-BASE="https://office.hackabi.com/assets/suite/unified/$ENGINE"
+BASE="https://desk.hackabi.com/assets/suite/unified/$ENGINE"
 printf '   current.json: '
 curl -sS --max-time 60 "$BASE/current.json" || echo 'unreachable'
 echo
