@@ -24,3 +24,32 @@ export async function getMethod<T>(
   }
   return payload.message as T
 }
+
+/**
+ * GET read with a local fallback for offline app boot. Only successful reads
+ * are stored; the cache is deliberately small (lists, not document bytes).
+ */
+export async function getMethodCached<T>(
+  method: string,
+  params: Record<string, string | number>,
+): Promise<T> {
+  const key = `suite:GET:${method}:${JSON.stringify(params)}`
+  try {
+    const value = await getMethod<T>(method, params)
+    try {
+      localStorage.setItem(key, JSON.stringify({ at: Date.now(), value }))
+    } catch {
+      // storage full or disabled; the live read still succeeded
+    }
+    return value
+  } catch (cause) {
+    if (navigator.onLine) throw cause
+    try {
+      const raw = localStorage.getItem(key)
+      if (raw) return (JSON.parse(raw) as { value: T }).value
+    } catch {
+      // fall through to the original failure
+    }
+    throw cause
+  }
+}

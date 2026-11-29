@@ -50,6 +50,7 @@ import { Button, call, toast } from 'frappe-ui'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { onBeforeRouteLeave, useRouter } from 'vue-router'
 
+import { getMethodCached } from '@/utils/get'
 import EditorAiHost from '@/components/office/EditorAiHost.vue'
 import EditorLoading from '@/components/office/EditorLoading.vue'
 import OfflineStatus from '@/components/office/OfflineStatus.vue'
@@ -180,7 +181,7 @@ function slugFor(name: string) {
 
 async function loadDriveFiles(): Promise<void> {
   try {
-    const result = await call('suite.drive.api.office.list_files', { kind: 'word', limit: 200 })
+    const result = await getMethodCached<unknown[]>('suite.drive.api.office.list_files', { kind: 'word', limit: 200 })
     driveFiles.value = Array.isArray(result) ? result as DriveEntry[] : []
   } catch {
     driveFiles.value = []
@@ -330,20 +331,26 @@ function injectCollaboration() {
   }
 }
 
-/** Resolve a build-pinned URL without duplicating the engine's saver. */
+/** Resolve a build-pinned URL; remember the build for offline boots. */
 async function resolveLandingSrc(): Promise<string> {
+  const key = `suite:engine-build:${ENGINE_ROOT}`
+  let build = ''
   try {
     const response = await fetch(`${ENGINE_ROOT}/current.json`, { cache: 'no-store' })
     if (response.ok) {
       const manifest = (await response.json()) as { build?: unknown }
-      const build = typeof manifest.build === 'string' ? manifest.build : ''
-      if (/^[0-9a-z]{6,64}$/i.test(build)) {
-        return `${ENGINE_ROOT}/${build}/editor.html${frameQuery}`
+      if (typeof manifest.build === 'string' && /^[0-9a-z]{6,64}$/i.test(manifest.build)) {
+        build = manifest.build
+        try { localStorage.setItem(key, build) } catch { /* best effort */ }
       }
     }
   } catch {
-    // A missing manifest falls through to the unversioned path.
+    // Offline: use the most recently resolved build.
   }
+  if (!build) {
+    try { build = localStorage.getItem(key) || '' } catch { build = '' }
+  }
+  if (build) return `${ENGINE_ROOT}/${build}/editor.html${frameQuery}`
   return `${ENGINE_ROOT}/editor.html${frameQuery}`
 }
 

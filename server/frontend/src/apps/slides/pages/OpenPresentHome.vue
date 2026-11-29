@@ -32,6 +32,7 @@ import { Button, call, toast } from 'frappe-ui'
 import { onMounted, onBeforeUnmount, ref } from 'vue'
 import { useRouter } from 'vue-router'
 
+import { getMethodCached } from '@/utils/get'
 import EditorAiHost from '@/components/office/EditorAiHost.vue'
 import EditorLoading from '@/components/office/EditorLoading.vue'
 
@@ -72,7 +73,7 @@ async function resolveFrameSrc() {
 
 async function loadFiles() {
   try {
-    const result = await call('suite.drive.api.office.list_files', { kind: 'slide', limit: 200 })
+    const result = await getMethodCached<unknown[]>('suite.drive.api.office.list_files', { kind: 'slide', limit: 200 })
     // list_files covers every presentation-ish format, but document_info only
     // accepts PPTX/PPTM. Offer only what the editor can actually open.
     files.value = (Array.isArray(result) ? result : []).filter((file: any) =>

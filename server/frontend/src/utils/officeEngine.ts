@@ -151,22 +151,35 @@ export function useOfficeEngine(options: OfficeEngineOptions, frameEl: Ref<HTMLI
     frameReady.value ? `Opening ${options.noun}…` : 'Starting the editor…',
   )
 
-  /** A frame build is a URL, so a new build can never be served from cache. */
+  /** A frame build is a URL; remember it so an offline boot uses the same build. */
   async function resolveFrameSrc(): Promise<string> {
     const query = options.frameQuery || ''
+    const key = `suite:engine-build:${options.engineRoot}`
+    let build = ''
     try {
       const response = await fetch(`${options.engineRoot}/current.json`, { cache: 'no-store' })
       if (response.ok) {
         const manifest = (await response.json()) as { build?: unknown }
-        const build = typeof manifest.build === 'string' ? manifest.build : ''
-        if (/^[0-9a-z]{6,64}$/i.test(build)) {
-          return `${options.engineRoot}/${build}/${options.framePage}${query}`
+        if (typeof manifest.build === 'string' && /^[0-9a-z]{6,64}$/i.test(manifest.build)) {
+          build = manifest.build
+          try {
+            localStorage.setItem(key, build)
+          } catch {
+            // A cached build id is a convenience, not a requirement.
+          }
         }
       }
     } catch {
-      // A missing manifest must not block the editor: fall through to the
-      // unversioned path, which is what an older deploy served.
+      // Offline: use the last build id the browser successfully resolved.
     }
+    if (!build) {
+      try {
+        build = localStorage.getItem(key) || ''
+      } catch {
+        build = ''
+      }
+    }
+    if (build) return `${options.engineRoot}/${build}/${options.framePage}${query}`
     return `${options.engineRoot}/${options.framePage}${query}`
   }
 

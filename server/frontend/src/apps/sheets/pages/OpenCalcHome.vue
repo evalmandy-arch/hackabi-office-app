@@ -68,6 +68,7 @@ import { Button, call, toast } from 'frappe-ui'
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 
+import { getMethodCached } from '@/utils/get'
 import EditorAiHost from '@/components/office/EditorAiHost.vue'
 import EditorLoading from '@/components/office/EditorLoading.vue'
 
@@ -132,7 +133,7 @@ async function resolveFrameSrc() {
 async function loadFiles() {
   filesLoading.value = true
   try {
-    const result = await call('suite.drive.api.office.list_files', { kind: 'cell', limit: 200 })
+    const result = await getMethodCached<unknown[]>('suite.drive.api.office.list_files', { kind: 'cell', limit: 200 })
     files.value = Array.isArray(result) ? result : []
   } catch {
     files.value = []
@@ -232,11 +233,13 @@ function reload() { window.location.reload() }
 
 onMounted(async () => {
   window.addEventListener('message', onMessage)
+  // OpenCalc's editor has no File backstage — `?landing=1` opens a blank
+  // workbook. The Suite file list is the app's landing page; the engine frame
+  // is only mounted when a document is actually opened (OpenCalcSheet).
+  fallback.value = true
   try {
     await loadFiles()
-    frameSrc.value = await resolveFrameSrc()
-  } catch (cause) {
-    error.value = cause instanceof Error ? cause.message : 'Unable to start Sheets'
+  } finally {
     loading.value = false
   }
 })

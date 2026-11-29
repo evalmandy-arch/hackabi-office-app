@@ -8,6 +8,7 @@ import { createApp, defineComponent, h, nextTick, ref } from 'vue'
 const mocks = vi.hoisted(() => ({
   useOfficeEngine: vi.fn(),
   call: vi.fn(),
+  getMethodCached: vi.fn(),
   push: vi.fn(),
   onBeforeRouteLeave: vi.fn(),
   confirmLeave: vi.fn().mockResolvedValue(true),
@@ -16,6 +17,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('@/utils/officeEngine', () => ({ useOfficeEngine: mocks.useOfficeEngine }))
 vi.mock('@/utils/confirmLeave', () => ({ confirmLeave: mocks.confirmLeave }))
+vi.mock('@/utils/get', () => ({ getMethodCached: mocks.getMethodCached }))
 vi.mock('frappe-ui', () => ({
   Button: { render: () => null },
   call: mocks.call,
@@ -96,6 +98,7 @@ beforeEach(() => {
   options = {} as Record<string, any>
   mocks.useOfficeEngine.mockReset()
   mocks.call.mockReset()
+  mocks.getMethodCached.mockReset()
   mocks.push.mockReset()
   mocks.confirmLeave.mockReset()
   mocks.confirmLeave.mockResolvedValue(true)
@@ -105,8 +108,8 @@ beforeEach(() => {
     options = received
     return engine
   })
+  mocks.getMethodCached.mockImplementation(() => Promise.resolve(driveFiles))
   mocks.call.mockImplementation((method: string) => {
-    if (method === 'suite.drive.api.office.list_files') return Promise.resolve(driveFiles)
     if (method === 'suite.drive.api.office.create') {
       return Promise.resolve({ name: 'NEW-1', file_name: 'Untitled.docx' })
     }

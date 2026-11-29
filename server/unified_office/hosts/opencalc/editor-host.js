@@ -536,6 +536,12 @@ const HANDLERS = {
     openEngineFilePage()
     renderDrivePage()
   },
+  async 'ai-write'(data) {
+    const write = globalThis.__suiteAiWrite
+    const fn = data.action === 'replace' ? write?.replace : write?.insert
+    const result = fn ? await fn(String(data.text || '')) : { ok: false, message: 'This editor cannot edit yet.' }
+    post({ type: 'ai-write.answer', qid: String(data.qid || ''), ok: Boolean(result?.ok), message: result?.message || '' })
+  },
 }
 
 if (framed) {
