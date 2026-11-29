@@ -102,6 +102,7 @@ const handleSWActivate = async () => {
 	// stable-path engine assets (pptx/xlsx) are cache-first; dropping the old
 	// asset cache is what actually delivers a patched dock to an existing user.
 	await caches.delete('slides-assets-v2').catch(() => {})
+	await caches.delete('slides-assets-v3').catch(() => {})
 	// a failed sweep must not block activation
 	await Promise.all(
 		Object.entries(CACHE_MAX_AGE).map(([name, maxAge]) =>
