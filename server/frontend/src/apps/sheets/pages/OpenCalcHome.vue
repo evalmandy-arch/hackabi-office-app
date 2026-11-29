@@ -11,6 +11,7 @@
         @load="onFrameLoad"
       />
       <EditorLoading :loading="loading" :label="loadingLabel" />
+      <EditorAiHost id="" name="Sheets" editor="sheets" :can-write="true" />
       <div
         v-if="error"
         class="absolute inset-0 grid place-items-center bg-surface-white p-6 text-center"
@@ -67,6 +68,7 @@ import { Button, call, toast } from 'frappe-ui'
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 
+import EditorAiHost from '@/components/office/EditorAiHost.vue'
 import EditorLoading from '@/components/office/EditorLoading.vue'
 
 /**
