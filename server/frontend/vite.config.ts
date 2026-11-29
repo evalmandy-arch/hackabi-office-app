@@ -32,6 +32,29 @@ const emitSlidesServiceWorker = () => ({
   },
 })
 
+/**
+ * Register the worker from the shell itself with a versioned URL. A cached
+ * shell holding old JS cannot update its own registration; this line can,
+ * so a release reaches an already-installed phone WebView.
+ */
+const injectWorkerVersion = () => ({
+  name: 'inject-suite-worker-version',
+  apply: 'build' as const,
+  writeBundle() {
+    const shell = path.resolve(__dirname, '../suite/www/suite.html')
+    if (!fs.existsSync(shell)) return
+    const text = fs.readFileSync(shell, 'utf-8')
+    const tag = `<script>
+      if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.register('/service-worker.js?v=${Date.now()}', { updateViaCache: 'none' })
+          .catch(function () {})
+      }
+    </script>`
+    if (text.includes("serviceWorker.register('/service-worker.js?v=")) return
+    fs.writeFileSync(shell, text.replace('    <script type="module"', `    ${tag}\n    <script type="module"`), 'utf-8')
+  },
+})
+
 /** Serve suite/public/noise-suppression at /noise-suppression in Vite dev (not via publicDir — that would re-emit 17MB into the SPA build). */
 const serveNoiseSuppressionAssets = () => {
   const noiseDir = path.resolve(__dirname, '../suite/public/noise-suppression')
@@ -114,6 +137,8 @@ export default defineConfig(({ mode }) => ({
     }),
     vue(),
     emitSlidesServiceWorker(),
+    // Must run after frappeui writes suite.html.
+    injectWorkerVersion(),
     // Bundles mail's Firebase Cloud Messaging service worker (src/apps/mail/sw.ts)
     // into sw.js at the build root -> served at /assets/suite/frontend/sw.js, which
     // MailLayout.registerServiceWorker() registers. Scoped to FCM only: precaching
