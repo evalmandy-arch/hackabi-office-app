@@ -44,6 +44,15 @@ router.isReady().then(() => {
   // open without a connection (document editing still needs the server).
   // SlidesShell registers the same worker; registering twice is a no-op.
   if (import.meta.env.PROD && 'serviceWorker' in navigator) {
-    navigator.serviceWorker.register('/service-worker.js').catch(() => {})
+    navigator.serviceWorker
+      // ignore the HTTP cache for the worker itself: a stale worker keeps an
+      // old shell and old engine assets alive after a release.
+      .register('/service-worker.js', { updateViaCache: 'none' })
+      .then((registration) => {
+        void registration.update()
+        // A backgrounded PWA is often reopened for hours; check on return too.
+        window.addEventListener('focus', () => void registration.update())
+      })
+      .catch(() => {})
   }
 })
