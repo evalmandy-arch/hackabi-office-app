@@ -217,12 +217,16 @@ function injectDrive(): void {
   }
 }
 
-function postHello() {
+function postToFrame(message: Record<string, unknown>) {
   try {
-    frameEl.value?.contentWindow?.postMessage({ suite: CHANNEL, type: 'hello' }, window.location.origin)
+    frameEl.value?.contentWindow?.postMessage({ suite: CHANNEL, ...message }, window.location.origin)
   } catch {
     // A warm engine posts `ready` on the next load.
   }
+}
+
+function postHello() {
+  postToFrame({ type: 'hello' })
 }
 
 function sendDriveList(rows = files.value) {
