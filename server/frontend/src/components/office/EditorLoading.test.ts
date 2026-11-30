@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { createApp, h, nextTick, ref } from 'vue'
 
 import EditorLoading from './EditorLoading.vue'
@@ -39,8 +39,9 @@ describe('EditorLoading', () => {
     const { app, host, flag } = mount(true)
     expect(host.children).toHaveLength(1)
     flag.value = false
-    await nextTick()
-    expect(host.children).toHaveLength(0)
+    // The veil fades out; it is removed after the 180ms transition, not on
+    // the same tick as the engine becoming ready.
+    await vi.waitFor(() => expect(host.children).toHaveLength(0), { timeout: 1000 })
     app.unmount()
   })
 
