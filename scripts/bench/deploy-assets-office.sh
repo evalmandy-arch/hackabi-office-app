@@ -81,7 +81,7 @@ if not m:
     print("   no entry chunk found; keeping assets as-is")
     sys.exit(0)
 entry = m.group(1)
-pattern = re.compile(r"[A-Za-z0-9_-]+\.(?:js|css|woff2?|png|svg|ico|json)")
+pattern = re.compile(r"[A-Za-z0-9._-]+\.(?:js|css|woff2?|png|svg|ico|json)")
 # The shell itself preloads chunks (Vue runtime, CSS, hash helpers) that may
 # never appear in the entry's import graph. Seeding only the entry used to
 # delete them and leave the app with a blank screen.
