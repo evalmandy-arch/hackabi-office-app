@@ -6,7 +6,7 @@ from pathlib import Path
 frappe.init(site="desk.hackabi.com")
 frappe.connect()
 
-REDIRECT = "https://desk.hackabi.com/ai/api/oauth/oidc"
+REDIRECT = "https://desk.hackabi.com/ai/oauth/oidc"
 name = "New API Suite"
 if frappe.db.exists("OAuth Client", {"app_name": name}):
     doc = frappe.get_doc("OAuth Client", {"app_name": name})

@@ -13,7 +13,7 @@ from urllib import request, error
 
 ENV = Path("/home/ubuntu/ai/.env.ai")
 BASE = "http://127.0.0.1:4140"
-REDIRECT = "https://desk.hackabi.com/ai/api/oauth/oidc"
+REDIRECT = "https://desk.hackabi.com/ai/oauth/oidc"
 
 
 def env_values():
@@ -97,6 +97,9 @@ def main():
         raise RuntimeError("gateway key not returned")
 
     options = {
+        # New API builds the OIDC redirect URI from ServerAddress; it must be
+        # the public /ai/ base so the callback reaches the console's own route.
+        "ServerAddress": "https://desk.hackabi.com/ai",
         "oidc.display_name": "Desk SSO",
         "oidc.client_id": oauth["client_id"],
         "oidc.client_secret": oauth["client_secret"],
@@ -105,7 +108,10 @@ def main():
         "oidc.token_endpoint": "https://desk.hackabi.com/api/method/frappe.integrations.oauth2.get_token",
         "oidc.user_info_endpoint": "https://desk.hackabi.com/api/method/frappe.integrations.oauth2.openid_profile",
         "PasswordLoginEnabled": False,
-        "RegisterEnabled": False,
+        # OIDC sign-in creates New API users on first login, so general
+        # registration must stay on. Password sign-up/login remain disabled.
+        "RegisterEnabled": True,
+        "PasswordRegisterEnabled": False,
         "SelfUseModeEnabled": "true",
         "oidc.enabled": True,
     }

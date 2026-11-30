@@ -59,14 +59,22 @@ services:
       traefik.http.routers.suite-ai.entrypoints: "websecure"
       traefik.http.routers.suite-ai.tls.certresolver: "main-resolver"
       traefik.http.routers.suite-ai.priority: "50"
-      traefik.http.routers.suite-ai.service: "suite-ai"
+      traefik.http.routers.suite-ai.service: "ai-proxy"
       traefik.http.routers.suite-ai.middlewares: "ai-strip"
       traefik.http.middlewares.ai-strip.stripprefix.prefixes: "/ai"
+      # The console SPA emits root-relative URLs for its own assets, API and
+      # OAuth callback. Route only those paths to New API; Frappe keeps every
+      # /api/method (and /api/v2/method) endpoint, including OIDC SSO.
+      traefik.http.routers.suite-ai-assets.rule: "Host(`desk.hackabi.com`) && (PathPrefix(`/static`) || Path(`/logo.png`) || PathPrefix(`/oauth`) || (PathPrefix(`/api`) && !PathPrefix(`/api/method`) && !PathPrefix(`/api/v2/method`)))"
+      traefik.http.routers.suite-ai-assets.entrypoints: "websecure"
+      traefik.http.routers.suite-ai-assets.tls.certresolver: "main-resolver"
+      traefik.http.routers.suite-ai-assets.priority: "55"
+      traefik.http.routers.suite-ai-assets.service: "ai-proxy"
       traefik.http.routers.suite-ai-root.rule: "Host(`desk.hackabi.com`) && PathRegexp(`^/ai/?$$`)"
       traefik.http.routers.suite-ai-root.entrypoints: "websecure"
       traefik.http.routers.suite-ai-root.tls.certresolver: "main-resolver"
       traefik.http.routers.suite-ai-root.priority: "60"
-      traefik.http.routers.suite-ai-root.service: "suite-ai"
+      traefik.http.routers.suite-ai-root.service: "ai-proxy"
       traefik.http.routers.suite-ai-root.middlewares: "ai-root"
       traefik.http.middlewares.ai-root.replacepathregex.regex: "^/ai/?$$"
       traefik.http.middlewares.ai-root.replacepathregex.replacement: "/"
@@ -84,6 +92,21 @@ services:
       timeout: 10s
       retries: 10
       start_period: 60s
+
+  # Rewrites the pinned SPA's responses so the console works under /ai/.
+  ai-proxy:
+    restart: unless-stopped
+    image: nginx:alpine
+    container_name: suite-ai-proxy-1
+    networks:
+      - frappe_default
+    volumes:
+      - ./ai-proxy.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      - newapi
+    labels:
+      traefik.enable: "true"
+      traefik.http.services.ai-proxy.loadbalancer.server.port: "8080"
 
 volumes:
   newapi-db:
