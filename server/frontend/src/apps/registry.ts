@@ -86,19 +86,14 @@ export const SUITE_APPS: SuiteApp[] = [
  * carry a second copy of it.
  */
 /**
- * The AI tile starts the Suite-admin SSO handshake instead of landing on the
- * LiteLLM UI's own login page. LiteLLM's `/ai/sso/key/generate` sends the admin
- * to Frappe, mints a proxy key on the callback, and then returns to the dashboard.
- * A relative `return_to` is not enough here: the callback runs on the gateway
- * origin, so spell out where the key should be delivered.
+ * New API owns its own OIDC sign-in at /ai/ (the "Continue with Desk SSO"
+ * button), so the admin tile opens the dashboard directly. The old
+ * /ai/sso/key/generate handshake belonged to LiteLLM and 404s on New API.
  */
-const aiSsoHref =
-	typeof window === 'undefined'
-		? '/ai/sso/key/generate?return_to=%2Fai%2F'
-		: `/ai/sso/key/generate?return_to=${encodeURIComponent(`${window.location.origin}/ai/`)}`
+const aiHref = '/ai/'
 
 export const SUITE_EXTERNAL_APPS: SuiteApp[] = [
-      { id: 'ai', name: 'AI', prefix: '/ai', href: aiSsoHref, logo: aiLogo },
+      { id: 'ai', name: 'AI', prefix: '/ai', href: aiHref, logo: aiLogo },
       { id: 'teams', name: 'Teams', prefix: '/g', href: '/g', logo: teamsLogo },
     { id: 'raven', name: 'Chat', prefix: '/raven', href: '/raven', logo: ravenLogo },
     // Pinned upstream service, served by Traefik under a path on this site.

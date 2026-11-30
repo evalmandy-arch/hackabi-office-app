@@ -46,12 +46,9 @@ describe('getPhoneAppSwitcherItems', () => {
 })
 
 describe('the AI tile', () => {
-	it('starts Suite SSO and returns to the gateway dashboard, not its login page', () => {
+	it('opens the New API dashboard, whose own OIDC button starts Suite SSO', () => {
 		const ai = SUITE_EXTERNAL_APPS.find((app) => app.id === 'ai')
-		expect(ai?.href).toBeTruthy()
-		const url = new URL(ai!.href!, window.location.origin)
-		expect(url.pathname).toBe('/ai/sso/key/generate')
-		expect(url.searchParams.get('return_to')).toBe(`${window.location.origin}/ai/`)
+		expect(ai?.href).toBe('/ai/')
 	})
 })
 
