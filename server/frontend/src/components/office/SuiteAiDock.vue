@@ -6,7 +6,8 @@
 <template>
   <aside
     v-if="open"
-    class="absolute inset-x-0 bottom-0 z-20 flex max-h-[72%] flex-col border-t border-outline-gray-1 bg-surface-white shadow-lg sm:inset-y-0 sm:left-auto sm:right-0 sm:max-h-none sm:w-[380px] sm:border-l sm:border-t-0"
+    class="absolute inset-x-0 bottom-0 z-40 flex max-h-[72%] flex-col border-t border-outline-gray-1 bg-surface-white shadow-lg sm:inset-y-0 sm:left-auto sm:right-0 sm:max-h-none sm:w-[380px] sm:border-l sm:border-t-0"
+    style="background-color: var(--surface-white)"
     aria-label="Suite AI assistant"
   >
     <header class="flex shrink-0 items-center justify-between gap-2 border-b border-outline-gray-1 px-4 py-3">

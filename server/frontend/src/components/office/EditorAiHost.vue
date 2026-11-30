@@ -6,7 +6,8 @@
 <template>
   <Button
     v-if="!open"
-    class="absolute bottom-4 right-4 z-20 shadow-md"
+    class="absolute bottom-4 right-4 z-40 shadow-md"
+    style="background-color: var(--surface-gray-10); color: var(--ink-base)"
     variant="solid"
     aria-label="Open Suite AI assistant"
     @click="toggle"

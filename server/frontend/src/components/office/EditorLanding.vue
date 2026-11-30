@@ -181,6 +181,9 @@ function renderOpenPage(doc: Document, page: HTMLElement): void {
  * its pane while we draw ours; no MutationObserver, so neither side loops.
  */
 function injectDrive(): void {
+  // OpenCalc owns its File page (now with the device row patched into it);
+  // drawing over it used to lose the row on the next engine repaint.
+  if (props.editor === 'sheets') return
   const doc = frameEl.value?.contentDocument
   if (!doc) return
   try {
@@ -243,8 +246,22 @@ function onMessage(event: MessageEvent) {
   }
 }
 
+let wiredFrame: Window | null = null
+
 function onFrameLoad() {
   if (!frameEl.value?.contentDocument) return
+  const win = frameEl.value.contentWindow
+  if (props.editor === 'sheets' && win && wiredFrame !== win) {
+    wiredFrame = win
+    // OpenCalc's own File page owns its rows; these events are its only way
+    // back to the host router and the shared device picker.
+    win.addEventListener('suite-drive-open', (event: Event) => {
+      const detail = (event as CustomEvent).detail
+      if (detail) openFile(detail)
+    })
+    win.addEventListener('suite-drive-create', () => { void createNew() })
+    win.addEventListener('suite-drive-device', () => deviceInput.value?.click())
+  }
   postHello()
   injectDrive()
   if (injectTimer !== null) window.clearInterval(injectTimer)
@@ -277,5 +294,6 @@ onBeforeUnmount(() => {
   window.removeEventListener('message', onMessage)
   if (injectTimer !== null) window.clearInterval(injectTimer)
   injectTimer = null
+  wiredFrame = null
 })
 </script>

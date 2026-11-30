@@ -27,7 +27,9 @@ No Suite-drawn file-list landing page. No overlay control on top of the engine.
   the picked file to Drive first, refreshes the list, then opens it. Drive stays
   the single source of truth; no engine receives raw bytes from a picker.
 - Writer and Present draw this page into the engine's Open pane. OpenCalc has
-  its own File page; the host keeps its list current through the bridge.
+  its own File page (patch `0004-suite-device-open.patch` adds the device row);
+  the host keeps its list current through the bridge and routes the engine's
+  `suite-drive-open`, `suite-drive-create` and `suite-drive-device` events.
 
 ## Loading and transition
 
