@@ -225,14 +225,26 @@ function postHello() {
   }
 }
 
+function sendDriveList(rows = files.value) {
+  if (props.editor !== 'sheets') return
+  postToFrame({ type: 'driveFiles', files: rows })
+}
+
 function onEngineReady() {
   frameReady.value = true
   loading.value = false
+  // OpenCalc draws its own File page from this message; without it the page
+  // shows "No spreadsheets in Drive yet" even when Drive has files.
+  sendDriveList()
   injectDrive()
 }
 
-// Polls keep Drive fresh; redraw the Open page when the list changes.
-watch(files, () => { if (frameReady.value) injectDrive() })
+// Polls keep Drive fresh in both kinds of engine.
+watch(files, (rows) => {
+  if (!frameReady.value) return
+  sendDriveList(rows)
+  injectDrive()
+})
 
 function onMessage(event: MessageEvent) {
   if (event.origin !== window.location.origin) return
