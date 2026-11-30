@@ -100,6 +100,10 @@ jobs:
           mkdir -p dist-suite
           cp -r suite/public/frontend dist-suite/frontend
           cp suite/www/suite.html dist-suite/suite.html
+          # The registration in suite.html is versioned, but the worker itself
+          # is served from the app's www/ directory. Ship it with the SPA so a
+          # release can actually replace an old worker's caches.
+          cp suite/www/service-worker.js dist-suite/service-worker.js
           {
             echo "commit: $GITHUB_SHA"
             echo "ref: $GITHUB_REF"

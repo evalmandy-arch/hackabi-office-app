@@ -116,6 +116,21 @@ PY
   else
     echo "   WARNING: no suite.html to place (SHELL_HTML='${SHELL_HTML:-}')"
   fi
+
+  # The worker is served from the app's www/ directory, not from assets. Ship
+  # it with the shell or the new registration URL would keep serving the old
+  # worker and its cached router chunks.
+  if [ -f /root/spa-upload/service-worker.js ]; then
+    for c in "$C_BACKEND" "$C_FRONTEND"; do
+      SW_PATH=$(docker exec -u 0 "$c" sh -lc "find $BENCH/apps/suite -maxdepth 3 -path '*/www/service-worker.js' 2>/dev/null | head -1")
+      [ -n "${SW_PATH:-}" ] || continue
+      echo "   service worker -> $c:$SW_PATH"
+      docker cp /root/spa-upload/service-worker.js "$c:$SW_PATH" || exit 1
+      docker exec -u 0 "$c" chown 1000:0 "$SW_PATH" 2>/dev/null || true
+    done
+  else
+    echo "   WARNING: no service-worker.js in the tarball"
+  fi
 fi
 
 echo "== verify: the entry file every browser asks for =="
