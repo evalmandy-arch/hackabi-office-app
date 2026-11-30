@@ -79,6 +79,46 @@ interface EngineMessage {
 
 const CHANNEL = 'suiteOffice'
 
+/**
+ * Resolve an engine's current build once, for every editor host. The build id
+ * is cached locally so an offline (or slow) boot opens the same build the
+ * browser already has instead of waiting on current.json.
+ */
+export async function resolveEngineFrameSrc(
+	engineRoot: string,
+	framePage: string,
+	query = '',
+): Promise<string> {
+	const key = `suite:engine-build:${engineRoot}`
+	let build = ''
+	try {
+		const response = await fetch(`${engineRoot}/current.json`, { cache: 'no-store' })
+		if (response.ok) {
+			const manifest = (await response.json()) as { build?: unknown }
+			if (typeof manifest.build === 'string' && /^[0-9a-z]{6,64}$/i.test(manifest.build)) {
+				build = manifest.build
+				try {
+					localStorage.setItem(key, build)
+				} catch {
+					// A cached build id is a convenience, not a requirement.
+				}
+			}
+		}
+	} catch {
+		// Offline: use the last build id the browser successfully resolved.
+	}
+	if (!build) {
+		try {
+			build = localStorage.getItem(key) || ''
+		} catch {
+			build = ''
+		}
+	}
+	return build
+		? `${engineRoot}/${build}/${framePage}${query}`
+		: `${engineRoot}/${framePage}${query}`
+}
+
 /** Frappe wraps thrown messages in `_server_messages` (a JSON string of JSON strings). */
 function saveErrorMessage(payload: Record<string, unknown>, status: number): string {
   const raw = payload._server_messages || payload.exception
@@ -153,34 +193,11 @@ export function useOfficeEngine(options: OfficeEngineOptions, frameEl: Ref<HTMLI
 
   /** A frame build is a URL; remember it so an offline boot uses the same build. */
   async function resolveFrameSrc(): Promise<string> {
-    const query = options.frameQuery || ''
-    const key = `suite:engine-build:${options.engineRoot}`
-    let build = ''
-    try {
-      const response = await fetch(`${options.engineRoot}/current.json`, { cache: 'no-store' })
-      if (response.ok) {
-        const manifest = (await response.json()) as { build?: unknown }
-        if (typeof manifest.build === 'string' && /^[0-9a-z]{6,64}$/i.test(manifest.build)) {
-          build = manifest.build
-          try {
-            localStorage.setItem(key, build)
-          } catch {
-            // A cached build id is a convenience, not a requirement.
-          }
-        }
-      }
-    } catch {
-      // Offline: use the last build id the browser successfully resolved.
-    }
-    if (!build) {
-      try {
-        build = localStorage.getItem(key) || ''
-      } catch {
-        build = ''
-      }
-    }
-    if (build) return `${options.engineRoot}/${build}/${options.framePage}${query}`
-    return `${options.engineRoot}/${options.framePage}${query}`
+    return resolveEngineFrameSrc(
+      options.engineRoot,
+      options.framePage,
+      options.frameQuery || '',
+    )
   }
 
   function post(message: Record<string, unknown>, transfer?: Transferable[]): void {

@@ -51,10 +51,17 @@ fi
 if [ $# -ge 1 ] && [ -f "$1" ]; then
   echo "== SPA =="
   rm -rf /root/spa-upload && mkdir -p /root/spa-upload
-  tar xzf "$1" -C /root/spa-upload
+  # Validate completely BEFORE touching the deployed assets. A download that
+  # timed out mid-transfer used to pass a partial tar and wipe the live build.
+  tar tzf "$1" >/dev/null 2>&1 || { echo "tarball is truncated or corrupt; nothing deployed" >&2; exit 1; }
+  tar xzf "$1" -C /root/spa-upload || { echo "tarball failed to unpack; nothing deployed" >&2; exit 1; }
   SRC=/root/spa-upload/frontend
   [ -d "$SRC" ] || { echo "tarball has no frontend/"; exit 1; }
-  echo "   $(find "$SRC" -type f | wc -l) files"
+  [ -f /root/spa-upload/suite.html ] || { echo "tarball has no suite.html"; exit 1; }
+  [ -f /root/spa-upload/service-worker.js ] || { echo "tarball has no service-worker.js"; exit 1; }
+  COUNT=$(find "$SRC" -type f | wc -l)
+  [ "$COUNT" -gt 100 ] || { echo "only $COUNT asset files; refusing to deploy a partial build" >&2; exit 1; }
+  echo "   $COUNT files"
 
   # Keep only the assets reachable from this release's entry chunk. This also
   # cleans tarballs produced before the build-time asset prune was added.

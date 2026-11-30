@@ -10,7 +10,7 @@
         :src="frameSrc"
         @load="onFrameLoad"
       />
-      <EditorLoading :loading="loading" :label="loadingLabel" />
+      <EditorLoading :loading="loading" :label="displayedLoadingLabel" />
       <EditorAiHost id="" name="Sheets" editor="sheets" :can-write="true" />
       <div
         v-if="error"
@@ -29,9 +29,10 @@
 
 <script setup lang="ts">
 import { Button, call, toast } from 'frappe-ui'
-import { onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 
+import { resolveEngineFrameSrc } from '@/utils/officeEngine'
 import { getMethodCached } from '@/utils/get'
 import EditorAiHost from '@/components/office/EditorAiHost.vue'
 import EditorLoading from '@/components/office/EditorLoading.vue'
@@ -49,7 +50,10 @@ const frameEl = ref<HTMLIFrameElement | null>(null)
 const frameSrc = ref('')
 const loading = ref(true)
 const error = ref('')
-const loadingLabel = ref('Starting Sheets…')
+const frameReady = ref(false)
+const displayedLoadingLabel = computed(() =>
+  frameReady.value ? 'Opening Sheets…' : 'Starting Sheets…',
+)
 const files = ref<any[]>([])
 const creating = ref(false)
 
@@ -65,18 +69,6 @@ function slugFor(name: string) {
     .replace(/[^a-zA-Z0-9._-]+/g, '-')
     .replace(/^-+|-+$/g, '')
     .slice(0, 60)
-}
-
-async function resolveFrameSrc() {
-  try {
-    const response = await fetch(`${ENGINE_ROOT}/current.json`, { cache: 'no-store' })
-    if (response.ok) {
-      const manifest = await response.json() as { build?: string }
-      const build = typeof manifest.build === 'string' ? manifest.build : ''
-      if (/^[0-9a-z]{6,64}$/i.test(build)) return `${ENGINE_ROOT}/${build}/editor.html?landing=1`
-    }
-  } catch {}
-  return `${ENGINE_ROOT}/editor.html?landing=1`
 }
 
 async function loadFiles() {
@@ -119,6 +111,7 @@ function postToFrame(message: Record<string, unknown>) {
 
 /** The engine is up: hand it Drive's list for its own File/Open page. */
 function onEngineReady() {
+  frameReady.value = true
   loading.value = false
   postToFrame({ type: 'driveFiles', files: files.value })
 }
@@ -159,14 +152,12 @@ onMounted(async () => {
   window.addEventListener('message', onMessage)
   try {
     await loadFiles()
-    frameSrc.value = await resolveFrameSrc()
+    frameSrc.value = await resolveEngineFrameSrc(ENGINE_ROOT, 'editor.html', '?landing=1')
   } catch (cause) {
     error.value = cause instanceof Error ? cause.message : 'Unable to start Sheets'
     loading.value = false
     return
   }
-  // The engine renders progressively once the frame is mounted.
-  setTimeout(() => { loading.value = false }, 300)
 })
 
 onBeforeUnmount(() => {

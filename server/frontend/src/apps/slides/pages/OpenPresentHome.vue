@@ -11,7 +11,7 @@
         allow="fullscreen"
         @load="onFrameLoad"
       />
-      <EditorLoading :loading="loading" :label="loadingLabel" />
+      <EditorLoading :loading="loading" :label="displayedLoadingLabel" />
       <EditorAiHost id="" name="Present" editor="present" :can-write="true" />
       <div
         v-if="error"
@@ -29,9 +29,10 @@
 
 <script setup lang="ts">
 import { Button, call, toast } from 'frappe-ui'
-import { onMounted, onBeforeUnmount, ref } from 'vue'
+import { computed, onMounted, onBeforeUnmount, ref } from 'vue'
 import { useRouter } from 'vue-router'
 
+import { resolveEngineFrameSrc } from '@/utils/officeEngine'
 import { getMethodCached } from '@/utils/get'
 import EditorAiHost from '@/components/office/EditorAiHost.vue'
 import EditorLoading from '@/components/office/EditorLoading.vue'
@@ -41,13 +42,17 @@ const frameEl = ref<HTMLIFrameElement | null>(null)
 const frameSrc = ref('')
 const loading = ref(true)
 const error = ref('')
-const loadingLabel = ref('Starting Slides...')
+const frameReady = ref(false)
+const displayedLoadingLabel = computed(() =>
+  frameReady.value ? 'Opening Present…' : 'Starting Present…',
+)
 const files = ref<any[]>([])
 
 // Save As / Download a Copy / PDF and PNG exports use an anchor download in
 // the frame; without allow-downloads Chromium silently drops all of them.
 const sandbox = 'allow-scripts allow-same-origin allow-modals allow-downloads'
 const ENGINE_ROOT = '/assets/suite/unified/pptx'
+const CHANNEL = 'suiteOffice'
 let observer: MutationObserver | null = null
 let injectTimer: number | null = null
 
@@ -57,18 +62,6 @@ function slugFor(name: string) {
     .replace(/[^a-zA-Z0-9._-]+/g, '-')
     .replace(/^-+|-+$/g, '')
     .slice(0, 60)
-}
-
-async function resolveFrameSrc() {
-  try {
-    const response = await fetch(`${ENGINE_ROOT}/current.json`, { cache: 'no-store' })
-    if (response.ok) {
-      const manifest = await response.json() as { build?: string }
-      const build = typeof manifest.build === 'string' ? manifest.build : ''
-      if (/^[0-9a-z]{6,64}$/i.test(build)) return `${ENGINE_ROOT}/${build}/editor.html?landing=1`
-    }
-  } catch {}
-  return `${ENGINE_ROOT}/editor.html?landing=1`
 }
 
 async function loadFiles() {
@@ -236,9 +229,29 @@ function injectDrive() {
   injectDriveIntoOpenPane()
 }
 
+/** Same ready-driven loader as Writer: the engine decides when it is on screen. */
+function onMessage(event: MessageEvent) {
+  if (event.origin !== window.location.origin) return
+  if (frameEl.value && event.source !== frameEl.value.contentWindow) return
+  const data = (event.data || {}) as { suite?: string; type?: string; message?: string }
+  if (data.suite !== CHANNEL) return
+  if (data.type === 'ready') {
+    frameReady.value = true
+    loading.value = false
+  } else if (data.type === 'error' && loading.value) {
+    error.value = data.message || 'The editor could not start.'
+    loading.value = false
+  }
+}
+
 function onFrameLoad() {
   const doc = frameEl.value?.contentDocument
   if (!doc) return
+  try {
+    frameEl.value?.contentWindow?.postMessage({ suite: CHANNEL, type: 'hello' }, window.location.origin)
+  } catch {
+    // A warm frame will post `ready` again on the next load.
+  }
   // Try a few times as engine UI initializes.
   injectDrive()
   if (injectTimer) window.clearInterval(injectTimer)
@@ -268,19 +281,19 @@ function onFrameLoad() {
 function reload() { window.location.reload() }
 
 onMounted(async () => {
+  window.addEventListener('message', onMessage)
   try {
     await loadFiles()
-    frameSrc.value = await resolveFrameSrc()
+    frameSrc.value = await resolveEngineFrameSrc(ENGINE_ROOT, 'editor.html', '?landing=1')
   } catch (cause) {
-    error.value = cause instanceof Error ? cause.message : 'Unable to start Slides'
+    error.value = cause instanceof Error ? cause.message : 'Unable to start Present'
     loading.value = false
     return
   }
-  // hide loader once frame is set; engine renders progressively
-  setTimeout(() => { loading.value = false }, 300)
 })
 
 onBeforeUnmount(() => {
+  window.removeEventListener('message', onMessage)
   if (observer) { try { observer.disconnect() } catch {} observer = null }
   if (injectTimer) { window.clearInterval(injectTimer); injectTimer = null }
 })
