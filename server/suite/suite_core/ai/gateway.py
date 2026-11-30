@@ -166,6 +166,16 @@ def complete(
 	if not cfg.get("enabled"):
 		frappe.throw("AI is not enabled for this site.", frappe.ValidationError)
 
+	budget = float(cfg.get("monthly_budget_usd") or 0)
+	if budget > 0 and user and user != "Guest":
+		month_start = frappe.utils.get_first_day(frappe.utils.nowdate())
+		used = frappe.db.sql(
+			"select coalesce(sum(tokens), 0) from `tabSuite AI Log` where user = %s and creation >= %s",
+			(user, month_start),
+		)[0][0]
+		if float(used or 0) >= budget * 1_000_000:
+			frappe.throw("This account has reached its monthly AI budget.", frappe.ValidationError)
+
 	source = "org"
 	chosen_model = model or cfg.get("model") or "suite-default"
 	payload = {
@@ -179,7 +189,16 @@ def complete(
 		payload["tool_choice"] = tool_choice
 
 	personal = byok(user) if (use_byok and cfg.get("allow_user_byok")) else {}
-	if personal.get("enabled") and personal.get("api_key"):
+	if personal.get("enabled") and personal.get("api_key") and personal["provider"] == "newapi":
+		# A Suite user's own New API token still goes through this gateway.
+		source = "byok"
+		payload["model"] = personal.get("model") or chosen_model
+		response = _org_call(
+			f"{cfg['gateway_url'].rstrip('/')}/v1/chat/completions",
+			{"Authorization": "Bearer " + personal["api_key"], "Content-Type": "application/json"},
+			payload,
+		)
+	elif personal.get("enabled") and personal.get("api_key"):
 		source = "byok"
 		payload["model"] = personal.get("model") or chosen_model
 		if personal["provider"] == "anthropic":

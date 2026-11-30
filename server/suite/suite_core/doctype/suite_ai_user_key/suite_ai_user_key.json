@@ -33,7 +33,7 @@
    "fieldname": "provider",
    "fieldtype": "Select",
    "label": "Provider",
-   "options": "openai\nanthropic\ngoogle"
+   "options": "newapi\nopenai\nanthropic\ngoogle"
   },
   {
    "fieldname": "base_url",

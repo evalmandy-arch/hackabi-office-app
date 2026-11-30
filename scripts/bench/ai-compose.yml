@@ -1,121 +1,92 @@
 # Central AI + MCP gateway for every Suite editor.
 #
-# LiteLLM is the only component that holds provider credentials. The Frappe
-# backend calls it over the internal frappe_default network with a master key
-# from .env.ai; the browser and the APK never see a provider key.
+# New API is the only component that holds provider credentials. Frappe calls
+# its OpenAI-compatible /v1 endpoints over the internal frappe_default network
+# with a token from .env.ai; the browser and the APK never see a provider key.
 #
 #   cd scripts/bench
 #   cp .env.ai.example .env.ai          # fill in keys
 #   docker compose -f ai-compose.yml --env-file .env.ai up -d
 #
-# MCP servers (local stdio or remote HTTP/SSE) are declared in
-# ai/litellm-config.yaml, so adding a tool never needs an app rebuild.
 name: suite-ai
 
 services:
-  # LiteLLM users (email logins) and virtual keys need a database.
   postgres:
     restart: unless-stopped
     image: postgres:16-alpine
     container_name: suite-ai-db-1
     environment:
-      POSTGRES_DB: litellm
-      POSTGRES_USER: litellm
-      POSTGRES_PASSWORD: ${LITELLM_DB_PASSWORD:?set LITELLM_DB_PASSWORD in .env.ai}
+      POSTGRES_DB: newapi
+      POSTGRES_USER: newapi
+      POSTGRES_PASSWORD: ${NEWAPI_DB_PASSWORD:?set NEWAPI_DB_PASSWORD in .env.ai}
     networks:
       - frappe_default
     volumes:
-      - ai-db:/var/lib/postgresql/data
+      - newapi-db:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U litellm -d litellm"]
+      test: ["CMD-SHELL", "pg_isready -U newapi -d newapi"]
       interval: 10s
       timeout: 5s
       retries: 10
 
-  litellm:
+  redis:
     restart: unless-stopped
-    image: ghcr.io/berriai/litellm@sha256:f73a8b65b252dbdecc045ed5075f513c7cc04567325cfc7ce060a5cc1bff0f2d
+    image: redis:7-alpine
+    container_name: suite-ai-redis-1
+    networks:
+      - frappe_default
+
+  newapi:
+    restart: unless-stopped
+    image: calciumion/new-api@sha256:3015ce453f9a0cc1b4f332e145b5006a813f0b9a03e7c7573fde9a6ae528f015
     container_name: suite-ai-1
-    command:
-      - --config
-      - /app/config.yaml
-      - --port
-      - "4000"
     environment:
-      LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY:?set LITELLM_MASTER_KEY in .env.ai}
-      LITELLM_SALT_KEY: ${LITELLM_SALT_KEY:?set LITELLM_SALT_KEY in .env.ai}
-      DATABASE_URL: postgresql://litellm:${LITELLM_DB_PASSWORD:?set LITELLM_DB_PASSWORD in .env.ai}@suite-ai-db-1:5432/litellm
-      LITELLM_ENABLE_MCP_STDIO: "true"
-      # Frappe is the identity provider: sign in with the Suite email/password.
-      PROXY_BASE_URL: https://desk.hackabi.com/ai
-      GENERIC_CLIENT_ID: ${LITELLM_SSO_CLIENT_ID:?set LITELLM_SSO_CLIENT_ID in .env.ai}
-      GENERIC_CLIENT_SECRET: ${LITELLM_SSO_CLIENT_SECRET:?set LITELLM_SSO_CLIENT_SECRET in .env.ai}
-      # oauthlib otherwise omits client_id from the token POST. Frappe needs it
-      # in the body because the proxy strips LiteLLM's HTTP Basic header.
-      GENERIC_INCLUDE_CLIENT_ID: "true"
-      GENERIC_AUTHORIZATION_ENDPOINT: https://desk.hackabi.com/api/method/frappe.integrations.oauth2.authorize
-      GENERIC_TOKEN_ENDPOINT: https://desk.hackabi.com/api/method/frappe.integrations.oauth2.get_token
-      GENERIC_USERINFO_ENDPOINT: https://desk.hackabi.com/api/method/frappe.integrations.oauth2.openid_profile
-      GENERIC_SCOPE: "openid profile email"
-      GENERIC_USER_ID_ATTRIBUTE: email
-      GENERIC_USER_EMAIL_ATTRIBUTE: email
-      GENERIC_USER_DISPLAY_NAME_ATTRIBUTE: name
-      PROXY_ADMIN_ID: evalmandy@gmail.com
-      # The admin UI is mounted at https://desk.hackabi.com/ai/ by Traefik.
-      SERVER_ROOT_PATH: /ai
-      OPENAI_API_KEY: ${OPENAI_API_KEY:-unused}
-      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-unused}
-      GEMINI_API_KEY: ${GEMINI_API_KEY:-unused}
+      TZ: UTC
+      SQL_DSN: postgres://newapi:${NEWAPI_DB_PASSWORD:?set NEWAPI_DB_PASSWORD in .env.ai}@suite-ai-db-1:5432/newapi?sslmode=disable
+      REDIS_CONN_STRING: redis://suite-ai-redis-1:6379/0
+      SESSION_SECRET: ${NEWAPI_SESSION_SECRET:?set NEWAPI_SESSION_SECRET in .env.ai}
+      SESSION_COOKIE_SECURE: "true"
+      SESSION_COOKIE_TRUSTED_URL: "https://desk.hackabi.com"
+      FRONTEND_BASE_URL: "https://desk.hackabi.com/ai"
+      NODE_TYPE: master
+      GENERATE_DEFAULT_TOKEN: "false"
     ports:
-      - "127.0.0.1:4140:4000"
+      - "127.0.0.1:4140:3000"
     labels:
       traefik.enable: "true"
+      # One public dashboard URL: /ai/ -> New API console at /.
       traefik.http.routers.suite-ai.rule: "Host(`desk.hackabi.com`) && PathPrefix(`/ai`)"
       traefik.http.routers.suite-ai.entrypoints: "websecure"
       traefik.http.routers.suite-ai.tls.certresolver: "main-resolver"
       traefik.http.routers.suite-ai.priority: "50"
       traefik.http.routers.suite-ai.service: "suite-ai"
-      # /ai is the one public dashboard URL. LiteLLM mounts its UI at /ui, so
-      # rewrite the request internally instead of bouncing the browser there.
+      traefik.http.routers.suite-ai.middlewares: "ai-strip"
+      traefik.http.middlewares.ai-strip.stripprefix.prefixes: "/ai"
       traefik.http.routers.suite-ai-root.rule: "Host(`desk.hackabi.com`) && PathRegexp(`^/ai/?$$`)"
       traefik.http.routers.suite-ai-root.entrypoints: "websecure"
       traefik.http.routers.suite-ai-root.tls.certresolver: "main-resolver"
       traefik.http.routers.suite-ai-root.priority: "60"
       traefik.http.routers.suite-ai-root.service: "suite-ai"
-      traefik.http.routers.suite-ai-root.middlewares: "ai-ui-root"
-      traefik.http.middlewares.ai-ui-root.replacepathregex.regex: "^/ai/?$$"
-      traefik.http.middlewares.ai-ui-root.replacepathregex.replacement: "/ai/ui/"
-      # Anyone who has the old /ai/ui/ bookmark is sent to the canonical URL.
-      traefik.http.routers.suite-ai-ui.rule: "Host(`desk.hackabi.com`) && (Path(`/ai/ui`) || Path(`/ai/ui/`))"
-      traefik.http.routers.suite-ai-ui.entrypoints: "websecure"
-      traefik.http.routers.suite-ai-ui.tls.certresolver: "main-resolver"
-      traefik.http.routers.suite-ai-ui.priority: "70"
-      traefik.http.routers.suite-ai-ui.service: "suite-ai"
-      traefik.http.routers.suite-ai-ui.middlewares: "ai-ui-canonical"
-      traefik.http.middlewares.ai-ui-canonical.redirectregex.regex: "^https://desk\\.hackabi\\.com/ai/ui/?$$"
-      traefik.http.middlewares.ai-ui-canonical.redirectregex.replacement: "https://desk.hackabi.com/ai/"
-      traefik.http.middlewares.ai-ui-canonical.redirectregex.permanent: "true"
-      traefik.http.services.suite-ai.loadbalancer.server.port: "4000"
+      traefik.http.routers.suite-ai-root.middlewares: "ai-root"
+      traefik.http.middlewares.ai-root.replacepathregex.regex: "^/ai/?$$"
+      traefik.http.middlewares.ai-root.replacepathregex.replacement: "/"
+      traefik.http.services.suite-ai.loadbalancer.server.port: "3000"
     networks:
       - frappe_default
+    volumes:
+      - ./newapi-data:/data
     depends_on:
       postgres:
         condition: service_healthy
-    volumes:
-      - ./litellm-config.yaml:/app/config.yaml:ro
     healthcheck:
-      test:
-        - CMD
-        - python
-        - -c
-        - import urllib.request; urllib.request.urlopen('http://127.0.0.1:4000/health/liveliness', timeout=5)
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3000/api/status"]
       interval: 30s
       timeout: 10s
-      retries: 5
+      retries: 10
       start_period: 60s
 
 volumes:
-  ai-db:
+  newapi-db:
 
 networks:
   frappe_default:

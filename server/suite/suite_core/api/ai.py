@@ -41,10 +41,14 @@ def workflows_list() -> list[dict]:
 
 @frappe.whitelist()
 def mcp_tools() -> list[dict]:
-	"""Tools available through LiteLLM's MCP gateway (metadata only)."""
+	"""Tools available to Suite workflows (metadata only).
+
+	New API is a model gateway; the tool registry is owned by the Suite so the
+	agent host can approve each call before it runs.
+	"""
 	if frappe.session.user == "Guest":
 		frappe.throw("Sign in to use AI tools.", frappe.PermissionError)
-	return gateway.mcp_tools()
+	return workflows.tools_list()
 
 
 @frappe.whitelist()
@@ -154,7 +158,7 @@ def chat(body: str, purpose: str = "chat") -> dict:
         workflow=workflow_id,
         max_tokens=max_tokens,
         user=frappe.session.user,
-        use_byok=bool(current.get("byok_set") and not current.get("configured")),
+        use_byok=bool(current.get("byok_set")),
     )
     return {
         "id": "suite-ai",
@@ -228,6 +232,7 @@ def turn(body: str) -> dict:
         max_tokens=min(max(int(payload.get("max_tokens") or 1600), 1), 4000),
         tools=clean_tools,
         user=frappe.session.user,
+        use_byok=bool(frappe.db.get_value("Suite AI User Key", frappe.session.user, "enabled")),
     )
     message = {"role": "assistant", "content": result["text"]}
     if result.get("tool_calls"):

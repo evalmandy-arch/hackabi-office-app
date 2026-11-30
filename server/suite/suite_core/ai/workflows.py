@@ -85,6 +85,37 @@ WORKFLOWS = {
 }
 
 
+# The Suite's tool registry. New API is a model gateway and has no
+# /mcp-rest/tools/list equivalent; the editor tools are owned here and the
+# agent host decides which of them the person approved.
+TOOLS = {
+	"emit_actions": {
+		"name": "emit_actions",
+		"description": "Return a structured action plan for the open spreadsheet.",
+	},
+	"insert_text": {
+		"name": "insert_text",
+		"description": "Insert the given text at the caret in the open document.",
+	},
+	"replace_selection": {
+		"name": "replace_selection",
+		"description": "Replace the current selection with the given text.",
+	},
+	"add_comment": {
+		"name": "add_comment",
+		"description": "Add the given text as a comment on the current selection.",
+	},
+	"send_document": {
+		"name": "send_document",
+		"description": "Share the open document with its current collaborators.",
+	},
+}
+
+
+def tools_list() -> list[dict]:
+	return [dict(tool) for tool in TOOLS.values()]
+
+
 def get(workflow_id: str) -> dict:
 	"""Return a copy of one workflow definition."""
 	workflow = WORKFLOWS.get(workflow_id)
