@@ -24,14 +24,14 @@
               <p class="truncate text-sm text-ink-gray-5">Open a spreadsheet from Drive, or create a new one.</p>
             </div>
             <div class="flex flex-wrap items-center gap-2">
-              <Button variant="outline" :loading="loading" @click="refresh">Refresh</Button>
+              <Button variant="outline" :loading="listLoading" @click="loadFiles">Refresh</Button>
               <Button variant="outline" :loading="uploading" @click="deviceInput?.click()">Open from device</Button>
               <Button variant="solid" @click="createNew">New spreadsheet</Button>
             </div>
           </div>
         </header>
         <div class="min-h-0 flex-1 overflow-auto bg-surface-gray-1 p-4 sm:p-6">
-          <div v-if="loading && !files.length" class="py-10 text-sm text-ink-gray-5">Loading spreadsheets…</div>
+          <div v-if="listLoading && !files.length" class="py-10 text-sm text-ink-gray-5">Loading spreadsheets…</div>
           <div v-else-if="!files.length" class="rounded-4 border border-outline-gray-1 bg-surface-white p-10 text-center text-sm text-ink-gray-6">
             No spreadsheets in Drive yet.
           </div>
@@ -92,7 +92,7 @@ const frameReady = ref(false)
 const displayedLoadingLabel = computed(() =>
   frameReady.value ? 'Opening Sheets…' : 'Starting Sheets…',
 )
-const { files, loading, refresh: loadFiles, startAutoSync } = useOfficeDriveList('sheets')
+const { files, loading: listLoading, refresh: loadFiles, startAutoSync } = useOfficeDriveList('sheets')
 const showOpen = ref(true)
 const deviceInput = ref<HTMLInputElement | null>(null)
 const creating = ref(false)
