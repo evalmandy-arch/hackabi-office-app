@@ -81,9 +81,13 @@ if not m:
     print("   no entry chunk found; keeping assets as-is")
     sys.exit(0)
 entry = m.group(1)
-keep = {entry}
-queue = [entry]
 pattern = re.compile(r"[A-Za-z0-9_-]+\.(?:js|css|woff2?|png|svg|ico|json)")
+# The shell itself preloads chunks (Vue runtime, CSS, hash helpers) that may
+# never appear in the entry's import graph. Seeding only the entry used to
+# delete them and leave the app with a blank screen.
+keep = set(ref for ref in pattern.findall(text) if os.path.isfile(os.path.join(assets, ref)))
+keep.add(entry)
+queue = list(keep)
 while queue:
     name = queue.pop()
     path = os.path.join(assets, name)
