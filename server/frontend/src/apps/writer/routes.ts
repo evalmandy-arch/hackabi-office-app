@@ -21,12 +21,9 @@ export const routes: RouteRecordRaw[] = [
       {
         path: '',
         name: 'writer-home',
-        // The Writer index is the engine's own File page, backed by Drive.
-        // Drive remains the single source of truth: the engine lists/opens
-        // files through the host bridge rather than a separate document store.
-        component: () => import('@/apps/writer/pages/OpenDocDocumentOffice.vue'),
-        props: { id: '', slug: '' },
-        meta: { documentPage: true },
+        // The index is a Suite Open page backed by Drive. The engine mounts
+        // only on a document route, so no boot page can show through it.
+        component: () => import('@/apps/writer/pages/WriterHome.vue'),
       },
       {
         // The native Writer Document editor is gone. Old links keep working by
