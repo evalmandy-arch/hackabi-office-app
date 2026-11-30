@@ -12,6 +12,7 @@ import { userResource, getSessionUser } from '@/boot/session'
 import { initSentry } from '@/boot/sentry'
 import { initNativeApp } from '@/utils/native'
 import { startQueueFlush } from '@/utils/offline'
+import { warmEngines } from '@/utils/engineWarmup'
 
 // One frappe-ui resource/session configuration for the whole suite.
 configureFrappeUI()
@@ -34,6 +35,8 @@ router.isReady().then(() => {
   // server, whichever app the user opens first. The Forms runtime calls this
   // too; it only ever installs one listener per page.
   startQueueFlush()
+  // Prime the engines in the background so the first editor opens in a snap.
+  warmEngines()
 
   // Inside the installed app only: deep links, the back button, and files
   // opened via "Open with"/Share. A no-op in a browser.

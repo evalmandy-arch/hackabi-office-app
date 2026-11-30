@@ -13,16 +13,8 @@
       />
       <EditorLoading :loading="loading" :label="displayedLoadingLabel" />
       <EditorAiHost :id="''" :name="name" :editor="editor" :can-write="false" />
-      <!-- Same control on every editor: a device file becomes a Drive file,
-           then opens in this engine. Drive stays the single file store. -->
-      <button
-        type="button"
-        class="absolute bottom-4 left-4 z-20 rounded-md bg-surface-base px-3 py-2 text-xs shadow-md"
-        :disabled="uploading"
-        @click="deviceInput?.click()"
-      >
-        {{ uploading ? 'Adding…' : 'Open from device' }}
-      </button>
+      <!-- No overlay control: "Open from this device" is a row in the same
+           File ▸ Open page the engines use for Drive files. -->
       <input ref="deviceInput" type="file" class="hidden" :accept="accept" @change="onDeviceFile" />
       <div
         v-if="error"
@@ -52,10 +44,8 @@ type Editor = 'writer' | 'present' | 'sheets'
 
 /**
  * The single landing for every WASM editor. Each app tile opens its engine
- * directly; this page only supplies the shared chrome, the loading sequence,
- * the device-file entry and a Drive-backed File ▸ Open page. Writer and
- * Present expose that page as DOM in their own frame, OpenCalc accepts a
- * `driveFiles` bridge message; the UX is identical either way.
+ * directly; this page supplies the shared loading sequence, the AI dock and
+ * a Drive-backed File ▸ Open page drawn into the engine's own Open pane.
  */
 const props = withDefaults(defineProps<{
   editor: Editor
@@ -79,17 +69,11 @@ const frameReady = ref(false)
 const displayedLoadingLabel = computed(() =>
   frameReady.value ? `Opening ${props.name}…` : `Starting ${props.name}…`,
 )
-const {
-  files,
-  refresh: loadFiles,
-  startAutoSync,
-} = useOfficeDriveList(props.editor)
+const { files, refresh: loadFiles, startAutoSync } = useOfficeDriveList(props.editor)
 const deviceInput = ref<HTMLInputElement | null>(null)
 const CHANNEL = 'suiteOffice'
 
-let wiredFrame: Window | null = null
 let injectTimer: number | null = null
-let observer: MutationObserver | null = null
 
 function slugFor(name: string) {
   return String(name || '')
@@ -132,15 +116,6 @@ function onDeviceFile(event: Event) {
   })
 }
 
-function postToFrame(message: Record<string, unknown>) {
-  try {
-    frameEl.value?.contentWindow?.postMessage({ suite: CHANNEL, ...message }, window.location.origin)
-  } catch {
-    // The frame left; the next `ready` asks again.
-  }
-}
-
-/** Writer and Present draw their Open pane in the frame; OpenCalc draws its own. */
 function openPageRow(doc: Document, label: string, desc: string, onClick: () => void): HTMLButtonElement {
   const button = doc.createElement('button')
   button.type = 'button'
@@ -201,15 +176,18 @@ function renderOpenPage(doc: Document, page: HTMLElement): void {
   page.append(title, section)
 }
 
-function injectDrive() {
-  if (props.editor === 'sheets') return
+/**
+ * Same Open page in every engine. Bounded retries cover the engine repainting
+ * its pane while we draw ours; no MutationObserver, so neither side loops.
+ */
+function injectDrive(): void {
   const doc = frameEl.value?.contentDocument
   if (!doc) return
   try {
     const pane = doc.querySelector('.rb-pane') as HTMLElement | null
     let page: HTMLElement | null = null
     if (pane) {
-      page = pane.querySelector('section[data-page="open"], .rb-page-open') as HTMLElement | null
+      page = pane.querySelector('section[data-page="open"], .rb-page-open, #suite-drive-open') as HTMLElement | null
       if (!page) {
         page = [...pane.querySelectorAll('section.rb-page')].find(
           (s) => (s.querySelector('.rb-page-title')?.textContent || '').trim() === 'Open',
@@ -226,31 +204,32 @@ function injectDrive() {
       fileBtn?.click()
       const back = doc.querySelector('.rb-back') as HTMLElement | null
       if (back) back.style.display = 'none'
-      const openItem = [...doc.querySelectorAll('.rb-rail-item')].find((b) => (b.textContent || '').trim() === 'Open') as HTMLButtonElement | undefined
-      openItem?.click()
     } else {
       page = doc.getElementById('filePageDetail') as HTMLElement | null
       if (!page) return
     }
     renderOpenPage(doc, page)
   } catch {
-    // best-effort injection while the engine paints
+    // best effort while the engine paints
+  }
+}
+
+function postHello() {
+  try {
+    frameEl.value?.contentWindow?.postMessage({ suite: CHANNEL, type: 'hello' }, window.location.origin)
+  } catch {
+    // A warm engine posts `ready` on the next load.
   }
 }
 
 function onEngineReady() {
   frameReady.value = true
   loading.value = false
-  if (props.editor === 'sheets') postToFrame({ type: 'driveFiles', files: files.value })
-  else injectDrive()
+  injectDrive()
 }
 
-// New Drive files reach both the host-drawn page and OpenCalc's own page.
-watch(files, (rows) => {
-  if (!frameReady.value) return
-  if (props.editor === 'sheets') postToFrame({ type: 'driveFiles', files: rows })
-  else injectDrive()
-})
+// Polls keep Drive fresh; redraw the Open page when the list changes.
+watch(files, () => { if (frameReady.value) injectDrive() })
 
 function onMessage(event: MessageEvent) {
   if (event.origin !== window.location.origin) return
@@ -265,42 +244,19 @@ function onMessage(event: MessageEvent) {
 }
 
 function onFrameLoad() {
-  const doc = frameEl.value?.contentDocument
-  const win = frameEl.value?.contentWindow
-  if (!doc || !win || win.location.href === 'about:blank') return
-  postToFrame({ type: 'hello' })
-
-  if (props.editor === 'sheets') {
-    if (wiredFrame === win) return
-    wiredFrame = win
-    win.addEventListener('suite-drive-open', (event: Event) => {
-      const detail = (event as CustomEvent).detail
-      if (detail) openFile(detail)
-    })
-    win.addEventListener('suite-drive-create', () => { void createNew() })
-    return
-  }
-
+  if (!frameEl.value?.contentDocument) return
+  postHello()
   injectDrive()
   if (injectTimer !== null) window.clearInterval(injectTimer)
   let tries = 0
   injectTimer = window.setInterval(() => {
     tries += 1
     injectDrive()
-    if (tries > 20) {
+    if (tries >= 12) {
       if (injectTimer !== null) window.clearInterval(injectTimer)
       injectTimer = null
     }
-  }, 500)
-  const target = doc.querySelector('.rb-pane') || doc.body
-  if (observer) observer.disconnect()
-  observer = new MutationObserver(() => {
-    if (!observer) return
-    observer.disconnect()
-    injectDrive()
-    observer.observe(target, { childList: true, subtree: true })
-  })
-  observer.observe(target, { childList: true, subtree: true })
+  }, 250)
 }
 
 function reload() { window.location.reload() }
@@ -321,8 +277,5 @@ onBeforeUnmount(() => {
   window.removeEventListener('message', onMessage)
   if (injectTimer !== null) window.clearInterval(injectTimer)
   injectTimer = null
-  if (observer) observer.disconnect()
-  observer = null
-  wiredFrame = null
 })
 </script>
