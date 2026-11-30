@@ -231,7 +231,9 @@ function postHello() {
 
 function sendDriveList(rows = files.value) {
   if (props.editor !== 'sheets') return
-  postToFrame({ type: 'driveFiles', files: rows })
+  // `files` is a Vue reactive Proxy; postMessage cannot structured-clone a
+  // Proxy, so send plain objects or the engine silently receives nothing.
+  postToFrame({ type: 'driveFiles', files: rows.map((row) => ({ ...row })) })
 }
 
 function onEngineReady() {
