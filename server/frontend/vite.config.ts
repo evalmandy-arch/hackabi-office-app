@@ -21,6 +21,24 @@ import { VitePWA } from 'vite-plugin-pwa'
 const frappeUIPath = path.resolve(__dirname, '../frappe-ui/src/index.ts')
 const frappeUIExperimentalPath = path.resolve(__dirname, '../frappe-ui/experimental.ts')
 
+/**
+ * Vite keeps every previously emitted hashed file in outDir (emptyOutDir:false
+ * makes each deploy a cheap copy). Over time that tarball carried the removed
+ * native editors and every older router chunk. Clear just the generated asset
+ * directory before a build: pdfcraft/, pwa/ and sw.js come from other steps
+ * and must survive.
+ */
+const cleanGeneratedAssets = () => ({
+  name: 'clean-generated-assets',
+  apply: 'build' as const,
+  buildStart() {
+    fs.rmSync(path.resolve(__dirname, '../suite/public/frontend/assets'), {
+      recursive: true,
+      force: true,
+    })
+  },
+})
+
 const emitSlidesServiceWorker = () => ({
   name: 'slides-service-worker',
   apply: 'build' as const,
@@ -116,6 +134,7 @@ export default defineConfig(({ mode }) => ({
     // Do not reintroduce @workadventure/noise-suppression/vite — that path
     // re-pulls the processor into the Rollup graph via import.meta.url.
     serveNoiseSuppressionAssets(),
+    cleanGeneratedAssets(),
     frappeui({
       // frappe-ui/vite wires the dev proxy to the local bench, injects the
       // CSRF/boot data, and emits the Jinja-templated index html.
@@ -128,7 +147,9 @@ export default defineConfig(({ mode }) => ({
         indexHtmlPath: '../suite/www/suite.html',
         // Left in place between builds: chunk names are content-hashed, so an
         // incremental deploy copies only what changed and browsers keep every
-        // unchanged chunk cached. Wiping it forced a full re-copy each build.
+        // unchanged chunk cached. cleanGeneratedAssets() clears the stale
+        // hashed files in assets/ before the build instead of wiping outDir,
+        // which would also remove pdfcraft/ and pwa/.
         emptyOutDir: false,
         // 966 files with ~966 maps doubled the peak memory on a 12 GB host
         // and took the site down. Production does not serve them anyway.

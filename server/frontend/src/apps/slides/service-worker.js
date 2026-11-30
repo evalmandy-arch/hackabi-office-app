@@ -19,6 +19,7 @@ import {
 	// outside CACHE_MAX_AGE: a pinned copy must survive the sweep
 	PINNED_CACHE_NAME,
 	PIN_HEADER,
+	LEGACY_ASSET_CACHE_PATTERN,
 } from './utils/slidesCaches'
 
 // one document serves every slides url, so the entry has a fixed key
@@ -99,10 +100,20 @@ const trimFilesCache = async () => {
 const handleSWActivate = async () => {
 	// this takes control of all client pages that are already open
 	await self.clients.claim()
+
+	// A new release ships a new versioned registration URL. Clear old asset
+	// caches and navigation shells so a client cannot keep running the previous
+	// build (which may contain editors that were intentionally removed).
+	const keepShell = new Set([SHELL_CACHE_NAME, SUITE_SHELL_CACHE_NAME])
+	for (const name of await caches.keys()) {
+		if (name === ASSETS_CACHE_NAME) continue
+		if (LEGACY_ASSET_CACHE_PATTERN.test(name) || keepShell.has(name)) {
+			await caches.delete(name).catch(() => {})
+		}
+	}
+
 	// stable-path engine assets (pptx/xlsx) are cache-first; dropping the old
 	// asset cache is what actually delivers a patched dock to an existing user.
-	await caches.delete('slides-assets-v2').catch(() => {})
-	await caches.delete('slides-assets-v3').catch(() => {})
 	// a failed sweep must not block activation
 	await Promise.all(
 		Object.entries(CACHE_MAX_AGE).map(([name, maxAge]) =>
