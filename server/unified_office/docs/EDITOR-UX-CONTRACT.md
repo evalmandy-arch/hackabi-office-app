@@ -30,6 +30,8 @@ No Suite-drawn file-list landing page. No overlay control on top of the engine.
   its own File page (patch `0004-suite-device-open.patch` adds the device row);
   the host keeps its list current through the bridge and routes the engine's
   `suite-drive-open`, `suite-drive-create` and `suite-drive-device` events.
+- Bridge messages must carry plain objects. Vue reactive values are Proxies and
+  `postMessage` throws `DataCloneError` on them; clone rows before posting.
 
 ## Loading and transition
 

@@ -143,7 +143,64 @@ function openPageRow(doc: Document, label: string, desc: string, onClick: () => 
   return button
 }
 
+/** OpenDoc styles its File page with `file-page-*` classes, unlike Present
+ *  and OpenCalc's `rb-page-*` classes. Mirror each engine's own markup so the
+ *  Drive list looks native in all three. */
+function renderOpenDocPage(doc: Document, page: HTMLElement): void {
+  page.replaceChildren()
+  const title = doc.createElement('h2')
+  title.textContent = 'Open'
+  const hint = doc.createElement('p')
+  hint.className = 'file-detail-sub'
+  hint.textContent = props.fileHint
+  page.append(title, hint)
+
+  const actions = doc.createElement('div')
+  actions.className = 'file-page-item-group'
+  const browse = doc.createElement('button')
+  browse.type = 'button'
+  browse.className = 'file-page-item'
+  browse.append(Object.assign(doc.createElement('span'), { className: 'file-page-item-label', textContent: 'Browse' }))
+  browse.addEventListener('click', () => { void loadFiles().then(injectDrive) })
+  const device = doc.createElement('button')
+  device.type = 'button'
+  device.className = 'file-page-item'
+  device.append(Object.assign(doc.createElement('span'), { className: 'file-page-item-label', textContent: 'Open from this device' }))
+  device.addEventListener('click', () => deviceInput.value?.click())
+  actions.append(browse, device)
+  const rule = doc.createElement('hr')
+  rule.className = 'file-page-rule'
+  page.append(actions, rule)
+
+  const heading = doc.createElement('p')
+  heading.className = 'file-page-item-heading'
+  heading.textContent = 'Recent'
+  page.append(heading)
+  const list = doc.createElement('div')
+  list.className = 'file-page-item-group'
+  for (const file of files.value) {
+    const row = doc.createElement('button')
+    row.type = 'button'
+    row.className = 'file-page-item'
+    row.append(Object.assign(doc.createElement('span'), { className: 'file-page-item-label', textContent: file.file_name || file.name || 'Untitled' }))
+    row.append(Object.assign(doc.createElement('span'), { className: 'file-page-item-hint', textContent: 'In Drive' }))
+    row.addEventListener('click', () => openFile(file))
+    list.appendChild(row)
+  }
+  if (!files.value.length) {
+    const empty = doc.createElement('p')
+    empty.className = 'file-detail-sub'
+    empty.textContent = `No ${props.noun}s in Drive yet.`
+    list.appendChild(empty)
+  }
+  page.append(list)
+}
+
 function renderOpenPage(doc: Document, page: HTMLElement): void {
+  if (page.id === 'filePageDetail') {
+    renderOpenDocPage(doc, page)
+    return
+  }
   page.replaceChildren()
   const title = doc.createElement('h1')
   title.className = 'rb-page-title'
