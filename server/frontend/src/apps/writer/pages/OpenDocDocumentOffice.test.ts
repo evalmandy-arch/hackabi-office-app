@@ -13,6 +13,7 @@ const mocks = vi.hoisted(() => ({
   onBeforeRouteLeave: vi.fn(),
   confirmLeave: vi.fn().mockResolvedValue(true),
   toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() },
+  useFileUpload: () => ({ upload: vi.fn().mockResolvedValue({ name: 'N-1', file_name: 'New.docx' }) }),
 }))
 
 vi.mock('@/utils/officeEngine', () => ({ useOfficeEngine: mocks.useOfficeEngine }))
@@ -22,6 +23,7 @@ vi.mock('frappe-ui', () => ({
   Button: { render: () => null },
   call: mocks.call,
   toast: mocks.toast,
+  useFileUpload: mocks.useFileUpload,
 }))
 vi.mock('vue-router', () => ({
   useRouter: () => ({ push: mocks.push }),
@@ -188,13 +190,14 @@ describe('OpenDocDocumentOffice landing Drive list', () => {
     const rows = [...doc.querySelectorAll('#suite-drive-open button')]
     expect(rows.map((button) => button.querySelector('.rb-item-label')?.textContent)).toEqual([
       'Browse',
+      'Open from this device',
       'Alpha.docx',
       'Beta.docx',
     ])
     const newButton = doc.querySelector('[data-rail="new"]') as HTMLButtonElement
     expect(newButton).toBeTruthy()
 
-    rows[1].click()
+    rows[2].click()
     expect(mocks.push).toHaveBeenCalledWith({
       name: 'writer-docx',
       params: { id: 'A-1', slug: 'Alpha' },
@@ -229,7 +232,7 @@ describe('OpenDocDocumentOffice landing Drive list', () => {
       [...detail.querySelectorAll('#suite-drive-open button')].map(
         (b) => b.querySelector('.rb-item-label')?.textContent,
       ),
-    ).toEqual(['Browse', 'Alpha.docx', 'Beta.docx'])
+    ).toEqual(['Browse', 'Open from this device', 'Alpha.docx', 'Beta.docx'])
     expect(back.style.display).toBe('none')
 
     app.unmount()
@@ -261,14 +264,14 @@ describe('OpenDocDocumentOffice document route', () => {
     expect((doc.getElementById('filePageBack') as HTMLElement).style.display).toBe('')
 
     ;(doc.querySelector('[data-rail="file.open"]') as HTMLElement).click()
-    await vi.waitFor(() => expect(doc.querySelectorAll('#suite-drive-open button')).toHaveLength(3))
+    await vi.waitFor(() => expect(doc.querySelectorAll('#suite-drive-open button')).toHaveLength(4))
     const rows = [...doc.querySelectorAll('#suite-drive-open button')]
     expect(rows.map((b) => b.querySelector('.rb-item-label')?.textContent)).toEqual([
-      'Browse', 'Alpha.docx', 'Beta.docx',
+      'Browse', 'Open from this device', 'Alpha.docx', 'Beta.docx',
     ])
     expect(mocks.push).not.toHaveBeenCalled()
 
-    rows[1].click()
+    rows[2].click()
     expect(mocks.push).toHaveBeenCalledWith({
       name: 'writer-docx', params: { id: 'A-1', slug: 'Alpha' },
     })

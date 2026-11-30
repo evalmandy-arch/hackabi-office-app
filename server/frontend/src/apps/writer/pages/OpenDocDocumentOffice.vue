@@ -41,6 +41,13 @@
         :can-write="canWrite"
         :write="write"
       />
+      <input
+        ref="deviceInput"
+        type="file"
+        class="hidden"
+        :accept="deviceAccept"
+        @change="onDeviceFile"
+      />
     </div>
   </div>
 </template>
@@ -50,7 +57,7 @@ import { Button, call, toast } from 'frappe-ui'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { onBeforeRouteLeave, useRouter } from 'vue-router'
 
-import { getMethodCached } from '@/utils/get'
+import { useOfficeDeviceOpen, useOfficeDriveList } from '@/utils/officeDrive'
 import EditorAiHost from '@/components/office/EditorAiHost.vue'
 import EditorLoading from '@/components/office/EditorLoading.vue'
 import OfflineStatus from '@/components/office/OfflineStatus.vue'
@@ -163,7 +170,13 @@ const displayedLoadingLabel = computed(() =>
     : loadingLabel.value,
 )
 
-const driveFiles = ref<DriveEntry[]>([])
+const {
+  files: driveFiles,
+  refresh: loadDriveFiles,
+  startAutoSync,
+} = useOfficeDriveList('writer')
+const deviceInput = ref<HTMLInputElement | null>(null)
+
 /** The landing starts on the Drive-backed Open pane. A document route starts on
  *  the engine's own File pane: only an explicit Open click hands it to Drive. */
 let drivePaneRequested = isLanding.value
@@ -177,15 +190,6 @@ function slugFor(name: string) {
     .replace(/[^a-zA-Z0-9._-]+/g, '-')
     .replace(/^-+|-+$/g, '')
     .slice(0, 60)
-}
-
-async function loadDriveFiles(): Promise<void> {
-  try {
-    const result = await getMethodCached<unknown[]>('suite.drive.api.office.list_files', { kind: 'word', limit: 200 })
-    driveFiles.value = Array.isArray(result) ? result as DriveEntry[] : []
-  } catch {
-    driveFiles.value = []
-  }
 }
 
 function openDriveEntry(entry: DriveEntry | { id?: string; name?: string; file_name?: string }) {
@@ -206,6 +210,21 @@ async function createDriveDocument() {
   } catch (cause) {
     toast.error(cause instanceof Error ? cause.message : 'Could not create the document.')
   }
+}
+
+const { accept: deviceAccept, openFromDevice } = useOfficeDeviceOpen('writer', async (entry) => {
+  await loadDriveFiles()
+  toast.success(`${entry.file_name} added to Drive`)
+  openDriveEntry(entry)
+})
+
+function onDeviceFile(event: Event) {
+  const input = event.target as HTMLInputElement
+  const picked = input.files?.[0]
+  input.value = ''
+  void openFromDevice(picked).catch((cause) => {
+    toast.error(cause instanceof Error ? cause.message : 'Could not open that file.')
+  })
 }
 
 /**
@@ -502,6 +521,7 @@ function renderPresentOpenPage(
   page: HTMLElement,
   onOpen: (entry: DriveEntry) => void,
   onBrowse: () => void,
+  onDevice: () => void,
 ): void {
   page.replaceChildren()
   const title = doc.createElement('h1')
@@ -516,6 +536,9 @@ function renderPresentOpenPage(
   actions.className = 'rb-page-list'
   actions.appendChild(
     openPageRow(doc, 'folder_open', 'Browse', 'Open a Word document (.docx) from Drive.', onBrowse),
+  )
+  actions.appendChild(
+    openPageRow(doc, 'folder_open', 'Open from this device', 'Add a Word document to Drive and open it.', onDevice),
   )
   section.appendChild(actions)
 
@@ -589,6 +612,7 @@ function injectDriveIntoOpenPane() {
       page,
       (entry) => openDriveEntry(entry),
       () => { void loadDriveFiles().then(() => injectDriveIntoOpenPane()) },
+      () => deviceInput.value?.click(),
     )
   } catch {
     // best-effort DOM injection
@@ -635,8 +659,10 @@ function onFrameLoad() {
 
 onMounted(() => {
   mount()
-  if (isLanding.value) void openLanding()
-  else void open()
+  if (isLanding.value) {
+    startAutoSync()
+    void openLanding()
+  } else void open()
 })
 
 onBeforeUnmount(() => {

@@ -13,6 +13,13 @@
       />
       <EditorLoading :loading="loading" :label="displayedLoadingLabel" />
       <EditorAiHost id="" name="Present" editor="present" :can-write="true" />
+      <input
+        ref="deviceInput"
+        type="file"
+        class="hidden"
+        :accept="deviceAccept"
+        @change="onDeviceFile"
+      />
       <div
         v-if="error"
         class="absolute inset-0 grid place-items-center bg-surface-white p-6 text-center"
@@ -33,7 +40,7 @@ import { computed, onMounted, onBeforeUnmount, ref } from 'vue'
 import { useRouter } from 'vue-router'
 
 import { resolveEngineFrameSrc } from '@/utils/officeEngine'
-import { getMethodCached } from '@/utils/get'
+import { useOfficeDeviceOpen, useOfficeDriveList } from '@/utils/officeDrive'
 import EditorAiHost from '@/components/office/EditorAiHost.vue'
 import EditorLoading from '@/components/office/EditorLoading.vue'
 
@@ -46,7 +53,8 @@ const frameReady = ref(false)
 const displayedLoadingLabel = computed(() =>
   frameReady.value ? 'Opening Present…' : 'Starting Present…',
 )
-const files = ref<any[]>([])
+const { files, refresh: loadFiles, startAutoSync } = useOfficeDriveList('present')
+const deviceInput = ref<HTMLInputElement | null>(null)
 
 // Save As / Download a Copy / PDF and PNG exports use an anchor download in
 // the frame; without allow-downloads Chromium silently drops all of them.
@@ -62,19 +70,6 @@ function slugFor(name: string) {
     .replace(/[^a-zA-Z0-9._-]+/g, '-')
     .replace(/^-+|-+$/g, '')
     .slice(0, 60)
-}
-
-async function loadFiles() {
-  try {
-    const result = await getMethodCached<unknown[]>('suite.drive.api.office.list_files', { kind: 'slide', limit: 200 })
-    // list_files covers every presentation-ish format, but document_info only
-    // accepts PPTX/PPTM. Offer only what the editor can actually open.
-    files.value = (Array.isArray(result) ? result : []).filter((file: any) =>
-      /\.(pptx|pptm)$/i.test(String(file?.file_name || file?.name || '')),
-    )
-  } catch {
-    files.value = []
-  }
 }
 
 function openFile(file: any) {
@@ -95,6 +90,21 @@ async function createNew() {
   }
 }
 
+const { accept: deviceAccept, openFromDevice } = useOfficeDeviceOpen('present', async (entry) => {
+  await loadFiles()
+  toast.success(`${entry.file_name} added to Drive`)
+  openFile(entry)
+})
+
+function onDeviceFile(event: Event) {
+  const input = event.target as HTMLInputElement
+  const picked = input.files?.[0]
+  input.value = ''
+  void openFromDevice(picked).catch((cause) => {
+    toast.error(cause instanceof Error ? cause.message : 'Could not open that file.')
+  })
+}
+
 function showBackstage(doc: Document) {
   try {
     const fileBtn = [...doc.querySelectorAll('button')].find(b => (b.textContent || '').trim() === 'File') as HTMLButtonElement | undefined
@@ -106,6 +116,8 @@ function showBackstage(doc: Document) {
     if (back) back.style.display = 'none'
     const openItem = [...doc.querySelectorAll('.rb-rail-item')].find(b => (b.textContent || '').trim() === 'Open') as HTMLButtonElement | undefined
     openItem?.click()
+    // Every time Open is shown, catch files added to Drive since the last poll.
+    void loadFiles()
   } catch {}
 }
 
@@ -147,6 +159,7 @@ function renderPresentOpenPage(
   page: HTMLElement,
   onOpen: (entry: any) => void,
   onBrowse: () => void,
+  onDevice: () => void,
 ): void {
   page.replaceChildren()
   const title = doc.createElement('h1')
@@ -161,6 +174,9 @@ function renderPresentOpenPage(
   actions.className = 'rb-page-list'
   actions.appendChild(
     openPageRow(doc, 'folder_open', 'Browse', 'Open a PowerPoint presentation (.pptx) from Drive. It stays in this browser.', onBrowse),
+  )
+  actions.appendChild(
+    openPageRow(doc, 'folder_open', 'Open from this device', 'Add a presentation to Drive and open it.', onDevice),
   )
   section.appendChild(actions)
 
@@ -218,6 +234,7 @@ function injectDriveIntoOpenPane() {
       page,
       (entry) => openFile(entry),
       () => { void loadFiles().then(() => injectDriveIntoOpenPane()) },
+      () => deviceInput.value?.click(),
     )
   } catch {}
 }
@@ -282,6 +299,7 @@ function reload() { window.location.reload() }
 
 onMounted(async () => {
   window.addEventListener('message', onMessage)
+  startAutoSync()
   try {
     await loadFiles()
     frameSrc.value = await resolveEngineFrameSrc(ENGINE_ROOT, 'editor.html', '?landing=1')

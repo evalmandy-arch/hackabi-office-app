@@ -12,6 +12,21 @@
       />
       <EditorLoading :loading="loading" :label="displayedLoadingLabel" />
       <EditorAiHost id="" name="Sheets" editor="sheets" :can-write="true" />
+      <button
+        type="button"
+        class="absolute bottom-4 left-4 z-20 rounded-md bg-surface-base px-3 py-2 text-xs shadow-md"
+        :disabled="uploading"
+        @click="deviceInput?.click()"
+      >
+        {{ uploading ? 'Adding…' : 'Open from device' }}
+      </button>
+      <input
+        ref="deviceInput"
+        type="file"
+        class="hidden"
+        :accept="deviceAccept"
+        @change="onDeviceFile"
+      />
       <div
         v-if="error"
         class="absolute inset-0 grid place-items-center bg-surface-white p-6 text-center"
@@ -29,11 +44,11 @@
 
 <script setup lang="ts">
 import { Button, call, toast } from 'frappe-ui'
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 
 import { resolveEngineFrameSrc } from '@/utils/officeEngine'
-import { getMethodCached } from '@/utils/get'
+import { useOfficeDeviceOpen, useOfficeDriveList } from '@/utils/officeDrive'
 import EditorAiHost from '@/components/office/EditorAiHost.vue'
 import EditorLoading from '@/components/office/EditorLoading.vue'
 
@@ -54,7 +69,8 @@ const frameReady = ref(false)
 const displayedLoadingLabel = computed(() =>
   frameReady.value ? 'Opening Sheets…' : 'Starting Sheets…',
 )
-const files = ref<any[]>([])
+const { files, refresh: loadFiles, startAutoSync } = useOfficeDriveList('sheets')
+const deviceInput = ref<HTMLInputElement | null>(null)
 const creating = ref(false)
 
 const sandbox = 'allow-scripts allow-same-origin'
@@ -69,15 +85,6 @@ function slugFor(name: string) {
     .replace(/[^a-zA-Z0-9._-]+/g, '-')
     .replace(/^-+|-+$/g, '')
     .slice(0, 60)
-}
-
-async function loadFiles() {
-  try {
-    const result = await getMethodCached<unknown[]>('suite.drive.api.office.list_files', { kind: 'cell', limit: 200 })
-    files.value = Array.isArray(result) ? result : []
-  } catch {
-    files.value = []
-  }
 }
 
 function openFile(file: any) {
@@ -101,6 +108,21 @@ async function createNew() {
   }
 }
 
+const { accept: deviceAccept, uploading, openFromDevice } = useOfficeDeviceOpen('sheets', async (entry) => {
+  await loadFiles()
+  toast.success(`${entry.file_name} added to Drive`)
+  openFile(entry)
+})
+
+function onDeviceFile(event: Event) {
+  const input = event.target as HTMLInputElement
+  const picked = input.files?.[0]
+  input.value = ''
+  void openFromDevice(picked).catch((cause) => {
+    toast.error(cause instanceof Error ? cause.message : 'Could not open that file.')
+  })
+}
+
 function postToFrame(message: Record<string, unknown>) {
   try {
     frameEl.value?.contentWindow?.postMessage({ suite: CHANNEL, ...message }, window.location.origin)
@@ -114,7 +136,15 @@ function onEngineReady() {
   frameReady.value = true
   loading.value = false
   postToFrame({ type: 'driveFiles', files: files.value })
+  // OpenCalc's File/Open page is host-driven; show it on the landing.
+  postToFrame({ type: 'showFilePage' })
 }
+
+// Drive changes are polled by useOfficeDriveList. Re-send the list so the
+// engine's own Open page updates without a reload.
+watch(files, (rows) => {
+  if (frameReady.value) postToFrame({ type: 'driveFiles', files: rows })
+})
 
 function onMessage(event: MessageEvent) {
   if (event.origin !== window.location.origin) return
@@ -150,6 +180,7 @@ function reload() { window.location.reload() }
 
 onMounted(async () => {
   window.addEventListener('message', onMessage)
+  startAutoSync()
   try {
     await loadFiles()
     frameSrc.value = await resolveEngineFrameSrc(ENGINE_ROOT, 'editor.html', '?landing=1')
