@@ -8,13 +8,28 @@
   veil. One component keeps every editor identical and hides that boot page.
 -->
 <template>
-  <div
-    v-if="loading"
-    class="absolute inset-0 grid place-items-center bg-surface-white text-sm text-ink-gray-6"
-  >
-    {{ label }}
-  </div>
+  <Transition name="suite-editor-fade">
+    <div
+      v-if="loading"
+      class="absolute inset-0 z-30 grid place-items-center bg-surface-white text-sm text-ink-gray-6"
+    >
+      {{ label }}
+    </div>
+  </Transition>
 </template>
+
+<style scoped>
+/* A release reaches an engine at different times on different devices. Fade
+   the veil out instead of yanking it, so no engine boot page flashes through. */
+.suite-editor-fade-enter-active,
+.suite-editor-fade-leave-active {
+  transition: opacity 180ms ease;
+}
+.suite-editor-fade-enter-from,
+.suite-editor-fade-leave-to {
+  opacity: 0;
+}
+</style>
 
 <script setup lang="ts">
 withDefaults(

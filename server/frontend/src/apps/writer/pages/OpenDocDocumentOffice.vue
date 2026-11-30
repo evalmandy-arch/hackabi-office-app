@@ -4,7 +4,8 @@
       <iframe
         v-if="frameSrc"
         ref="frameEl"
-        class="h-full w-full border-0"
+        class="h-full w-full border-0 transition-opacity duration-200"
+        :class="frameReady ? 'opacity-100' : 'opacity-0'"
         title="OpenDocument editor"
         :sandbox="sandbox"
         :src="frameSrc"

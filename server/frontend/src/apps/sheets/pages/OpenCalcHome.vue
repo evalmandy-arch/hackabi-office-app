@@ -4,7 +4,8 @@
       <iframe
         v-if="frameSrc"
         ref="frameEl"
-        class="h-full w-full border-0"
+        class="h-full w-full border-0 transition-opacity duration-200"
+        :class="frameReady ? 'opacity-100' : 'opacity-0'"
         title="OpenCalc"
         :sandbox="sandbox"
         :src="frameSrc"
@@ -12,14 +13,37 @@
       />
       <EditorLoading :loading="loading" :label="displayedLoadingLabel" />
       <EditorAiHost id="" name="Sheets" editor="sheets" :can-write="true" />
-      <button
-        type="button"
-        class="absolute bottom-4 left-4 z-20 rounded-md bg-surface-base px-3 py-2 text-xs shadow-md"
-        :disabled="uploading"
-        @click="deviceInput?.click()"
-      >
-        {{ uploading ? 'Adding…' : 'Open from device' }}
-      </button>
+      <!-- The Open page is drawn by Suite, not by the engine. OpenCalc's own
+           File page stretches its rail across the viewport and reads like a
+           native form; this keeps the same shell as Writer, Present and PDF. -->
+      <div v-if="showOpen" class="absolute inset-0 z-20 flex flex-col bg-surface-white">
+        <header class="shrink-0 border-b border-outline-gray-1 px-4 py-3 sm:px-6">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div class="min-w-0">
+              <h1 class="truncate text-lg font-semibold text-ink-gray-9">Sheets</h1>
+              <p class="truncate text-sm text-ink-gray-5">Open a spreadsheet from Drive, or create a new one.</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <Button variant="outline" :loading="loading" @click="refresh">Refresh</Button>
+              <Button variant="outline" :loading="uploading" @click="deviceInput?.click()">Open from device</Button>
+              <Button variant="solid" @click="createNew">New spreadsheet</Button>
+            </div>
+          </div>
+        </header>
+        <div class="min-h-0 flex-1 overflow-auto bg-surface-gray-1 p-4 sm:p-6">
+          <div v-if="loading && !files.length" class="py-10 text-sm text-ink-gray-5">Loading spreadsheets…</div>
+          <div v-else-if="!files.length" class="rounded-4 border border-outline-gray-1 bg-surface-white p-10 text-center text-sm text-ink-gray-6">
+            No spreadsheets in Drive yet.
+          </div>
+          <ul v-else class="divide-y divide-outline-gray-1 overflow-hidden rounded-4 border border-outline-gray-1 bg-surface-white shadow-sm">
+            <li v-for="file in files" :key="file.name">
+              <button type="button" class="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-surface-gray-1" @click="openFile(file)">
+                <span class="min-w-0 flex-1 truncate font-medium text-ink-gray-8">{{ file.file_name }}</span>
+              </button>
+            </li>
+          </ul>
+        </div>
+      </div>
       <input
         ref="deviceInput"
         type="file"
@@ -44,7 +68,7 @@
 
 <script setup lang="ts">
 import { Button, call, toast } from 'frappe-ui'
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 
 import { resolveEngineFrameSrc } from '@/utils/officeEngine'
@@ -53,11 +77,10 @@ import EditorAiHost from '@/components/office/EditorAiHost.vue'
 import EditorLoading from '@/components/office/EditorLoading.vue'
 
 /**
- * Sheets entry. The WASM OpenCalc engine is mounted directly, like Writer and
- * Present: `?landing=1` opens a blank workbook in the engine itself. There is
- * no host-drawn file list. Drive stays the source of truth for files; the
- * engine's host bridge can still send `suite-drive-open`/`suite-drive-create`
- * events back here, and this page owns the route because it owns the URL.
+ * Sheets entry. The WASM OpenCalc engine is mounted behind the Suite Open
+ * page: `?landing=1` boots the engine while the Drive list is drawn here, the
+ * same arrangement as Writer, Present and PDF. Drive stays the source of
+ * truth; opening or creating a row routes to the engine's document page.
  */
 
 const router = useRouter()
@@ -69,7 +92,8 @@ const frameReady = ref(false)
 const displayedLoadingLabel = computed(() =>
   frameReady.value ? 'Opening Sheets…' : 'Starting Sheets…',
 )
-const { files, refresh: loadFiles, startAutoSync } = useOfficeDriveList('sheets')
+const { files, loading, refresh: loadFiles, startAutoSync } = useOfficeDriveList('sheets')
+const showOpen = ref(true)
 const deviceInput = ref<HTMLInputElement | null>(null)
 const creating = ref(false)
 
@@ -89,6 +113,7 @@ function slugFor(name: string) {
 
 function openFile(file: any) {
   if (!file?.name) return
+  showOpen.value = false
   router.push({ name: 'sheets-open-calc', params: { id: file.name, slug: slugFor(file.file_name) } })
 }
 
@@ -131,20 +156,11 @@ function postToFrame(message: Record<string, unknown>) {
   }
 }
 
-/** The engine is up: hand it Drive's list for its own File/Open page. */
+/** The frame is on screen behind the Suite Open page. */
 function onEngineReady() {
   frameReady.value = true
   loading.value = false
-  postToFrame({ type: 'driveFiles', files: files.value })
-  // OpenCalc's File/Open page is host-driven; show it on the landing.
-  postToFrame({ type: 'showFilePage' })
 }
-
-// Drive changes are polled by useOfficeDriveList. Re-send the list so the
-// engine's own Open page updates without a reload.
-watch(files, (rows) => {
-  if (frameReady.value) postToFrame({ type: 'driveFiles', files: rows })
-})
 
 function onMessage(event: MessageEvent) {
   if (event.origin !== window.location.origin) return
