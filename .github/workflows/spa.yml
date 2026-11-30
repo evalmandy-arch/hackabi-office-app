@@ -64,12 +64,20 @@ jobs:
           YARN_NETWORK_TIMEOUT: 600000
         run: yarn install --frozen-lockfile
 
-      # The native shell's deep-link table is the one piece of the app that can
-      # be tested without a device. Run it here so a bad route mapping fails the
-      # SPA build rather than the APK user's first tap.
-      - name: Test deep-link parser
+      # Contract suite for the shared editor shell. Everything here must pass
+      # before a release artifact can be staged. The two known unrelated
+      # failures (recorder contract fixture, calendar localStorage mock) live
+      # outside these paths and are tracked separately, never waived here.
+      - name: Test editor contracts
         working-directory: server/frontend
-        run: yarn test src/utils/deepLink.test.ts
+        run: >-
+          yarn test
+          src/utils/deepLink.test.ts
+          src/components/office/EditorLoading.test.ts
+          src/apps/registry.test.ts
+          src/router/staticRoutes.test.ts
+          src/apps/writer/pages/OpenDocDocumentOffice.test.ts
+          src/apps/slides/service-worker.test.ts
 
       # `yarn build` here is `vite build && vite build --config vite.sw.config.ts`:
       # the app shell, then the mail/FCM service worker. Both are served from
@@ -111,6 +119,11 @@ jobs:
             echo "node: $(node -v)"
           } > dist-suite/build-info.txt
           cat dist-suite/build-info.txt
+
+      # The deploy pruner and the browser both trust this exact layout. Fail
+      # the build here rather than taking the live site down on deploy.
+      - name: Check the deployable artifact
+        run: node scripts/bench/check-spa-artifact.mjs server/dist-suite
 
       - name: Upload SPA
         uses: actions/upload-artifact@v4

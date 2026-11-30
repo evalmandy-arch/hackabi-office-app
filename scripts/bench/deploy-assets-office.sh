@@ -81,6 +81,12 @@ if not m:
     print("   no entry chunk found; keeping assets as-is")
     sys.exit(0)
 entry = m.group(1)
+# Refuse to replace a live build with a staging tree that cannot serve the
+# shell. This is the guard against the white-screen deploy.
+shell_refs = set(re.findall(r"assets/([A-Za-z0-9._-]+\.(?:js|css|png|svg|woff2?|ico))", text))
+missing = sorted(ref for ref in shell_refs if not os.path.isfile(os.path.join(assets, ref)))
+if missing:
+    raise SystemExit("staged build is missing shell assets: " + ", ".join(missing))
 pattern = re.compile(r"[A-Za-z0-9._-]+\.(?:js|css|woff2?|png|svg|ico|json)")
 # The shell itself preloads chunks (Vue runtime, CSS, hash helpers) that may
 # never appear in the entry's import graph. Seeding only the entry used to
