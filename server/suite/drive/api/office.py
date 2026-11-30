@@ -3,7 +3,8 @@
 A file opened from Drive is edited by the Suite's own engines: OpenDoc for
 Word documents (`/writer/docx/<id>`), OpenCalc for spreadsheets
 (`/sheets/xlsx/<id>`) and OpenPresent for presentations
-(`/slides/pptx/<id>`). Saving is a write over the bytes the reader opened, through
+(`/slides/pptx/<id>`) and PdfCraft for PDFs (`/pdf?file=<id>`). Saving is a write
+over the bytes the reader opened, through
 `suite.drive.api.unified` with the file's SHA-256 as the optimistic
 concurrency check, so a stale tab can never overwrite somebody else's save.
 
@@ -14,7 +15,7 @@ The same module also drives the tools the editors cannot do alone:
                    new file never depends on an external service
 * ``open_url``   - the engine that owns a file, for ``/office?file=<id>`` and
                    anything else holding an old link
-* ``list_files`` - the Drive files of one kind, for the Writer/Slides/Sheets pages
+* ``list_files`` - the Drive files of one kind, for the Writer/Slides/Sheets/PDF pages
 * ``ai_status`` / ``ai_assist`` - AI actions, live once a provider key is set
 * ``sign_status`` / ``sign_request`` - e-signature, live once a key is set
 """
@@ -418,9 +419,9 @@ def _open_url(doc) -> str:
 	"""Where the browser should land after a file is created.
 
 	Each format opens in the engine that owns it: Word in OpenDoc,
-	spreadsheets in OpenCalc, presentations in OpenPresent. A format with no
-	engine has no editor in the Suite, so the file itself is the destination
-	and the browser decides what to do with it.
+	spreadsheets in OpenCalc, presentations in OpenPresent, PDFs in PdfCraft.
+	A format with no engine has no editor in the Suite, so the file itself is
+	the destination and the browser decides what to do with it.
 	"""
 	extension = _file_type(doc)
 	if extension in ("docx", "docm"):
@@ -429,6 +430,10 @@ def _open_url(doc) -> str:
 		return f"/sheets/xlsx/{doc.name}"
 	if extension == "pptx":
 		return f"/slides/pptx/{doc.name}"
+	if extension == "pdf":
+		# PdfCraft owns PDFs: the PDF app reads the bytes itself, so Drive must
+		# not hand the file to the browser (which prompts to download it).
+		return f"/pdf?file={doc.name}"
 	return (
 		"/api/method/suite.drive.api.files.get_file_content"
 		f"?entity_name={doc.name}&trigger_download=0"

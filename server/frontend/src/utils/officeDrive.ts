@@ -14,7 +14,7 @@ export interface OfficeDriveFile {
 	owner?: string
 }
 
-type Editor = 'writer' | 'present' | 'sheets'
+type Editor = 'writer' | 'present' | 'sheets' | 'pdf'
 
 /**
  * The formats an engine can actually open. `list_files` deliberately returns a
@@ -30,6 +30,7 @@ const CONFIG: Record<Editor, {
 	writer: { kind: 'word', accept: '.docx,.docm', pattern: /\.(docx|docm)$/i, noun: 'document' },
 	present: { kind: 'slide', accept: '.pptx,.pptm', pattern: /\.(pptx|pptm)$/i, noun: 'presentation' },
 	sheets: { kind: 'cell', accept: '.xlsx,.xlsm', pattern: /\.(xlsx|xlsm)$/i, noun: 'spreadsheet' },
+	pdf: { kind: 'pdf', accept: '.pdf', pattern: /\.pdf$/i, noun: 'PDF' },
 }
 
 const SYNC_INTERVAL_MS = 10_000

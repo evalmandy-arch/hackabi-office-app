@@ -11,7 +11,7 @@
       <Button v-if="offlineQueued" variant="outline" @click="syncQueue">Sync now</Button>
     </div>
 
-    <main class="min-h-0 flex-1">
+    <main class="relative min-h-0 flex-1">
       <!-- pdfcraft runs in same-document host mode: its original UI draws into
            this canvas, while the Suite shell keeps the chrome and session. -->
       <canvas
@@ -20,6 +20,44 @@
         data-host="page"
         class="block h-full w-full"
       />
+      <!-- Drive is the file list for PDF too. Clicking a row sends the bytes
+           straight to pdfcraft; there is no download/redirect prompt. -->
+      <div v-if="showOpen" class="absolute inset-0 z-10 flex flex-col bg-surface-base">
+        <header class="shrink-0 border-b border-outline-gray-1 px-4 py-3 sm:px-6">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div class="min-w-0">
+              <h1 class="truncate text-lg font-semibold text-ink-gray-9">PDF</h1>
+              <p class="truncate text-sm text-ink-gray-5">Open a PDF from Drive, or add one from your device.</p>
+            </div>
+            <div class="flex items-center gap-2">
+              <Button variant="outline" :loading="loading" @click="refresh">Refresh</Button>
+              <Button variant="solid" :loading="uploading" @click="pickDevice">Open from device</Button>
+            </div>
+          </div>
+        </header>
+        <div class="min-h-0 flex-1 overflow-auto p-4 sm:p-6">
+          <div v-if="loading && !files.length" class="py-10 text-sm text-ink-gray-5">Loading PDFs…</div>
+          <div v-else-if="!files.length" class="rounded-4 border border-outline-gray-1 p-10 text-center text-sm text-ink-gray-6">
+            No PDFs in Drive yet.
+          </div>
+          <ul v-else class="divide-y divide-outline-gray-1 overflow-hidden rounded-4 border border-outline-gray-1 bg-surface-white shadow-sm">
+            <li v-for="row in files" :key="row.name">
+              <button type="button" class="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-surface-gray-1" @click="openDriveFile(row.name)">
+                <span class="min-w-0 flex-1 truncate font-medium text-ink-gray-8">{{ row.file_name }}</span>
+              </button>
+            </li>
+          </ul>
+        </div>
+      </div>
+      <button
+        v-else
+        type="button"
+        class="absolute left-4 top-4 z-20 rounded-md bg-surface-base px-3 py-2 text-xs shadow-md"
+        @click="showOpen = true"
+      >
+        Open
+      </button>
+      <input ref="deviceInput" type="file" class="hidden" :accept="deviceAccept" @change="onDeviceFile" />
     </main>
   </div>
 </template>
@@ -29,7 +67,7 @@ import { Button, call, toast } from 'frappe-ui'
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 
-import { getMethod } from '@/utils/get'
+import { useOfficeDeviceOpen, useOfficeDriveList } from '@/utils/officeDrive'
 import {
   enqueueSave,
   queuedSaves,
@@ -38,15 +76,21 @@ import {
   removeQueuedSave,
 } from '@/utils/offlineDocuments'
 
-type DriveRow = { name: string; file_name: string }
-
 const GLUE = '/assets/suite/frontend/pdfcraft/pdfcraft-web-c0a95e1af84f3780.js'
 const WASM = '/assets/suite/frontend/pdfcraft/pdfcraft-web-c0a95e1af84f3780_bg.wasm'
 
 const route = useRoute()
 const canvas = ref<HTMLCanvasElement | null>(null)
-const files = ref<DriveRow[]>([])
-// Do not preselect a file: the app opens on pdfcraft's home screen.
+const {
+  files,
+  loading,
+  refresh: loadFiles,
+  startAutoSync,
+} = useOfficeDriveList('pdf')
+const showOpen = ref(true)
+const pendingOpen = ref('')
+const deviceInput = ref<HTMLInputElement | null>(null)
+// Do not preselect a file: the app opens on the Drive list.
 // Only an explicit ?file= deep link opens a document automatically.
 const selected = ref('')
 const ready = ref(false)
@@ -69,18 +113,6 @@ function toBase64(bytes: ArrayBuffer): string {
   return btoa(binary)
 }
 
-async function loadFiles(): Promise<void> {
-  try {
-    const rows = await getMethod<DriveRow[]>('suite.drive.api.office.list_files', {
-      kind: 'pdf',
-      limit: 200,
-    })
-    files.value = rows || []
-  } catch {
-    files.value = []
-  }
-}
-
 async function updateQueueCount(): Promise<void> {
   offlineQueued.value = (await queuedSaves()).filter((item) => item.fileId === deepLinkFile).length
 }
@@ -99,10 +131,11 @@ async function remember(bytes: ArrayBuffer, name: string): Promise<void> {
   })
 }
 
-async function openSelected(): Promise<void> {
+async function openSelected(name = selected.value): Promise<void> {
   const el = canvas.value
-  if (!el || !selected.value || !ready.value) return
-  const row = files.value.find((item) => item.name === selected.value)
+  if (!el || !name || !ready.value) return
+  selected.value = name
+  const row = files.value.find((item) => item.name === name)
   error.value = ''
   try {
     let bytes: ArrayBuffer
@@ -122,19 +155,45 @@ async function openSelected(): Promise<void> {
     const name = row?.file_name || 'document.pdf'
     void remember(bytes, name)
     el.dispatchEvent(new CustomEvent('pdfcraft:open', { detail: { name, bytes } }))
+    showOpen.value = false
   } catch (cause) {
     error.value = cause instanceof Error ? cause.message : 'Could not open that PDF.'
   }
 }
 
+function openDriveFile(name: string): void {
+  if (!ready.value) {
+    pendingOpen.value = name
+    return
+  }
+  void openSelected(name)
+}
+
 async function onReady(): Promise<void> {
   ready.value = true
-  // Home stays visible with pdfcraft's recommended tools. An explicit link
-  // (from Drive or another app) is the only reason to open a file on boot.
-  if (deepLinkFile) {
-    selected.value = deepLinkFile
-    await openSelected()
-  }
+  // The Drive list is the home screen. A deep link from Drive, or a file the
+  // visitor just picked, opens straight into pdfcraft on boot.
+  const target = pendingOpen.value || deepLinkFile
+  if (target) await openSelected(target)
+}
+
+const { accept: deviceAccept, uploading, openFromDevice } = useOfficeDeviceOpen('pdf', async (entry) => {
+  await loadFiles()
+  toast.success(`${entry.file_name} added to Drive`)
+  openDriveFile(entry.name)
+})
+
+function pickDevice(): void {
+  deviceInput.value?.click()
+}
+
+function onDeviceFile(event: Event) {
+  const input = event.target as HTMLInputElement
+  const picked = input.files?.[0]
+  input.value = ''
+  void openFromDevice(picked).catch((cause) => {
+    toast.error(cause instanceof Error ? cause.message : 'Could not open that PDF.')
+  })
 }
 
 async function onSave(event: Event): Promise<void> {
@@ -210,6 +269,7 @@ function warnBeforeUnload(event: BeforeUnloadEvent): void {
 onMounted(async () => {
   const el = canvas.value
   if (!el) return
+  startAutoSync()
   window.addEventListener('beforeunload', warnBeforeUnload)
   window.addEventListener('online', syncQueue)
   void updateQueueCount()
