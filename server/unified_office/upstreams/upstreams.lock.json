@@ -156,7 +156,8 @@
       "commit_date": "2026-11-22T19:40:47Z",
       "license": "MIT",
       "maturity": "active; release 0.9.0, Vercel-native Next.js e-signature service",
-      "role": "Pinned service-backed suite app at /sign, replacing the disabled OpenSeal placeholder for production signing. Host patch adds the /sign Next.js basePath."
+      "role": "Pinned service-backed suite app at /sign, replacing the disabled OpenSeal placeholder for production signing. Host patches add the /sign Next.js basePath and the self-hosted SMTP email driver; see patches/signudoc/README.md.",
+      "patch": "patches/signudoc/0001-smtp-email-driver.patch"
     },
     "genoffice": {
       "repo": "genspark-ai/genoffice",

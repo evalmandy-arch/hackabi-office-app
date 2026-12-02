@@ -87,8 +87,13 @@ bash build-app-images.sh                # exact pin + /sign base path
 sudo -n docker compose -f office-apps-compose.yml --env-file .env.apps up -d
 ```
 
-SignuDoc runs with `EMAIL_DRIVER=capture` until `SIGN_EMAIL_DRIVER=resend` and
-`SIGN_RESEND_API_KEY` are set — that is the production-signing switch. Its seal key is generated on first use and kept in
+SignuDoc runs with `EMAIL_DRIVER=capture` until a real provider is selected:
+`SIGN_EMAIL_DRIVER=resend` with `SIGN_RESEND_API_KEY`, or
+`EMAIL_DRIVER=smtp` with the `SMTP_*` keys in `.env.apps`. SMTP sends through
+the Suite's Frappe Mail / Stalwart relay (`mail.hackabi.com:587`, STARTTLS);
+see `server/unified_office/docs/SIGNUDOC-MAIL.md`. The build script applies
+`server/unified_office/patches/signudoc/0001-smtp-email-driver.patch` on top
+of the exact pin. Its seal key is generated on first use and kept in
 the database; keep `SIGN_AUTH_SECRET` stable across redeploys.
 
 Then mirror the keys into site config so the Admin status cards read Ready:
@@ -111,6 +116,29 @@ The router carries a Traefik `forwardAuth` middleware. It calls
 for a guest and 403 when the account has that app disabled. The SPA's switches
 and the edge gate therefore agree. The `office-app-host` middleware restores
 the site's Host header so Frappe resolves `office.hackabi.com` correctly.
+
+## Booking (/tymeslot)
+
+Tymeslot is the other pinned service, deployed with:
+
+```bash
+cp scripts/bench/.env.tymeslot.example /home/ubuntu/tymeslot/.env.tymeslot
+# fill in the secrets, then:
+docker compose -f tymeslot-compose.yml --env-file .env.tymeslot up -d
+```
+
+It sends through the same Frappe Mail relay (`SMTP_HOST=mail.hackabi.com:587`,
+STARTTLS) using a Stalwart mailbox. Its two-way calendar sync uses the CalDAV
+endpoint Frappe Mail already exposes at `https://mail.hackabi.com/dav/cal/`
+with those same mailbox credentials; `ALLOW_PRIVATE_IPS_FOR_CALENDAR` is needed
+because both services run on this host. In Tymeslot add a generic CalDAV
+integration with server URL `https://mail.hackabi.com`, the mailbox address as
+username, and its password, then choose the calendar to sync under
+Dashboard → Integrations → Calendars. Bookings go to that calendar and its
+events block conflicting slots.
+
+SignuDoc uses the same SMTP relay through its added `smtp` email driver (see
+`server/unified_office/docs/SIGNUDOC-MAIL.md`).
 
 ## Verification
 

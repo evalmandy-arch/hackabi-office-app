@@ -52,8 +52,10 @@ DESK_APPS = [
 	{"id": "meet", "name": "Meet", "description": "Calls and meetings"},
 	{"id": "mail", "name": "Mail", "description": "Email"},
 	{"id": "calendar", "name": "Calendar", "description": "Calendars and events"},
-		{"id": "teams", "name": "Teams", "description": "Chat and channels"},
+	{"id": "teams", "name": "Teams", "description": "Chat and channels"},
 	{"id": "raven", "name": "Chat", "description": "Chat and direct messages"},
+	{"id": "sign", "name": "Sign", "description": "Send, sign and seal agreements"},
+	{"id": "tymeslot", "name": "Booking", "description": "Meeting scheduling with two-way calendar sync"},
 ]
 APP_IDS = [app["id"] for app in DESK_APPS]
 
@@ -756,8 +758,25 @@ def get_overview() -> dict:
 # DESK_APPS above; this list is what the Admin console reports as deployment
 # state. Keys are read from site config (`bench set-config ...`), never from
 # the image, and are never returned to the browser.
-# Signing is a pdfcraft tool inside the PDF app; no external service remains.
-APP_SERVICES = []
+APP_SERVICES = [
+	{
+		"id": "sign",
+		"name": "Sign",
+		"path": "/sign",
+		"description": "Send, sign and seal agreements",
+		"any_keys": ["suite_sign_url", "suite_sign_resend_key"],
+		"url_key": "suite_sign_url",
+		"default_url": "http://office-signudoc:3000",
+	},
+	{
+		"id": "tymeslot",
+		"name": "Booking",
+		"path": "/tymeslot",
+		"description": "Meeting scheduling with two-way calendar sync",
+		"url_key": "suite_tymeslot_url",
+		"default_url": "http://office-tymeslot-1:4000",
+	},
+]
 
 
 def app_services() -> list[dict]:

@@ -1,0 +1,486 @@
+diff --git a/.env.example b/.env.example
+index 77dcd8e..c9b625e 100644
+--- a/.env.example
++++ b/.env.example
+@@ -15,6 +15,15 @@ APP_URL=http://localhost:3000
+ # to send through Resend with the key below.
+ EMAIL_DRIVER=capture
+ 
++# Self-hosted SMTP relay (Frappe Mail / Stalwart) instead of Resend:
++# EMAIL_DRIVER=smtp
++# SMTP_HOST=mail.example.com
++# SMTP_PORT=587
++# SMTP_USERNAME=notifications@example.com
++# SMTP_PASSWORD=
++# SMTP_FROM_ADDRESS=notifications@example.com
++# SMTP_TLS=starttls  # starttls (default), ssl, or none
++
+ # ---------------------------------------------------------------------------
+ # Optional
+ # ---------------------------------------------------------------------------
+diff --git a/package-lock.json b/package-lock.json
+index bb0d0c9..a567fa8 100644
+--- a/package-lock.json
++++ b/package-lock.json
+@@ -24,6 +24,7 @@
+         "lucide-react": "^0.577.0",
+         "next": "16.4.6",
+         "node-forge": "1.4.3",
++        "nodemailer": "10.6.3",
+         "pdf-lib": "^1.17.1",
+         "pdfjs-dist": "5.5.207",
+         "pg": "^8.23.1",
+@@ -7923,6 +7924,15 @@
+         "node": ">=18"
+       }
+     },
++    "node_modules/nodemailer": {
++      "version": "10.6.3",
++      "resolved": "https://registry.npmjs.org/nodemailer/-/nodemailer-10.6.3.tgz",
++      "integrity": "sha512-Dv3Q5hYfKOhVzrs6NeJDJm29wurE9pgoVLu7u/o7yvyRQxh1TFTVMPmBtgAZA7SS3SP2nC3RcwMf7vgxlyc21g==",
++      "license": "MIT-0",
++      "engines": {
++        "node": ">=20.0.0"
++      }
++    },
+     "node_modules/npm-run-path": {
+       "version": "4.0.1",
+       "resolved": "https://registry.npmjs.org/npm-run-path/-/npm-run-path-4.0.1.tgz",
+diff --git a/package.json b/package.json
+index 5d312a2..198fe26 100644
+--- a/package.json
++++ b/package.json
+@@ -40,6 +40,7 @@
+     "lucide-react": "^0.577.0",
+     "next": "16.4.6",
+     "node-forge": "1.4.3",
++    "nodemailer": "10.6.3",
+     "pdf-lib": "^1.17.1",
+     "pdfjs-dist": "5.5.207",
+     "pg": "^8.23.1",
+diff --git a/src/lib/email-status.ts b/src/lib/email-status.ts
+index 2c8958f..a033705 100644
+--- a/src/lib/email-status.ts
++++ b/src/lib/email-status.ts
+@@ -389,6 +389,26 @@ async function inspectEmail({
+     };
+   }
+ 
++  // A self-hosted relay has no Resend domain to verify. Report the
++  // configured sender as ready so setup does not ask for a Resend key.
++  if (!domainsClient && resolveEmailDriver(env) === "smtp") {
++    const resolvedSettings = settings ?? (await getSettings(env));
++    const senderAddress = extractEmailAddress(
++      buildEmailAddresses(resolvedSettings).senderAddress,
++    );
++
++    return {
++      client: null,
++      domainId: null,
++      markReady: noop,
++      status: {
++        domain: getAddressDomain(senderAddress) ?? "",
++        senderAddress,
++        state: "ready",
++      },
++    };
++  }
++
+   const client = domainsClient ?? createDomainsClient(env);
+ 
+   if (!client) {
+@@ -557,7 +577,9 @@ export function emailNeedsAttention(
+   env: EnvSource = process.env,
+ ): boolean {
+   try {
+-    if (resolveEmailDriver(env) === "capture") {
++    const driver = resolveEmailDriver(env);
++
++    if (driver === "capture" || driver === "smtp") {
+       return false;
+     }
+   } catch {
+diff --git a/src/lib/services/email.ts b/src/lib/services/email.ts
+index 0957dd6..ef0b048 100644
+--- a/src/lib/services/email.ts
++++ b/src/lib/services/email.ts
+@@ -6,13 +6,19 @@ import { Resend } from "resend";
+ 
+ import { getSettings } from "../settings.ts";
+ import { type EmailTemplateKind } from "../types/domain.ts";
+-import { getEnv, isLocalDeployment, type EnvSource } from "../utils/env.ts";
++import {
++  getEnv,
++  isLocalDeployment,
++  readEnv,
++  type EnvSource,
++} from "../utils/env.ts";
+ import { buildEmailAddresses, type EmailAddresses } from "./email-addresses.ts";
+ import { CAPTURED_MESSAGE_ID_PREFIX } from "./captured-email.ts";
+ import {
+   assertServiceConfig,
+   ServiceConfigurationError,
+ } from "./service-config.ts";
++import { createSmtpEmailService } from "./smtp-email.ts";
+ 
+ // The addresses mail is sent from and replied to are not needed here: they
+ // come from RESEND_FROM_EMAIL and SUPPORT_EMAIL when those are set, and from
+@@ -22,7 +28,7 @@ const EMAIL_ENV_KEYS = ["RESEND_API_KEY"] as const;
+ const DEFAULT_CAPTURE_DIR = ".data/outbox";
+ const DEFAULT_CAPTURE_SENDER_ADDRESS = "dev@signudoc.localhost";
+ 
+-export type EmailDriver = "capture" | "resend";
++export type EmailDriver = "capture" | "resend" | "smtp";
+ 
+ export type EmailAttachment = {
+   content: Uint8Array;
+@@ -193,12 +199,16 @@ export function resolveEmailDriver(env: EnvSource = process.env): EmailDriver {
+     return "resend";
+   }
+ 
+-  if (configuredDriver === "capture" || configuredDriver === "resend") {
++  if (
++    configuredDriver === "capture" ||
++    configuredDriver === "resend" ||
++    configuredDriver === "smtp"
++  ) {
+     return configuredDriver;
+   }
+ 
+   throw new Error(
+-    `Unknown EMAIL_DRIVER "${configuredDriver}". Use "resend" or "capture".`,
++    `Unknown EMAIL_DRIVER "${configuredDriver}". Use "resend", "capture" or "smtp".`,
+   );
+ }
+ 
+@@ -295,9 +305,23 @@ export async function resolveEmailAddresses(
+ ): Promise<EmailAddresses> {
+   const settings = await getSettings(env);
+ 
+-  return resolveEmailDriver(env) === "capture"
+-    ? buildEmailAddresses(settings, DEFAULT_CAPTURE_SENDER_ADDRESS)
+-    : buildEmailAddresses(settings);
++  const driver = resolveEmailDriver(env);
++
++  if (driver === "capture") {
++    return buildEmailAddresses(settings, DEFAULT_CAPTURE_SENDER_ADDRESS);
++  }
++
++  if (driver === "smtp") {
++    // SMTP_FROM_ADDRESS / EMAIL_FROM_ADDRESS are already applied by
++    // getEnv, so they win over a sender saved in settings. The mailbox
++    // is the last resort when neither was chosen.
++    return buildEmailAddresses(
++      settings,
++      readEnv(env, "SMTP_USERNAME") ?? "postmaster@localhost",
++    );
++  }
++
++  return buildEmailAddresses(settings);
+ }
+ 
+ /** What a sender is told when an action needs email and none is connected. */
+@@ -357,10 +381,16 @@ export function createEmailService({
+   resendClient,
+   wait = waitFor,
+ }: CreateEmailServiceOptions = {}): EmailService {
+-  if (!resendClient && resolveEmailDriver(env) === "capture") {
++  const driver = resolveEmailDriver(env);
++
++  if (!resendClient && driver === "capture") {
+     return createCaptureEmailService(env, resolveAddresses);
+   }
+ 
++  if (!resendClient && driver === "smtp") {
++    return createSmtpEmailService({ env, resolveAddresses });
++  }
++
+   if (!resendClient) {
+     assertServiceConfig("email", EMAIL_ENV_KEYS, env);
+   }
+diff --git a/src/lib/services/smtp-email.test.ts b/src/lib/services/smtp-email.test.ts
+new file mode 100644
+index 0000000..99c44e1
+--- /dev/null
++++ b/src/lib/services/smtp-email.test.ts
+@@ -0,0 +1,128 @@
++import assert from "node:assert/strict";
++import { test } from "node:test";
++
++import type { Transporter } from "nodemailer";
++
++import {
++  canSendEmail,
++  createEmailService,
++  resolveEmailDriver,
++} from "./email.ts";
++import { ServiceConfigurationError } from "./service-config.ts";
++import { createSmtpEmailService } from "./smtp-email.ts";
++
++const SMTP_ENV = {
++  EMAIL_DRIVER: "smtp",
++  NODE_ENV: "production",
++  SMTP_FROM_ADDRESS: "notifications@hackabi.com",
++  SMTP_HOST: "mail.hackabi.com",
++  SMTP_PASSWORD: "test-password",
++  SMTP_PORT: "587",
++  SMTP_TLS: "starttls",
++  SMTP_USERNAME: "notifications@hackabi.com",
++};
++
++const MESSAGE = {
++  subject: "Your signed copy",
++  template: "completion_notification" as const,
++  textBody: "Attached.",
++  to: "signer@example.test",
++};
++
++const ADDRESSES = {
++  senderAddress: "Hackabi <notifications@hackabi.com>",
++  supportAddress: "support@hackabi.com",
++};
++
++/** Stands in for nodemailer so the test never opens a socket. */
++function capturingTransporter() {
++  const sent: Record<string, unknown>[] = [];
++  const transporter = {
++    async sendMail(mail: Record<string, unknown>) {
++      sent.push(mail);
++
++      return { accepted: [mail.to], messageId: "smtp-1", rejected: [] };
++    },
++  } as unknown as Transporter;
++
++  return { sent, transporter };
++}
++
++test("smtp is selectable and unknown drivers still fail", () => {
++  assert.equal(resolveEmailDriver(SMTP_ENV), "smtp");
++  assert.equal(resolveEmailDriver({ EMAIL_DRIVER: "resend" }), "resend");
++  assert.equal(resolveEmailDriver({}), "resend");
++  assert.throws(
++    () => resolveEmailDriver({ EMAIL_DRIVER: "carrier-pigeon" }),
++    /Use "resend", "capture" or "smtp"/,
++  );
++});
++
++test("a configured smtp relay is a provider, an unconfigured one is not", () => {
++  assert.equal(canSendEmail(SMTP_ENV), true);
++
++  const missing: Record<string, string> = { ...SMTP_ENV };
++
++  delete missing.SMTP_PASSWORD;
++
++  assert.equal(canSendEmail(missing), false);
++  assert.throws(
++    () =>
++      createEmailService({
++        env: missing,
++        resolveAddresses: async () => ADDRESSES,
++      }),
++    ServiceConfigurationError,
++  );
++});
++
++test("smtp sends with the resolved From, reply-to and idempotency key", async () => {
++  const { sent, transporter } = capturingTransporter();
++  const service = createSmtpEmailService({
++    env: SMTP_ENV,
++    resolveAddresses: async () => ADDRESSES,
++    transporter,
++  });
++
++  const delivery = await service.send(MESSAGE, { idempotencyKey: "k-1" });
++
++  assert.deepEqual(delivery, {
++    accepted: ["signer@example.test"],
++    messageId: "smtp-1",
++    rejected: [],
++  });
++  assert.equal(sent.length, 1);
++  assert.equal(sent[0]?.from, ADDRESSES.senderAddress);
++  assert.equal(sent[0]?.replyTo, ADDRESSES.supportAddress);
++  assert.equal(sent[0]?.subject, MESSAGE.subject);
++  assert.equal(sent[0]?.text, MESSAGE.textBody);
++  assert.equal(
++    (sent[0]?.headers as Record<string, string>)["X-SignuDoc-Idempotency-Key"],
++    "k-1",
++  );
++});
++
++test("smtp attaches files one at a time and refuses them in a batch", async () => {
++  const { transporter } = capturingTransporter();
++  const service = createSmtpEmailService({
++    env: SMTP_ENV,
++    resolveAddresses: async () => ADDRESSES,
++    transporter,
++  });
++  const withAttachment = {
++    ...MESSAGE,
++    attachments: [
++      {
++        content: new Uint8Array([1, 2, 3]),
++        contentType: "application/pdf",
++        filename: "doc.pdf",
++      },
++    ],
++  };
++
++  await assert.rejects(
++    service.sendBatch([withAttachment]),
++    /attachments must be sent one by one/,
++  );
++  await service.send(withAttachment);
++});
+diff --git a/src/lib/services/smtp-email.ts b/src/lib/services/smtp-email.ts
+new file mode 100644
+index 0000000..e8f0b14
+--- /dev/null
++++ b/src/lib/services/smtp-email.ts
+@@ -0,0 +1,125 @@
++import nodemailer, { type Transporter } from "nodemailer";
++
++import { readEnv, type EnvSource } from "../utils/env.ts";
++import { type EmailAddresses } from "./email-addresses.ts";
++import {
++  assertServiceConfig,
++  ServiceConfigurationError,
++} from "./service-config.ts";
++import {
++  type EmailDeliveryResult,
++  type EmailSendOptions,
++  type EmailService,
++  type TransactionalEmailMessage,
++} from "./email.ts";
++
++// Everything the relay needs to accept a message. SMTP_FROM_ADDRESS is not
++// here: getEnv reads it when EMAIL_DRIVER=smtp, so the app's normal address
++// resolution still decides the From header.
++const SMTP_ENV_KEYS = [
++  "SMTP_HOST",
++  "SMTP_PORT",
++  "SMTP_USERNAME",
++  "SMTP_PASSWORD",
++] as const;
++
++const TLS_MODES = ["starttls", "ssl", "smtps", "none"] as const;
++
++type CreateSmtpEmailServiceOptions = {
++  env?: EnvSource;
++  resolveAddresses: () => Promise<EmailAddresses>;
++  /** Replaced in tests, so nothing connects to a real relay. */
++  transporter?: Transporter;
++};
++
++/**
++ * Sends through a self-hosted SMTP relay (Frappe Mail / Stalwart) instead of
++ * a hosted provider. STARTTLS is the default and is required by the Suite's
++ * Email Account; "ssl" uses implicit TLS, and "none" is only for a relay on
++ * a trusted network.
++ */
++export function createSmtpEmailService({
++  env = process.env,
++  resolveAddresses,
++  transporter,
++}: CreateSmtpEmailServiceOptions): EmailService {
++  assertServiceConfig("email", SMTP_ENV_KEYS, env);
++
++  const port = Number(readEnv(env, "SMTP_PORT"));
++
++  if (!Number.isInteger(port) || port < 1 || port > 65535) {
++    throw new ServiceConfigurationError("email", ["SMTP_PORT"]);
++  }
++
++  const tlsMode = readEnv(env, "SMTP_TLS")?.toLowerCase() ?? "starttls";
++
++  if (!(TLS_MODES as readonly string[]).includes(tlsMode)) {
++    throw new ServiceConfigurationError("email", ["SMTP_TLS"]);
++  }
++
++  const client =
++    transporter ??
++    nodemailer.createTransport({
++      auth: {
++        pass: readEnv(env, "SMTP_PASSWORD")!,
++        user: readEnv(env, "SMTP_USERNAME")!,
++      },
++      host: readEnv(env, "SMTP_HOST")!,
++      port,
++      // Nodemailer upgrades on STARTTLS when secure is false. requireTLS
++      // makes a relay without STARTTLS a delivery failure, not a cleartext
++      // send.
++      requireTLS: tlsMode === "starttls",
++      secure: tlsMode === "ssl" || tlsMode === "smtps",
++    });
++
++  async function send(
++    message: TransactionalEmailMessage,
++    options?: EmailSendOptions,
++  ): Promise<EmailDeliveryResult> {
++    const config = await resolveAddresses();
++    const info = await client.sendMail({
++      attachments: message.attachments?.map((attachment) => ({
++        content: Buffer.from(attachment.content),
++        contentType: attachment.contentType,
++        filename: attachment.filename,
++      })),
++      from: config.senderAddress,
++      headers: options?.idempotencyKey
++        ? { "X-SignuDoc-Idempotency-Key": options.idempotencyKey }
++        : undefined,
++      html: message.htmlBody,
++      replyTo: message.replyTo ?? config.supportAddress ?? undefined,
++      subject: message.subject,
++      text: message.textBody,
++      to: message.to,
++    });
++
++    return {
++      accepted: (info.accepted ?? []).map(String),
++      messageId: info.messageId,
++      rejected: (info.rejected ?? []).map(String),
++    };
++  }
++
++  return {
++    send,
++    async sendBatch(messages, options) {
++      if (messages.length === 0) {
++        return [];
++      }
++
++      if (messages.some((message) => message.attachments?.length)) {
++        throw new Error("Messages with attachments must be sent one by one.");
++      }
++
++      const results: EmailDeliveryResult[] = [];
++
++      for (const message of messages) {
++        results.push(await send(message, options));
++      }
++
++      return results;
++    },
++  };
++}
+diff --git a/src/lib/utils/env.ts b/src/lib/utils/env.ts
+index f312eb9..d483191 100644
+--- a/src/lib/utils/env.ts
++++ b/src/lib/utils/env.ts
+@@ -272,7 +272,15 @@ export function getEnv(env: EnvSource = process.env) {
+     },
+     email: {
+       apiKey: readEnv(env, "RESEND_API_KEY"),
+-      senderAddress: readEnv(env, "RESEND_FROM_EMAIL"),
++      // SMTP_FROM_ADDRESS / EMAIL_FROM_ADDRESS are read only when SMTP is
++      // selected. A Resend install keeps using RESEND_FROM_EMAIL exactly
++      // as before, even if SMTP variables are present in the environment.
++      senderAddress:
++        readEnv(env, "EMAIL_DRIVER")?.toLowerCase() === "smtp"
++          ? (readEnv(env, "SMTP_FROM_ADDRESS") ??
++            readEnv(env, "EMAIL_FROM_ADDRESS") ??
++            readEnv(env, "RESEND_FROM_EMAIL"))
++          : readEnv(env, "RESEND_FROM_EMAIL"),
+       supportAddress: readEnv(env, "SUPPORT_EMAIL"),
+     },
+     internal: {

@@ -1,0 +1,92 @@
+# Pinned service-backed app for the office suite: Sign at /sign on
+# office.hackabi.com. Kept in a separate compose project from the Frappe bench
+# so an app image rebuild cannot recreate the site containers.
+#
+#   cd scripts/bench
+#   cp .env.apps.example .env.apps   # fill in the secrets
+#   bash build-app-images.sh         # pin-checkout + host patches + build
+#   docker compose -f office-apps-compose.yml --env-file .env.apps up -d
+#
+# Email: EMAIL_DRIVER defaults to capture. Set EMAIL_DRIVER=smtp (or the older
+# SIGN_EMAIL_DRIVER=smtp) plus the SMTP_* keys to send through Frappe Mail /
+# Stalwart. RESEND_* is untouched when SMTP is not selected.
+#
+# A more specific Traefik router (priority 30) takes /sign ahead of the suite
+# SPA's Host-only router. The app is built with a base path so its own links
+# stay under the prefix. A forwardAuth gate enforces the per-account Admin
+# switches at the edge, where the SPA can no longer see the request.
+name: office-apps
+
+services:
+  office-signudoc-db:
+    restart: unless-stopped
+    image: postgres:16-alpine
+    container_name: office-signudoc-db-1
+    environment:
+      POSTGRES_USER: ${SIGN_DB_USER:-signudoc}
+      POSTGRES_PASSWORD: ${SIGN_DB_PASSWORD:?set SIGN_DB_PASSWORD in .env.apps}
+      POSTGRES_DB: ${SIGN_DB_NAME:-signudoc}
+    volumes:
+      - sign_db:/var/lib/postgresql/data
+    networks:
+      - frappe_default
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${SIGN_DB_USER:-signudoc}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  office-signudoc:
+    restart: unless-stopped
+    image: hackabi-signudoc:latest
+    platform: linux/arm64
+    container_name: office-signudoc-1
+    environment:
+      APP_BASE_PATH: /sign
+      APP_URL: https://desk.hackabi.com/sign
+      BETTER_AUTH_URL: https://desk.hackabi.com/sign
+      BETTER_AUTH_SECRET: ${SIGN_AUTH_SECRET:?set SIGN_AUTH_SECRET in .env.apps}
+      DATABASE_URL: postgres://${SIGN_DB_USER:-signudoc}:${SIGN_DB_PASSWORD}@office-signudoc-db:5432/${SIGN_DB_NAME:-signudoc}
+      EMAIL_DRIVER: ${EMAIL_DRIVER:-${SIGN_EMAIL_DRIVER:-capture}}
+      RESEND_API_KEY: ${SIGN_RESEND_API_KEY:-}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USERNAME: ${SMTP_USERNAME:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_FROM_ADDRESS: ${SMTP_FROM_ADDRESS:-}
+      EMAIL_FROM_ADDRESS: ${EMAIL_FROM_ADDRESS:-}
+      SMTP_TLS: ${SMTP_TLS:-starttls}
+      STORAGE_DRIVER: local
+      STORAGE_LOCAL_DIR: /data/storage
+      HOSTED_MODE: ""
+      NODE_ENV: production
+    volumes:
+      - sign_storage:/data/storage
+    labels:
+      traefik.enable: "true"
+      traefik.http.routers.office-sign.entrypoints: websecure
+      traefik.http.routers.office-sign.rule: Host(`desk.hackabi.com`) && PathPrefix(`/sign`)
+      traefik.http.routers.office-sign.priority: "30"
+      traefik.http.routers.office-sign.tls.certresolver: main-resolver
+      traefik.http.routers.office-sign.service: office-sign
+      traefik.http.routers.office-sign.middlewares: office-app-auth-sign
+      traefik.http.services.office-sign.loadbalancer.server.port: "3000"
+      # Frappe resolves a site from the Host header, so the gate must be called
+      # through the public site URL: Traefik's internal forwardAuth request to
+      # office-backend-1 carries the wrong Host and Frappe 404s the site. The
+      # request stays inside this host and only matches the SPA's /api router.
+      traefik.http.middlewares.office-app-auth-sign.forwardauth.address: https://desk.hackabi.com/api/method/suite.suite_core.api.admin.service_gate?app=sign
+    networks:
+      - frappe_default
+    depends_on:
+      office-signudoc-db:
+        condition: service_healthy
+        required: true
+
+networks:
+  frappe_default:
+    external: true
+
+volumes:
+  sign_db: {}
+  sign_storage: {}

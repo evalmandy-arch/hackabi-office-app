@@ -1,0 +1,63 @@
+# Tymeslot scheduling service for the Suite, reached at /tymeslot on
+# desk.hackabi.com. Calendar sync uses the Frappe Mail (Stalwart) CalDAV
+# endpoint at mail.hackabi.com/dav/cal/<account>; the internal network is
+# allowed because both services run on this host.
+name: office-tymeslot
+
+services:
+  tymeslot:
+    restart: unless-stopped
+    image: luka1thb/tymeslot@sha256:2dd724cff2514ddec6db57962eef3243d10ce0624d3c8cb550fed51857c7a86f
+    container_name: office-tymeslot-1
+    environment:
+      SECRET_KEY_BASE: ${TYMESLOT_SECRET_KEY_BASE:?set TYMESLOT_SECRET_KEY_BASE}
+      DATA_ENCRYPTION_KEY: ${TYMESLOT_DATA_KEY:?set TYMESLOT_DATA_KEY}
+      PHX_HOST: desk.hackabi.com
+      URL_SCHEME: https
+      EMAIL_ADAPTER: smtp
+      EMAIL_FROM_NAME: ${TYMESLOT_FROM_NAME:-Home Office}
+      EMAIL_FROM_ADDRESS: ${TYMESLOT_FROM_ADDRESS:?set TYMESLOT_FROM_ADDRESS}
+      SMTP_HOST: mail.hackabi.com
+      SMTP_PORT: "587"
+      SMTP_USERNAME: ${TYMESLOT_SMTP_USER:?set TYMESLOT_SMTP_USER}
+      SMTP_PASSWORD: ${TYMESLOT_SMTP_PASSWORD:?set TYMESLOT_SMTP_PASSWORD}
+      # Stalwart serves CalDAV on the internal network; Tymeslot must be
+      # allowed to reach a private address for its two-way calendar sync.
+      ALLOW_PRIVATE_IPS_FOR_CALENDAR: "true"
+      REGISTRATION_ENABLED: "false"
+    volumes:
+      - tymeslot_data:/app/data
+      - tymeslot_pg:/var/lib/postgresql/data
+    networks:
+      - frappe_default
+  # Rewrites Tymeslot's absolute URLs so the app lives at /tymeslot.
+  tymeslot-proxy:
+    restart: unless-stopped
+    image: nginx:alpine
+    container_name: office-tymeslot-proxy-1
+    volumes:
+      - ./tymeslot-proxy.conf:/etc/nginx/conf.d/default.conf:ro
+    networks:
+      - frappe_default
+    depends_on:
+      - tymeslot
+    labels:
+      traefik.enable: "true"
+      traefik.docker.network: "frappe_default"
+      traefik.http.routers.office-tymeslot.rule: "Host(`desk.hackabi.com`) && PathPrefix(`/tymeslot`)"
+      traefik.http.routers.office-tymeslot.entrypoints: "websecure"
+      traefik.http.routers.office-tymeslot.tls.certresolver: "main-resolver"
+      traefik.http.routers.office-tymeslot.priority: "30"
+      traefik.http.routers.office-tymeslot.service: "office-tymeslot-proxy"
+      traefik.http.routers.office-tymeslot.middlewares: "office-app-auth-tymeslot"
+      traefik.http.services.office-tymeslot-proxy.loadbalancer.server.port: "8080"
+      # Same Frappe-session gate as /sign: guest 401, app disabled 403.
+      traefik.http.middlewares.office-app-auth-tymeslot.forwardauth.address: "https://desk.hackabi.com/api/method/suite.suite_core.api.admin.service_gate?app=tymeslot"
+
+networks:
+  frappe_default:
+    external: true
+
+volumes:
+  tymeslot_data:
+  tymeslot_pg:
