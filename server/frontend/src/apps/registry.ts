@@ -97,7 +97,8 @@ export const SUITE_EXTERNAL_APPS: SuiteApp[] = [
       { id: 'teams', name: 'Teams', prefix: '/g', href: '/g', logo: teamsLogo },
     { id: 'raven', name: 'Chat', prefix: '/raven', href: '/raven', logo: ravenLogo },
   { id: 'sign', name: 'Sign', prefix: '/sign', href: '/sign', logo: pdfLogo },
-  { id: 'tymeslot', name: 'Booking', prefix: '/tymeslot', href: '/tymeslot', logo: calendarLogo },
+  // Tymeslot has no subpath support, so it runs on its own host.
+  { id: 'tymeslot', name: 'Booking', prefix: '/tymeslot', href: 'https://book.hackabi.com', logo: calendarLogo },
     // Pinned upstream service, served by Traefik under a path on this site.
     // It has an Admin app-access switch like every other app.
 ]

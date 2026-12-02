@@ -117,9 +117,11 @@ for a guest and 403 when the account has that app disabled. The SPA's switches
 and the edge gate therefore agree. The `office-app-host` middleware restores
 the site's Host header so Frappe resolves `office.hackabi.com` correctly.
 
-## Booking (/tymeslot)
+## Booking (book.hackabi.com)
 
-Tymeslot is the other pinned service, deployed with:
+Tymeslot has no subpath support, so it runs on its own hostname. Add a DNS A
+record `book.hackabi.com -> <server IP>` before deploying. The tile in the
+Suite launcher links to `https://book.hackabi.com`. Deployed with:
 
 ```bash
 cp scripts/bench/.env.tymeslot.example /home/ubuntu/tymeslot/.env.tymeslot
