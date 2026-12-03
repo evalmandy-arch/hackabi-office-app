@@ -132,7 +132,7 @@ function formatSize(bytes?: number): string {
 const DRIVE_STYLE_ID = 'suite-drive-open-style'
 const DRIVE_STYLE = `
 .rb-page-item.suite-drive-row .rb-ico {
-  color: #0b6b3a;
+  color: #0b6b3a !important;
   width: 1.25rem;
   height: 1.25rem;
 }
@@ -271,17 +271,22 @@ function injectDrive(): void {
           (s) => (s.querySelector('.rb-page-title')?.textContent || '').trim() === 'Open',
         ) as HTMLElement | null
       }
-      const created = !page
       if (!page) {
         page = doc.createElement('section')
         page.className = 'rb-page'
         page.setAttribute('data-page', 'open')
         pane.appendChild(page)
       }
-      const backstage = doc.querySelector('.rb-backstage') as HTMLElement | null
-      if (created || page.hasAttribute('hidden') || backstage?.hidden) {
-        const fileBtn = [...doc.querySelectorAll('button')].find((b) => (b.textContent || '').trim() === 'File') as HTMLButtonElement | undefined
-        fileBtn?.click()
+      // Land on File ▸ Open, not the engine's New page. The rail only exists
+      // once the backstage is open, so open File first when it is missing.
+      // Let the next bounded retry draw into the page the engine rebuilds.
+      const openRail = doc.querySelector('[data-rail="file.open"]') as HTMLElement | null
+      if (!openRail || openRail.getAttribute('aria-current') !== 'true') {
+        const target = openRail || [...doc.querySelectorAll('button')].find(
+          (b) => (b.textContent || '').trim() === 'File',
+        ) as HTMLButtonElement | undefined
+        target?.click()
+        return
       }
       page.removeAttribute('hidden')
       const back = doc.querySelector('.rb-back') as HTMLElement | null
