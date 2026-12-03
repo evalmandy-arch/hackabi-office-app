@@ -132,7 +132,7 @@ function formatSize(bytes?: number): string {
 const DRIVE_STYLE_ID = 'suite-drive-open-style'
 const DRIVE_STYLE = `
 .rb-page-item.suite-drive-row .rb-ico {
-  color: var(--accent-text, #0b6b3a);
+  color: #0b6b3a;
   width: 1.25rem;
   height: 1.25rem;
 }
@@ -184,11 +184,20 @@ function openPageRow(
   return button
 }
 
+/** The engine marks its rail's New tab current when it paints. Our Open
+ *  surface replaces that pane, so keep the rail in sync with what is shown. */
+function markOpenRail(doc: Document): void {
+  for (const item of doc.querySelectorAll('[data-rail]')) {
+    item.setAttribute('aria-current', item.getAttribute('data-rail') === 'file.open' ? 'true' : 'false')
+  }
+}
+
 /** The same File ▸ Open surface in Writer and Present: one device row, then
  *  one enclosed row per Drive file with its size. OpenCalc keeps its own
  *  engine-drawn page (see `injectDrive`), so this is never used for Sheets. */
 function renderOpenPage(doc: Document, page: HTMLElement): void {
   ensureDriveStyle(doc)
+  markOpenRail(doc)
   page.replaceChildren()
   const title = doc.createElement('h1')
   title.className = 'rb-page-title'
