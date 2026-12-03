@@ -185,11 +185,28 @@ function openPageRow(
 }
 
 /** The engine marks its rail's New tab current when it paints. Our Open
- *  surface replaces that pane, so keep the rail in sync with what is shown. */
+ *  surface replaces that pane, so keep the rail in sync with what is shown.
+ *  Writer tags its rail buttons with `data-rail`; Present marks the active
+ *  one with `aria-current="page"` and a class, so handle both shapes. */
 function markOpenRail(doc: Document): void {
   for (const item of doc.querySelectorAll('[data-rail]')) {
     item.setAttribute('aria-current', item.getAttribute('data-rail') === 'file.open' ? 'true' : 'false')
   }
+  for (const item of doc.querySelectorAll('.rb-rail-item')) {
+    const label = (item.textContent || '').trim()
+    const on = label === 'Open'
+    item.classList.toggle('is-on', on)
+    item.setAttribute('aria-current', on ? 'page' : 'false')
+  }
+}
+
+/** The rail button that opens the Open page, in either engine's markup. */
+function openRailButton(doc: Document): HTMLElement | null {
+  const tagged = doc.querySelector('[data-rail="file.open"]') as HTMLElement | null
+  if (tagged) return tagged
+  return [...doc.querySelectorAll('.rb-rail-item')].find(
+    (item) => (item.textContent || '').trim() === 'Open',
+  ) as HTMLElement | null
 }
 
 /** The same File ▸ Open surface in Writer and Present: one device row, then
@@ -280,8 +297,9 @@ function injectDrive(): void {
       // Land on File ▸ Open, not the engine's New page. The rail only exists
       // once the backstage is open, so open File first when it is missing.
       // Let the next bounded retry draw into the page the engine rebuilds.
-      const openRail = doc.querySelector('[data-rail="file.open"]') as HTMLElement | null
-      if (!openRail || openRail.getAttribute('aria-current') !== 'true') {
+      const openRail = openRailButton(doc)
+      const current = openRail?.getAttribute('aria-current')
+      if (!openRail || (current !== 'true' && current !== 'page')) {
         const target = openRail || [...doc.querySelectorAll('button')].find(
           (b) => (b.textContent || '').trim() === 'File',
         ) as HTMLButtonElement | undefined
