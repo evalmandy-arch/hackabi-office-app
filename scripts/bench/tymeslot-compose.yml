@@ -23,8 +23,8 @@ services:
       SMTP_PASSWORD: ${TYMESLOT_SMTP_PASSWORD:?set TYMESLOT_SMTP_PASSWORD}
       # Stalwart's CalDAV endpoint is on the internal Docker network.
       ALLOW_PRIVATE_IPS_FOR_CALENDAR: "true"
-      # Enabled only for first-admin creation; disable after signup.
-      REGISTRATION_ENABLED: "true"
+      # First admin was created at book.hackabi.com; public signup is closed.
+      REGISTRATION_ENABLED: "false"
     volumes:
       - tymeslot_data:/app/data
       - tymeslot_pg:/var/lib/postgresql/data
