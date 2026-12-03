@@ -8,7 +8,7 @@
     create-kind="pptx"
     noun="presentation"
     file-hint="Open a PowerPoint presentation (.pptx) from Drive. It stays in this browser."
-    file-icon="presentation"
+    file-icon="slide_multiple"
     :sandbox="sandbox"
   />
 </template>

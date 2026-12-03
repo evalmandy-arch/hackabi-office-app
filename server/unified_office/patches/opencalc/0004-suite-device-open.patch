@@ -17,7 +17,7 @@ diff --git a/hosts/opencalc/editor-host.js b/hosts/opencalc/editor-host.js
  function askToCreate() {
    try {
      window.dispatchEvent(new CustomEvent('suite-drive-create'))
-@@ -394,6 +402,7 @@ function renderDrivePage() {
+@@ -394,7 +402,8 @@ function renderDrivePage() {
    const actions = document.createElement('div')
    actions.className = 'rb-page-list'
    actions.appendChild(driveRow('document_add', 'New spreadsheet', 'A blank workbook in Drive', askToCreate))

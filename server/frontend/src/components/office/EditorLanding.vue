@@ -116,19 +116,60 @@ function onDeviceFile(event: Event) {
   })
 }
 
-function openPageRow(doc: Document, label: string, desc: string, onClick: () => void): HTMLButtonElement {
+/** Drive's byte count in the engine's own size vocabulary (see OpenCalc's
+ *  `sizeText`), so a row reads like the rest of the File backstage. */
+function formatSize(bytes?: number): string {
+  const size = Number(bytes) || 0
+  if (size < 1024) return `${size} B`
+  if (size < 1024 * 1024) return `${Math.round(size / 1024)} KB`
+  return `${(size / (1024 * 1024)).toFixed(1)} MB`
+}
+
+/** One row, one enclosed box: the engine's `.rb-page-item.suite-drive-row`
+ *  supplies the border and radius in Present, but OpenDoc's own sheet
+ *  overrides that rule inside `#filePageDetail`. Restore just those two
+ *  properties (and the green icon) there rather than adding a second rail. */
+const DRIVE_STYLE_ID = 'suite-drive-open-style'
+const DRIVE_STYLE = `
+.rb-page-item.suite-drive-row .rb-ico {
+  color: var(--accent-text, #0b6b3a);
+  width: 1.25rem;
+  height: 1.25rem;
+}
+#filePageDetail .rb-page-item.suite-drive-row {
+  padding: 0.625rem 1rem;
+  border: 1px solid var(--line-strong, #d6dedb);
+  border-radius: 0.375rem;
+  background: var(--surface, #ffffff);
+}
+`
+function ensureDriveStyle(doc: Document): void {
+  if (doc.getElementById(DRIVE_STYLE_ID)) return
+  const style = doc.createElement('style')
+  style.id = DRIVE_STYLE_ID
+  style.textContent = DRIVE_STYLE
+  ;(doc.head || doc.documentElement).appendChild(style)
+}
+
+function openPageRow(
+  doc: Document,
+  icon: string,
+  label: string,
+  desc: string,
+  onClick: () => void,
+): HTMLButtonElement {
   const button = doc.createElement('button')
   button.type = 'button'
   button.className = 'rb-page-item suite-drive-row'
-  const icon = doc.createElementNS('http://www.w3.org/2000/svg', 'svg')
-  icon.setAttribute('viewBox', '0 0 20 20')
-  icon.setAttribute('width', '20')
-  icon.setAttribute('height', '20')
-  icon.setAttribute('aria-hidden', 'true')
-  icon.setAttribute('class', 'rb-ico')
+  const mark = doc.createElementNS('http://www.w3.org/2000/svg', 'svg')
+  mark.setAttribute('viewBox', '0 0 20 20')
+  mark.setAttribute('width', '20')
+  mark.setAttribute('height', '20')
+  mark.setAttribute('aria-hidden', 'true')
+  mark.setAttribute('class', 'rb-ico')
   const use = doc.createElementNS('http://www.w3.org/2000/svg', 'use')
-  use.setAttribute('href', `#fi-${props.fileIcon}`)
-  icon.appendChild(use)
+  use.setAttribute('href', `#fi-${icon}`)
+  mark.appendChild(use)
   const text = doc.createElement('span')
   text.className = 'rb-item-text'
   const name = doc.createElement('span')
@@ -138,69 +179,16 @@ function openPageRow(doc: Document, label: string, desc: string, onClick: () => 
   detail.className = 'rb-item-desc'
   detail.textContent = desc
   text.append(name, detail)
-  button.append(icon, text)
+  button.append(mark, text)
   button.addEventListener('click', onClick)
   return button
 }
 
-/** OpenDoc styles its File page with `file-page-*` classes, unlike Present
- *  and OpenCalc's `rb-page-*` classes. Mirror each engine's own markup so the
- *  Drive list looks native in all three. */
-function renderOpenDocPage(doc: Document, page: HTMLElement): void {
-  page.replaceChildren()
-  const title = doc.createElement('h2')
-  title.textContent = 'Open'
-  const hint = doc.createElement('p')
-  hint.className = 'file-detail-sub'
-  hint.textContent = props.fileHint
-  page.append(title, hint)
-
-  const actions = doc.createElement('div')
-  actions.className = 'file-page-item-group'
-  const browse = doc.createElement('button')
-  browse.type = 'button'
-  browse.className = 'file-page-item'
-  browse.append(Object.assign(doc.createElement('span'), { className: 'file-page-item-label', textContent: 'Browse' }))
-  browse.addEventListener('click', () => { void loadFiles().then(injectDrive) })
-  const device = doc.createElement('button')
-  device.type = 'button'
-  device.className = 'file-page-item'
-  device.append(Object.assign(doc.createElement('span'), { className: 'file-page-item-label', textContent: 'Open from this device' }))
-  device.addEventListener('click', () => deviceInput.value?.click())
-  actions.append(browse, device)
-  const rule = doc.createElement('hr')
-  rule.className = 'file-page-rule'
-  page.append(actions, rule)
-
-  const heading = doc.createElement('p')
-  heading.className = 'file-page-item-heading'
-  heading.textContent = 'Recent'
-  page.append(heading)
-  const list = doc.createElement('div')
-  list.className = 'file-page-item-group'
-  for (const file of files.value) {
-    const row = doc.createElement('button')
-    row.type = 'button'
-    row.className = 'file-page-item'
-    row.append(Object.assign(doc.createElement('span'), { className: 'file-page-item-label', textContent: file.file_name || file.name || 'Untitled' }))
-    row.append(Object.assign(doc.createElement('span'), { className: 'file-page-item-hint', textContent: 'In Drive' }))
-    row.addEventListener('click', () => openFile(file))
-    list.appendChild(row)
-  }
-  if (!files.value.length) {
-    const empty = doc.createElement('p')
-    empty.className = 'file-detail-sub'
-    empty.textContent = `No ${props.noun}s in Drive yet.`
-    list.appendChild(empty)
-  }
-  page.append(list)
-}
-
+/** The same File ▸ Open surface in Writer and Present: one device row, then
+ *  one enclosed row per Drive file with its size. OpenCalc keeps its own
+ *  engine-drawn page (see `injectDrive`), so this is never used for Sheets. */
 function renderOpenPage(doc: Document, page: HTMLElement): void {
-  if (page.id === 'filePageDetail') {
-    renderOpenDocPage(doc, page)
-    return
-  }
+  ensureDriveStyle(doc)
   page.replaceChildren()
   const title = doc.createElement('h1')
   title.className = 'rb-page-title'
@@ -208,25 +196,41 @@ function renderOpenPage(doc: Document, page: HTMLElement): void {
   const section = doc.createElement('div')
   section.id = 'suite-drive-open'
   section.className = 'rb-section'
+
+  // The reference layout has exactly one box above "Recent": the device row.
+  // No Browse and no New row -- both are Engine chrome or router pushes.
   const actions = doc.createElement('div')
   actions.className = 'rb-page-list'
-  actions.appendChild(openPageRow(doc, 'Browse', props.fileHint, () => { void loadFiles().then(injectDrive) }))
-  actions.appendChild(openPageRow(doc, 'Open from this device', `Add a ${props.noun} to Drive and open it.`, () => deviceInput.value?.click()))
+  actions.appendChild(openPageRow(
+    doc,
+    props.fileIcon,
+    'Open from this device',
+    `Add a ${props.noun} to Drive and open it.`,
+    () => deviceInput.value?.click(),
+  ))
   section.appendChild(actions)
+
   const recent = doc.createElement('h2')
   recent.className = 'rb-section-title'
   recent.textContent = 'Recent'
   section.appendChild(recent)
+
   const list = doc.createElement('div')
   list.className = 'rb-page-list'
   for (const file of files.value) {
-    list.appendChild(openPageRow(doc, file.file_name || file.name || 'Untitled', 'In Drive', () => openFile(file)))
+    list.appendChild(openPageRow(
+      doc,
+      props.fileIcon,
+      file.file_name || file.name || 'Untitled',
+      formatSize(file.file_size),
+      () => openFile(file),
+    ))
   }
   if (!files.value.length) {
     const empty = doc.createElement('p')
+    empty.className = 'rb-item-desc'
     empty.textContent = `No ${props.noun}s in Drive yet.`
     empty.style.margin = '12px 0 0'
-    empty.style.color = 'var(--ink-gray-5, #666)'
     list.appendChild(empty)
   }
   section.appendChild(list)
@@ -234,12 +238,15 @@ function renderOpenPage(doc: Document, page: HTMLElement): void {
 }
 
 /**
- * Same Open page in every engine. Bounded retries cover the engine repainting
- * its pane while we draw ours; no MutationObserver, so neither side loops.
+ * Draw the host-owned Open page into Writer/Present's own pane. Bounded
+ * retries cover the engine repainting its pane; no MutationObserver, so
+ * neither side loops. Re-running replaces our rows rather than adding to
+ * them, and the File tab is only clicked while the pane is actually closed.
  */
 function injectDrive(): void {
-  // OpenCalc owns its File page (now with the device row patched into it);
-  // drawing over it used to lose the row on the next engine repaint.
+  // OpenCalc owns its File page (device row added by
+  // `0004-suite-device-open.patch`). Never draw a second page, rail or
+  // overlay there: its MutationObserver already redraws on every repaint.
   if (props.editor === 'sheets') return
   const doc = frameEl.value?.contentDocument
   if (!doc) return
@@ -247,21 +254,27 @@ function injectDrive(): void {
     const pane = doc.querySelector('.rb-pane') as HTMLElement | null
     let page: HTMLElement | null = null
     if (pane) {
-      page = pane.querySelector('section[data-page="open"], .rb-page-open, #suite-drive-open') as HTMLElement | null
+      // Only page *containers*: `#suite-drive-open` is a section inside the
+      // page, and treating it as the page nested a new page on every retry.
+      page = pane.querySelector('section[data-page="open"], section.rb-page-open') as HTMLElement | null
       if (!page) {
         page = [...pane.querySelectorAll('section.rb-page')].find(
           (s) => (s.querySelector('.rb-page-title')?.textContent || '').trim() === 'Open',
         ) as HTMLElement | null
       }
+      const created = !page
       if (!page) {
         page = doc.createElement('section')
         page.className = 'rb-page'
         page.setAttribute('data-page', 'open')
         pane.appendChild(page)
       }
+      const backstage = doc.querySelector('.rb-backstage') as HTMLElement | null
+      if (created || page.hasAttribute('hidden') || backstage?.hidden) {
+        const fileBtn = [...doc.querySelectorAll('button')].find((b) => (b.textContent || '').trim() === 'File') as HTMLButtonElement | undefined
+        fileBtn?.click()
+      }
       page.removeAttribute('hidden')
-      const fileBtn = [...doc.querySelectorAll('button')].find((b) => (b.textContent || '').trim() === 'File') as HTMLButtonElement | undefined
-      fileBtn?.click()
       const back = doc.querySelector('.rb-back') as HTMLElement | null
       if (back) back.style.display = 'none'
     } else {

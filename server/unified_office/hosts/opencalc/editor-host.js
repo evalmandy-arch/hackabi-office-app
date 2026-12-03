@@ -175,6 +175,9 @@ let driveFiles = []
 let landingSelection = null
 /** One render per frame, however many mutations arrive in between. */
 let driveRenderQueued = false
+/** Guard the backstage observer against our own redraws. */
+let driveRendering = false
+let driveObserver = null
 
 function driveIcon(id) {
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
@@ -284,9 +287,23 @@ function sizeText(bytes) {
   return `${(size / (1024 * 1024)).toFixed(1)} MB`
 }
 
-/** Draw Drive's workbooks into the engine's File page. Idempotent. */
+/** Draw Drive's workbooks into the engine's File page. Idempotent. The
+ *  repaint observer is disconnected while we write: `replaceChildren` and
+ *  rail/page creation are themselves mutations, and feeding them back into
+ *  `scheduleDriveRender` kept the page redrawing forever. */
 function renderDrivePage() {
-  if (!landing) return
+  if (!landing || driveRendering) return
+  driveRendering = true
+  driveObserver?.disconnect()
+  try {
+    paintDrivePage()
+  } finally {
+    driveRendering = false
+    driveObserver?.observe(document.body, { childList: true, subtree: true })
+  }
+}
+
+function paintDrivePage() {
   const backstage = document.querySelector('.rb-backstage')
   if (!backstage) return
   const rail = backstage.querySelector('.rb-rail')
@@ -643,7 +660,8 @@ async function boot() {
     }, 500)
     // A capabilities change or a resize can rebuild the ribbon, which replaces
     // the backstage; redraw Drive's list when it does.
-    new MutationObserver(scheduleDriveRender).observe(document.body, { childList: true, subtree: true })
+    driveObserver = new MutationObserver(scheduleDriveRender)
+    driveObserver.observe(document.body, { childList: true, subtree: true })
   } else {
     watchDirty(ed)
   }

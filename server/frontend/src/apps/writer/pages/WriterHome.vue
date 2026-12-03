@@ -8,7 +8,7 @@
     create-kind="docx"
     noun="document"
     file-hint="Open a Word document (.docx) from Drive. It stays in this browser."
-    file-icon="article"
+    file-icon="document"
     :sandbox="sandbox"
   />
 </template>
