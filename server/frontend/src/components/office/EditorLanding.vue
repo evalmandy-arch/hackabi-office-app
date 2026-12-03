@@ -167,6 +167,9 @@ function openPageRow(
   mark.setAttribute('height', '20')
   mark.setAttribute('aria-hidden', 'true')
   mark.setAttribute('class', 'rb-ico')
+  // Present's engine page has a CSP that blocks injected <style> tags, so the
+  // reference green has to be set on the element itself.
+  mark.style.color = '#0b6b3a'
   const use = doc.createElementNS('http://www.w3.org/2000/svg', 'use')
   use.setAttribute('href', `#fi-${icon}`)
   mark.appendChild(use)
