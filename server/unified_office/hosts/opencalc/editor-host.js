@@ -272,6 +272,16 @@ function askToOpen(file) {
   }
 }
 
+/** Ask the Suite host to open a file picked on this device. The host uploads
+ *  it into Drive first, so Drive stays the one file store. */
+function askToDevice() {
+  try {
+    window.dispatchEvent(new CustomEvent('suite-drive-device'))
+  } catch {
+    // The parent is gone; nothing to route.
+  }
+}
+
 function askToCreate() {
   try {
     window.dispatchEvent(new CustomEvent('suite-drive-create'))
@@ -405,12 +415,11 @@ function paintDrivePage() {
   }
   section.replaceChildren()
 
-  // Present's Open page is a primary Browse/New row above a Recent section.
-  // Keep the same sequence here: the blank workbook is reachable from Open
-  // as well as from the New rail page.
+  // The Open page has one primary row above Recent: open a file from this
+  // device. Creating a blank workbook stays on the rail's New page.
   const actions = document.createElement('div')
   actions.className = 'rb-page-list'
-  actions.appendChild(driveRow('document_add', 'New spreadsheet', 'A blank workbook in Drive', askToCreate))
+  actions.appendChild(driveRow('folder_open', 'Open from this device', 'Add a spreadsheet to Drive and open it.', askToDevice))
   section.appendChild(actions)
 
   const recentTitle = document.createElement('h2')
