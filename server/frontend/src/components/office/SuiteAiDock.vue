@@ -7,7 +7,7 @@
   <aside
     v-if="open"
     class="absolute inset-x-0 bottom-0 z-40 flex max-h-[72%] flex-col border-t border-outline-gray-1 bg-surface-white shadow-lg sm:inset-y-0 sm:left-auto sm:right-0 sm:max-h-none sm:w-[380px] sm:border-l sm:border-t-0"
-    style="background-color: var(--surface-white)"
+    style="background-color: var(--surface-white, #ffffff); color: #1b1e24; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; font-size: 13px;"
     aria-label="Suite AI assistant"
   >
     <header class="flex shrink-0 items-center justify-between gap-2 border-b border-outline-gray-1 px-4 py-3">
@@ -17,15 +17,33 @@
       </div>
       <div class="flex items-center gap-1">
         <Button variant="ghost" :disabled="!messages.length" @click="emit('clear')">Clear</Button>
+        <Button variant="ghost" aria-label="AI settings" @click="showSettings = !showSettings">⚙</Button>
         <Button variant="ghost" aria-label="Close AI assistant" @click="emit('close')">✕</Button>
       </div>
     </header>
+
+    <div v-if="showSettings" class="shrink-0 border-b border-outline-gray-1 px-4 py-3">
+      <label class="flex cursor-pointer items-start gap-2">
+        <input
+          type="checkbox"
+          class="mt-0.5"
+          :checked="alwaysAllow"
+          @change="onAlwaysAllow"
+        />
+        <span>
+          <span class="block font-medium">Always allow edits</span>
+          <span class="block text-xs text-ink-gray-5">
+            Skip future approval prompts. Every edit still runs through the editor and is audited.
+          </span>
+        </span>
+      </label>
+    </div>
 
     <div ref="transcript" class="flex-1 space-y-3 overflow-y-auto px-4 py-3">
       <div
         v-for="(message, index) in messages"
         :key="index"
-        class="text-sm leading-6"
+        class="text-[13px] leading-[20px]"
         :class="message.role === 'user' ? 'text-ink-gray-9' : 'text-ink-gray-7'"
       >
         <div class="mb-0.5 text-xs font-medium uppercase tracking-wide text-ink-gray-5">
@@ -100,6 +118,7 @@ const props = defineProps<{
   error: string
   pending: PendingApproval | null
   canWrite: boolean
+  alwaysAllow: boolean
   editorName: string
 }>()
 
@@ -110,10 +129,16 @@ const emit = defineEmits<{
   approve: []
   reject: []
   clear: []
+  setAlwaysAllow: [value: boolean]
 }>()
 
 const draft = ref('')
 const transcript = ref<HTMLElement | null>(null)
+const showSettings = ref(false)
+
+function onAlwaysAllow(event: Event) {
+  emit('setAlwaysAllow', (event.target as HTMLInputElement).checked)
+}
 
 function scrollToLatest() {
   void nextTick(() => {

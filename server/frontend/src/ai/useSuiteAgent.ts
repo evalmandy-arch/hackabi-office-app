@@ -5,7 +5,7 @@
  * the same document restores its thread; a different document gets its own.
  * Only transcript text is stored — no document bytes, keys or tool payloads.
  */
-import { computed, onBeforeUnmount, ref, shallowRef } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
 
 import { ai } from '@/utils/ai'
 
@@ -68,6 +68,7 @@ export function useSuiteAgent(
   const pending = ref<PendingApproval | null>(null)
   const busy = ref(false)
   const error = ref('')
+  const alwaysAllow = ref(false)
   const loop = shallowRef<AgentLoop<string> | null>(null)
   let handle: AgentStreamHandle | null = null
 
@@ -75,6 +76,14 @@ export function useSuiteAgent(
     user: user(),
     tenant: window.location.host,
     approved: new Set<string>(),
+  })
+
+  onMounted(() => {
+    if (user() !== 'Guest') {
+      void ai.preferences()
+        .then((value) => { alwaysAllow.value = value.always_allow_edit })
+        .catch(() => {})
+    }
   })
 
   function snapshot(): void {
@@ -98,8 +107,9 @@ export function useSuiteAgent(
         `Open ${file().editor} document: ${file().name || '(untitled)'}\n` +
         `File id: ${file().id || '(none)'}\n` +
         `Access: ${file().canWrite ? 'edit' : 'view only'}`,
-      requestApproval: (call) =>
-        new Promise<boolean>((resolve) => {
+      requestApproval: (call) => {
+        if (alwaysAllow.value) return true
+        return new Promise<boolean>((resolve) => {
           const definition = tools().find((tool) => tool.definition.name === call.name)
           pending.value = {
             call,
@@ -110,7 +120,8 @@ export function useSuiteAgent(
               resolve(approved)
             },
           }
-        }),
+        })
+      },
       audit: (entry) => {
         void ai
           .auditTool({
@@ -188,6 +199,13 @@ export function useSuiteAgent(
     loop.value = null
   }
 
+  function setAlwaysAllow(value: boolean): void {
+    const previous = alwaysAllow.value
+    alwaysAllow.value = value
+    void ai.setPreferences({ always_allow_edit: value })
+      .catch(() => { alwaysAllow.value = previous })
+  }
+
   onBeforeUnmount(() => {
     pending.value?.decide(false)
     handle?.cancel()
@@ -202,6 +220,8 @@ export function useSuiteAgent(
     stop,
     clear,
     restore,
+    alwaysAllow,
+    setAlwaysAllow,
     approve: () => pending.value?.decide(true),
     reject: () => pending.value?.decide(false),
   }

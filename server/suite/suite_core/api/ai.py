@@ -333,6 +333,34 @@ def save_user_key(
 
 
 @frappe.whitelist()
+def ai_preferences() -> dict:
+	"""The signed-in user's AI dock preferences."""
+	user = frappe.session.user
+	if user == "Guest":
+		return {"always_allow_edit": False}
+	name = frappe.db.get_value("Suite AI User Setting", {"user": user}, "name")
+	allowed = frappe.db.get_value("Suite AI User Setting", name, "always_allow_edit") if name else 0
+	return {"always_allow_edit": bool(allowed)}
+
+
+@frappe.whitelist()
+def set_ai_preferences(always_allow_edit: int = 0) -> dict:
+	"""Opt in to running future AI edits without an approval prompt."""
+	user = frappe.session.user
+	if user == "Guest":
+		frappe.throw("Sign in to change AI preferences.", frappe.PermissionError)
+	name = frappe.db.get_value("Suite AI User Setting", {"user": user}, "name")
+	if name:
+		doc = frappe.get_doc("Suite AI User Setting", name, ignore_permissions=True)
+	else:
+		doc = frappe.new_doc("Suite AI User Setting")
+		doc.user = user
+	doc.always_allow_edit = int(bool(always_allow_edit))
+	doc.save(ignore_permissions=True)
+	return {"always_allow_edit": bool(doc.always_allow_edit)}
+
+
+@frappe.whitelist()
 def clear_user_key() -> dict:
 	user = frappe.session.user
 	name = frappe.db.get_value("Suite AI User Key", {"user": user}, "name")

@@ -65,6 +65,13 @@ export const ai = {
 
   clearKey: () => call('suite.suite_core.api.ai.clear_user_key') as Promise<AIStatus>,
 
+  preferences: () => call('suite.suite_core.api.ai.ai_preferences') as Promise<{ always_allow_edit: boolean }>,
+
+  setPreferences: (values: { always_allow_edit: boolean }) =>
+    call('suite.suite_core.api.ai.set_ai_preferences', {
+      always_allow_edit: values.always_allow_edit ? 1 : 0,
+    }) as Promise<{ always_allow_edit: boolean }>,
+
   /**
    * Chat Completions proxy for the embedded Writer/Slides/Sheets AI docks.
    * Uses fetch so a dock's Stop button can abort the request: `call()` has no

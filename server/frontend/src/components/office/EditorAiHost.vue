@@ -21,6 +21,7 @@
     :error="error"
     :pending="pending"
     :can-write="canWrite"
+    :always-allow="alwaysAllow"
     :editor-name="name || editor"
     @close="toggle"
     @send="send"
@@ -28,6 +29,7 @@
     @approve="approve"
     @reject="reject"
     @clear="clear"
+    @set-always-allow="setAlwaysAllow"
   />
 </template>
 
@@ -59,6 +61,8 @@ const {
   approve,
   reject,
   clear,
+  alwaysAllow,
+  setAlwaysAllow,
 } = useEditorAi(
   () => ({ id: props.id, name: props.name, editor: props.editor, canWrite: props.canWrite }),
   () => props.write,
