@@ -120,6 +120,31 @@ client_files = [
     "src/components/settings/settings-shell.tsx",
     "src/components/settings/sessions-panel.tsx",
 ]
+# Next's basePath does not rewrite string literals, so every client fetch path
+# and static asset base must carry /sign itself.
+for p in (root / "src/components").rglob("*.tsx"):
+    s = p.read_text(encoding="utf-8")
+    updated = s.replace('"/api/', '"/sign/api/').replace('`/api/', '`/sign/api/')
+    if updated != s:
+        p.write_text(updated, encoding="utf-8")
+# Public URLs built in shared helpers (signing links, downloads, thumbnails)
+# are fetched by the browser too.
+for rel in ["src/lib/signing.ts", "src/lib/pdf-thumbnail.ts", "src/lib/envelopes.ts", "src/lib/downloads.ts"]:
+    p = root / rel
+    s = p.read_text(encoding="utf-8")
+    updated = s.replace('`/api/', '`/sign/api/')
+    if updated != s:
+        p.write_text(updated, encoding="utf-8")
+replace("src/lib/pdfjs-client.ts",
+        'const PDF_JS_ASSET_BASE = "/pdfjs/5.5.207";',
+        'const PDF_JS_ASSET_BASE = `${process.env.NEXT_PUBLIC_APP_BASE_PATH || ""}/pdfjs/5.5.207`;', 1)
+replace("src/lib/provider-signing.ts",
+        'export const PROVIDER_RETURN_PATH = "/api/signing/provider/return";',
+        'export const PROVIDER_RETURN_PATH = `${process.env.NEXT_PUBLIC_APP_BASE_PATH || ""}/api/signing/provider/return`;', 1)
+replace("src/lib/branding.ts",
+        'export const BRAND_LOGO_PATH = "/api/brand/logo";',
+        'export const BRAND_LOGO_PATH = `${process.env.NEXT_PUBLIC_APP_BASE_PATH || ""}/api/brand/logo`;', 1)
+
 for rel in client_files:
     p = root / rel
     s = p.read_text(encoding="utf-8")
