@@ -41,7 +41,8 @@
             {{ result.output }}
           </div>
         </template>
-        <div v-else class="whitespace-pre-wrap">{{ message.text }}</div>
+        <div v-if="message.role === 'user'" class="whitespace-pre-wrap">{{ displayUserText(message.text) }}</div>
+        <div v-else class="ai-markdown" v-html="renderAiMarkdown(message.text)"></div>
       </div>
 
       <div v-if="busy" class="text-sm text-ink-gray-5">{{ messages.length ? 'Working…' : 'Starting the editor…' }}</div>
@@ -90,6 +91,7 @@ import { nextTick, ref, watch } from 'vue'
 
 import type { AgentMessage } from '@/ai/agent-core/src'
 import type { PendingApproval } from '@/ai/useSuiteAgent'
+import { displayUserText, renderAiMarkdown } from '@/utils/aiMarkdown'
 
 const props = defineProps<{
   open: boolean
@@ -128,3 +130,22 @@ function submit() {
   emit('send', text)
 }
 </script>
+
+<style scoped>
+.ai-markdown :deep(p) { margin: 0 0 0.35rem; }
+.ai-markdown :deep(p:last-child) { margin-bottom: 0; }
+.ai-markdown :deep(ul), .ai-markdown :deep(ol) { margin: 0 0 0.35rem; padding-left: 1.25rem; }
+.ai-markdown :deep(ul) { list-style: disc; }
+.ai-markdown :deep(ol) { list-style: decimal; }
+.ai-markdown :deep(h1), .ai-markdown :deep(h2), .ai-markdown :deep(h3), .ai-markdown :deep(h4) {
+  font-weight: 600;
+  margin: 0.4rem 0 0.2rem;
+}
+.ai-markdown :deep(code) {
+  border-radius: 0.25rem;
+  background: var(--surface-gray-10);
+  padding: 0 0.2rem;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.85em;
+}
+</style>

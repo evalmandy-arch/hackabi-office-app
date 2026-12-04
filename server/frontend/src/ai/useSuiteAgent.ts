@@ -126,6 +126,10 @@ export function useSuiteAgent(
       transport: new SuiteAgentTransport(),
       skill,
       captureSnapshot: () => '',
+      // Wrap the document snapshot in a marker the engine needs but the chat
+      // transcript does not: SuiteAiDock hides it from the user bubble.
+      formatUserMessage: (instruction: string, context: string) =>
+        context ? `${instruction}\n\n<context>\n${context}\n</context>` : instruction,
       events: {
         onText: snapshot,
         onToolStart: snapshot,
