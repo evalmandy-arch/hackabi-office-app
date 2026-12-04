@@ -44,7 +44,9 @@ services:
     environment:
       APP_BASE_PATH: /sign
       APP_URL: https://desk.hackabi.com/sign
-      BETTER_AUTH_URL: https://desk.hackabi.com/sign
+      # Better Auth's own base URL stays at the site root: its basePath is
+      # /sign/api/auth, so the SSO callback is /sign/api/auth/callback/sso.
+      BETTER_AUTH_URL: https://desk.hackabi.com
       BETTER_AUTH_SECRET: ${SIGN_AUTH_SECRET:?set SIGN_AUTH_SECRET in .env.apps}
       DATABASE_URL: postgres://${SIGN_DB_USER:-signudoc}:${SIGN_DB_PASSWORD}@office-signudoc-db:5432/${SIGN_DB_NAME:-signudoc}
       EMAIL_DRIVER: ${EMAIL_DRIVER:-${SIGN_EMAIL_DRIVER:-capture}}

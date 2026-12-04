@@ -77,6 +77,55 @@ assert s.count(old) == 1, "SignuDoc auth provider config changed upstream"
 p.write_text(s.replace(old, "requireIdTokenVerification: false,"), encoding="utf-8")
 PY
 
+# Host patch 4: the app's own client hardcodes /api/auth and builds callback
+# URLs from window.location.origin. Behind Next's /sign basePath both are
+# wrong, so point the client and Better Auth at /sign/api/auth.
+python3 - "$WORK/signudoc" <<'PY'
+import sys
+from pathlib import Path
+
+root = Path(sys.argv[1])
+
+def replace(rel, old, new, count=None):
+    p = root / rel
+    s = p.read_text(encoding="utf-8")
+    n = s.count(old)
+    assert n > 0, f"{rel}: missing {old!r}"
+    if count is not None:
+        assert n == count, f"{rel}: expected {count} of {old!r}, got {n}"
+    p.write_text(s.replace(old, new), encoding="utf-8")
+
+# Expose the base path to client bundles.
+replace("next.config.ts",
+        "    NEXT_PUBLIC_SIGNUDOC_VERSION: version,\n",
+        '    NEXT_PUBLIC_SIGNUDOC_VERSION: version,\n    NEXT_PUBLIC_APP_BASE_PATH: process.env.APP_BASE_PATH || "",\n', 1)
+
+# Better Auth server listens on /sign/api/auth; the public base URL stays at
+# the site root so the callback registered on the IdP is /sign/api/auth/...
+replace("src/lib/auth/server.ts",
+        "  return betterAuth({\n",
+        '  return betterAuth({\n    basePath: "/sign/api/auth",\n', 1)
+replace("src/lib/auth/client.ts",
+        "createAuthClient()",
+        'createAuthClient({ basePath: "/sign/api/auth" })', 1)
+
+client_files = [
+    "src/components/auth/sso-button.tsx",
+    "src/components/auth/signup-shell.tsx",
+    "src/components/auth/login-shell.tsx",
+    "src/components/auth/two-step-setup-required.tsx",
+    "src/components/settings/settings-shell.tsx",
+    "src/components/settings/sessions-panel.tsx",
+]
+for rel in client_files:
+    p = root / rel
+    s = p.read_text(encoding="utf-8")
+    s = s.replace('"/api/auth/', '"/sign/api/auth/')
+    s = s.replace("${window.location.origin}/", "${window.location.origin}/sign/")
+    s = s.replace("const origin = window.location.origin;", 'const origin = window.location.origin + "/sign";')
+    p.write_text(s, encoding="utf-8")
+PY
+
 cat > "$WORK/signudoc/Dockerfile.hackabi" <<'DOCKER'
 FROM node:24-bookworm-slim AS build
 WORKDIR /app
