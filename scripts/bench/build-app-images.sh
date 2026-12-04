@@ -100,11 +100,14 @@ replace("next.config.ts",
         "    NEXT_PUBLIC_SIGNUDOC_VERSION: version,\n",
         '    NEXT_PUBLIC_SIGNUDOC_VERSION: version,\n    NEXT_PUBLIC_APP_BASE_PATH: process.env.APP_BASE_PATH || "",\n', 1)
 
-# Better Auth server listens on /sign/api/auth; the public base URL stays at
-# the site root so the callback registered on the IdP is /sign/api/auth/...
+# Better Auth's own base stays at the site root; Next routes /sign/api/auth
+# to the handler. Override the provider's callback to the public /sign path.
 replace("src/lib/auth/server.ts",
         "  return betterAuth({\n",
-        '  return betterAuth({\n    basePath: "/sign/api/auth",\n', 1)
+        '  return betterAuth({\n    accountLinking: { enabled: true, trustedProviders: ["sso"] },\n', 1)
+replace("src/lib/auth/server.ts",
+        "                providerId: SSO_PROVIDER_ID,\n",
+        '                redirectURI: "https://desk.hackabi.com/sign/api/auth/callback/sso",\n                disableImplicitLinking: false,\n                providerId: SSO_PROVIDER_ID,\n', 1)
 replace("src/lib/auth/client.ts",
         "createAuthClient()",
         'createAuthClient({ basePath: "/sign/api/auth" })', 1)
