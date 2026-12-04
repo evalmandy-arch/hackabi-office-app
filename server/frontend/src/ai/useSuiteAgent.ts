@@ -17,7 +17,7 @@ import { createSuiteSkill, type SuiteTool, type SuiteToolContext } from './suite
 export interface SuiteAgentFile {
   id: string
   name: string
-  editor: 'writer' | 'present' | 'sheets'
+  editor: 'writer' | 'present' | 'sheets' | 'pdf'
   canWrite: boolean
 }
 
@@ -31,7 +31,9 @@ export interface PendingApproval {
 const HISTORY_LIMIT = 60
 
 function storageKey(file: SuiteAgentFile, user: string): string {
-  return `suite-ai-history:${window.location.host}:${user}:${file.id || 'new'}`
+  // With no open file (an editor's landing page) scope the thread to the editor
+  // instead of sharing one `new` conversation across every app.
+  return `suite-ai-history:${window.location.host}:${user}:${file.id || `${file.editor}-new`}`
 }
 
 function loadHistory(key: string): AgentMessage[] {
@@ -88,7 +90,8 @@ export function useSuiteAgent(
       systemPrompt:
         `You are the Suite AI assistant inside ${file().editor}. ` +
         'Use a tool only when the person asks for a document edit. ' +
-        'Describe the proposed edit in plain language; every tool is approved by the person before it runs.',
+        'Describe the proposed edit in plain language; every tool is approved by the person before it runs. ' +
+        'If no tools are listed, answer questions only and never claim you changed the file.',
       tools: tools(),
       context,
       buildContext: () =>

@@ -20,7 +20,7 @@ export function useEditorAi(file: () => SuiteAgentFile, write: () => SuiteWriteA
   const open = ref(false)
   const agent = useSuiteAgent(
     file,
-    () => createEditorTools(write() || noWrite),
+    () => (file().canWrite ? createEditorTools(write() || noWrite) : []),
     currentUser,
   )
 

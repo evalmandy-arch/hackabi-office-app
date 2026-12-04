@@ -42,7 +42,7 @@ import SuiteAiDock from './SuiteAiDock.vue'
 const props = withDefaults(defineProps<{
   id: string
   name: string
-  editor: 'writer' | 'present' | 'sheets'
+  editor: 'writer' | 'present' | 'sheets' | 'pdf'
   canWrite?: boolean
   write?: SuiteWriteAdapter
 }>(), { canWrite: false })

@@ -8,6 +8,7 @@ import type {
   AgentTransport,
 } from './agent-core/src'
 import { createSuiteSkill, type SuiteTool, type SuiteToolContext } from './suiteSkill'
+import { createEditorTools } from './suiteTools'
 
 const context: SuiteToolContext = {
   user: 'evalmandy@gmail.com',
@@ -233,5 +234,28 @@ describe('SuiteAgentTransport', () => {
     await new Promise((resolve) => setTimeout(resolve, 0))
     expect(onToolCall).toHaveBeenCalledWith({ id: 'call-1', name: 'insert_text', input: { text: 'hello' } })
     expect(onDone).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('Suite editor tools', () => {
+  it('only advertises actions the open editor can perform', () => {
+    const basic = createEditorTools({
+      insert: () => ({ ok: true }),
+      replace: () => ({ ok: true }),
+    })
+    expect(basic.map((tool) => tool.definition.name)).toEqual(['insert_text', 'replace_selection'])
+
+    const full = createEditorTools({
+      insert: () => ({ ok: true }),
+      replace: () => ({ ok: true }),
+      comment: () => ({ ok: true }),
+      send: () => ({ ok: true }),
+    })
+    expect(full.map((tool) => tool.definition.name)).toEqual([
+      'insert_text',
+      'replace_selection',
+      'add_comment',
+      'send_document',
+    ])
   })
 })

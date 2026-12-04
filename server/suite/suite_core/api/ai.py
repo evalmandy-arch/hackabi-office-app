@@ -25,7 +25,7 @@ def status() -> dict:
 		"enabled": bool(cfg.get("enabled")),
 		"configured": bool(cfg.get("gateway_key")),
 		"model": cfg.get("model"),
-		"provider": "litellm",
+		"provider": "new-api",
 		"byok_allowed": bool(cfg.get("allow_user_byok")),
 		"byok_set": bool(personal.get("api_key")),
 		"byok_provider": personal.get("provider", ""),
@@ -313,7 +313,7 @@ def save_user_key(
 		frappe.throw("Sign in to save an AI key.", frappe.PermissionError)
 	if not gateway.settings().get("allow_user_byok"):
 		frappe.throw("This site does not allow personal AI keys.", frappe.PermissionError)
-	if provider not in ("openai", "anthropic", "google"):
+	if provider not in ("newapi", "openai", "anthropic", "google"):
 		frappe.throw("Unsupported AI provider.", frappe.ValidationError)
 
 	name = frappe.db.get_value("Suite AI User Key", {"user": user}, "name")

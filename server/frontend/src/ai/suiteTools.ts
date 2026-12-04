@@ -37,7 +37,7 @@ async function run(
 }
 
 export function createEditorTools(adapter: SuiteWriteAdapter): SuiteTool[] {
-  return [
+  const tools: SuiteTool[] = [
     {
       definition: {
         name: 'insert_text',
@@ -60,7 +60,12 @@ export function createEditorTools(adapter: SuiteWriteAdapter): SuiteTool[] {
         return { output: result.message || 'Selection replaced.', summary: 'Replaced selection', mutated: true }
       },
     },
-    {
+  ]
+  // Only advertise actions the open editor actually implements. Writer's
+  // engine bridge, for example, supports insert/replace but not comments or
+  // sharing; advertising those would produce a failed tool call after approval.
+  if (adapter.comment) {
+    tools.push({
       definition: {
         name: 'add_comment',
         description: 'Add the given text as a comment on the current selection.',
@@ -70,8 +75,10 @@ export function createEditorTools(adapter: SuiteWriteAdapter): SuiteTool[] {
         const result = await run('Comment', () => adapter.comment?.(String(call.input.text ?? '')), call.input.text)
         return { output: result.message || 'Comment added.', summary: 'Added a comment', mutated: true }
       },
-    },
-    {
+    })
+  }
+  if (adapter.send) {
+    tools.push({
       definition: {
         name: 'send_document',
         description: 'Share the open document with its current collaborators.',
@@ -82,6 +89,7 @@ export function createEditorTools(adapter: SuiteWriteAdapter): SuiteTool[] {
         const result = await run('Send', () => adapter.send?.(String(call.input.text ?? '')), call.input.text ?? '')
         return { output: result.message || 'Document sent.', summary: 'Sent the document', mutated: true }
       },
-    },
-  ]
+    })
+  }
+  return tools
 }

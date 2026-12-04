@@ -1,5 +1,5 @@
 <template>
-  <div class="flex h-full w-full flex-col overflow-hidden bg-surface-base">
+  <div class="relative flex h-full w-full flex-col overflow-hidden bg-surface-base">
     <div v-if="error" class="shrink-0 border-b border-outline-red-2 bg-surface-red-1 px-4 py-2 text-p-sm text-ink-red-7">
       {{ error }}
     </div>
@@ -22,6 +22,15 @@
         class="block h-full w-full"
       />
     </main>
+
+    <!-- The same Suite AI dock as the other WASM editors. PdfCraft has no
+         document text bridge, so this is a chat-only assistant. -->
+    <EditorAiHost
+      :id="deepLinkFile"
+      :name="String(route.query.name || '')"
+      editor="pdf"
+      :can-write="false"
+    />
   </div>
 </template>
 
@@ -30,6 +39,7 @@ import { Button, call, toast } from 'frappe-ui'
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 
+import EditorAiHost from '@/components/office/EditorAiHost.vue'
 import {
   enqueueSave,
   queuedSaves,

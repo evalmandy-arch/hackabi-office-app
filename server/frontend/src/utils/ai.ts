@@ -50,7 +50,7 @@ export const ai = {
     }) as Promise<AIResult>,
 
   saveKey: (values: {
-    provider: 'openai' | 'anthropic' | 'google'
+    provider: 'newapi' | 'openai' | 'anthropic' | 'google'
     api_key: string
     base_url?: string
     model?: string

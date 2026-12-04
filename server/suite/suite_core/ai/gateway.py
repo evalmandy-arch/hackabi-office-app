@@ -20,13 +20,14 @@ LOG = "Suite AI Log"
 
 DEFAULTS = {
 	"enabled": False,
-	"gateway_url": "http://suite-ai-1:4000",
-	"model": "suite-default",
+	"gateway_url": "http://suite-ai-1:3000",
+	"model": "gemini-3.5-flash",
 	"allow_user_byok": True,
 	"mcp_enabled": True,
 }
 
 _BYOK_BASES = {
+	"newapi": "http://suite-ai-1:3000/v1",
 	"openai": "https://api.openai.com/v1",
 	"anthropic": "https://api.anthropic.com/v1",
 	"google": "https://generativelanguage.googleapis.com/v1beta/openai",

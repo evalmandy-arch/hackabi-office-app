@@ -21,7 +21,7 @@
       </div>
     </header>
 
-    <div class="flex-1 space-y-3 overflow-y-auto px-4 py-3">
+    <div ref="transcript" class="flex-1 space-y-3 overflow-y-auto px-4 py-3">
       <div
         v-for="(message, index) in messages"
         :key="index"
@@ -32,14 +32,19 @@
           {{ message.role === 'user' ? 'You' : message.role === 'tool' ? 'Edit' : 'Assistant' }}
         </div>
         <template v-if="message.role === 'tool'">
-          <div v-for="(result, i) in message.results" :key="i" class="whitespace-pre-wrap">
-            {{ result.summary || result.output }}
+          <div
+            v-for="(result, i) in message.results"
+            :key="i"
+            class="whitespace-pre-wrap"
+            :class="result.isError ? 'text-ink-red-6' : 'text-ink-gray-7'"
+          >
+            {{ result.output }}
           </div>
         </template>
         <div v-else class="whitespace-pre-wrap">{{ message.text }}</div>
       </div>
 
-      <div v-if="busy && !messages.length" class="text-sm text-ink-gray-5">Starting the editor…</div>
+      <div v-if="busy" class="text-sm text-ink-gray-5">{{ messages.length ? 'Working…' : 'Starting the editor…' }}</div>
       <div v-if="error" class="text-sm text-ink-red-6">{{ error }}</div>
     </div>
 
@@ -58,21 +63,21 @@
 
     <div class="shrink-0 border-t border-outline-gray-1 p-3">
       <div v-if="!canWrite" class="mb-2 text-xs text-ink-gray-5">
-        You have view access. The assistant cannot edit this file.
+        You have view access. The assistant can answer questions but cannot edit this file.
       </div>
       <textarea
         v-model="draft"
         rows="3"
         class="w-full resize-none rounded border border-outline-gray-2 bg-surface-white p-2 text-sm text-ink-gray-9 outline-none focus:border-outline-gray-4"
         placeholder="Ask about this document, or ask for an edit…"
-        :disabled="busy || !canWrite"
+        :disabled="busy"
         @keydown.enter.exact.prevent="submit"
       />
       <div class="mt-2 flex items-center justify-between gap-2">
         <span class="text-xs text-ink-gray-5">Enter to send · Shift+Enter for a new line</span>
         <div class="flex items-center gap-2">
           <Button v-if="busy" variant="outline" @click="emit('stop')">Stop</Button>
-          <Button variant="solid" :disabled="busy || !draft.trim() || !canWrite" @click="submit">Send</Button>
+          <Button variant="solid" :disabled="busy || !draft.trim()" @click="submit">Send</Button>
         </div>
       </div>
     </div>
@@ -81,7 +86,7 @@
 
 <script setup lang="ts">
 import { Button } from 'frappe-ui'
-import { ref } from 'vue'
+import { nextTick, ref, watch } from 'vue'
 
 import type { AgentMessage } from '@/ai/agent-core/src'
 import type { PendingApproval } from '@/ai/useSuiteAgent'
@@ -106,6 +111,15 @@ const emit = defineEmits<{
 }>()
 
 const draft = ref('')
+const transcript = ref<HTMLElement | null>(null)
+
+function scrollToLatest() {
+  void nextTick(() => {
+    if (transcript.value) transcript.value.scrollTop = transcript.value.scrollHeight
+  })
+}
+
+watch(() => [props.messages.length, props.busy, Boolean(props.pending)], scrollToLatest)
 
 function submit() {
   const text = draft.value.trim()
