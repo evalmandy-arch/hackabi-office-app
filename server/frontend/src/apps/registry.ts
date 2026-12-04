@@ -25,6 +25,8 @@ import logoLockupLight from '@/assets/brand/logo-lockup-light.png'
 import writerLogo from '@/assets/app-logos/writer.svg'
 import pdfLogo from '@/assets/app-logos/pdf.svg'
 import aiLogo from '@/assets/app-logos/ai.svg'
+import signLogo from '@/assets/app-logos/sign.svg'
+import bookingLogo from '@/assets/app-logos/booking.svg'
 import { jmapUser, systemUser } from '@/boot/session'
 import { appEnabled, isDeskAdmin } from '@/apps/admin/access'
 
@@ -96,9 +98,9 @@ export const SUITE_EXTERNAL_APPS: SuiteApp[] = [
       { id: 'ai', name: 'AI', prefix: '/ai', href: aiHref, logo: aiLogo },
       { id: 'teams', name: 'Teams', prefix: '/g', href: '/g', logo: teamsLogo },
     { id: 'raven', name: 'Chat', prefix: '/raven', href: '/raven', logo: ravenLogo },
-  { id: 'sign', name: 'Sign', prefix: '/sign', href: '/sign', logo: pdfLogo },
+  { id: 'sign', name: 'Sign', prefix: '/sign', href: '/sign', logo: signLogo },
   // Tymeslot has no subpath support, so it runs on its own host.
-  { id: 'tymeslot', name: 'Booking', prefix: '/tymeslot', href: 'https://book.hackabi.com', logo: calendarLogo },
+  { id: 'tymeslot', name: 'Booking', prefix: '/tymeslot', href: 'https://book.hackabi.com', logo: bookingLogo },
     // Pinned upstream service, served by Traefik under a path on this site.
     // It has an Admin app-access switch like every other app.
 ]

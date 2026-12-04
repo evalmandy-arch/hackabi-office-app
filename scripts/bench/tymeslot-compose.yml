@@ -25,6 +25,17 @@ services:
       ALLOW_PRIVATE_IPS_FOR_CALENDAR: "true"
       # First admin was created at book.hackabi.com; public signup is closed.
       REGISTRATION_ENABLED: "false"
+      # Desk SSO (generic OIDC). Callback registered on Frappe:
+      # https://book.hackabi.com/auth/oauth/callback
+      ENABLE_OAUTH_AUTH: ${ENABLE_OAUTH_AUTH:-false}
+      OAUTH_CLIENT_ID: ${OAUTH_CLIENT_ID:-}
+      OAUTH_CLIENT_SECRET: ${OAUTH_CLIENT_SECRET:-}
+      OAUTH_PROVIDER_URL: ${OAUTH_PROVIDER_URL:-}
+      OAUTH_AUTHORIZE_URL: ${OAUTH_AUTHORIZE_URL:-}
+      OAUTH_TOKEN_URL: ${OAUTH_TOKEN_URL:-}
+      OAUTH_USERINFO_URL: ${OAUTH_USERINFO_URL:-}
+      OAUTH_SCOPE: ${OAUTH_SCOPE:-openid email profile}
+      PASSWORD_AUTH_ENABLED: ${PASSWORD_AUTH_ENABLED:-true}
     volumes:
       - tymeslot_data:/app/data
       - tymeslot_pg:/var/lib/postgresql/data

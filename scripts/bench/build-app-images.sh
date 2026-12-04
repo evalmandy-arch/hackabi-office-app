@@ -64,12 +64,31 @@ echo "== applying $PATCH =="
 git -C "$WORK/signudoc" apply --check "$PATCH"
 git -C "$WORK/signudoc" apply "$PATCH"
 
+# Host patch 3: Frappe signs OIDC tokens with HS256 and publishes no JWKS, so
+# Better Auth must not require a verified ID token. The access token is still
+# exchanged with Frappe over HTTPS and the userinfo claims decide the account.
+python3 - "$WORK/signudoc/src/lib/auth/server.ts" <<'PY'
+import sys
+from pathlib import Path
+p = Path(sys.argv[1])
+s = p.read_text(encoding="utf-8")
+old = "requireIdTokenVerification: true,"
+assert s.count(old) == 1, "SignuDoc auth provider config changed upstream"
+p.write_text(s.replace(old, "requireIdTokenVerification: false,"), encoding="utf-8")
+PY
+
 cat > "$WORK/signudoc/Dockerfile.hackabi" <<'DOCKER'
 FROM node:24-bookworm-slim AS build
 WORKDIR /app
 COPY package*.json ./
 RUN npm ci
 COPY . .
+# basePath has to be present at BUILD time: Next bakes chunk URLs into its
+# flight data and manifests then. Setting APP_BASE_PATH only at runtime makes
+# the browser load /_next/... (404) even though the HTML links to /sign/_next,
+# which leaves the app unhydrated.
+ARG APP_BASE_PATH=/sign
+ENV APP_BASE_PATH=${APP_BASE_PATH}
 RUN npm run build
 FROM node:24-bookworm-slim
 WORKDIR /app

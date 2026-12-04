@@ -239,6 +239,8 @@ override_doctype_class = {
 # Override whitelisted methods (mail)
 # ============================================================================
 override_whitelisted_methods = {
+    # OIDC: stable `sub` and explicit `email_verified` for external Suite apps.
+    "frappe.integrations.oauth2.openid_profile": "suite.suite_core.oauth.openid_profile",
     "frappe.core.doctype.user.user.update_password": "suite.mail.events.update_password",
     # Auth
     "mail.api.auth.validate": "suite.mail.api.auth.validate",

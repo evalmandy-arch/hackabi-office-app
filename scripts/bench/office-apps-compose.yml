@@ -58,6 +58,13 @@ services:
       SMTP_TLS: ${SMTP_TLS:-starttls}
       STORAGE_DRIVER: local
       STORAGE_LOCAL_DIR: /data/storage
+      # Desk SSO: SignuDoc's Better Auth OIDC provider. Callback is
+      # https://desk.hackabi.com/sign/api/auth/callback/sso.
+      SSO_ISSUER: ${SSO_ISSUER:-}
+      SSO_CLIENT_ID: ${SSO_CLIENT_ID:-}
+      SSO_CLIENT_SECRET: ${SSO_CLIENT_SECRET:-}
+      SSO_NAME: ${SSO_NAME:-Desk}
+      PASSWORD_SIGN_IN: ${PASSWORD_SIGN_IN:-}
       HOSTED_MODE: ""
       NODE_ENV: production
     volumes:
