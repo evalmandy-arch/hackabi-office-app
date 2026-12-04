@@ -104,10 +104,10 @@ replace("next.config.ts",
 # to the handler. Override the provider's callback to the public /sign path.
 replace("src/lib/auth/server.ts",
         "  return betterAuth({\n",
-        '  return betterAuth({\n    accountLinking: { enabled: true, trustedProviders: ["sso"] },\n', 1)
+        '  return betterAuth({\n    account: { accountLinking: { enabled: true, trustedProviders: ["sso"], disableImplicitLinking: false, requireLocalEmailVerified: false } },\n', 1)
 replace("src/lib/auth/server.ts",
         "                providerId: SSO_PROVIDER_ID,\n",
-        '                redirectURI: "https://desk.hackabi.com/sign/api/auth/callback/sso",\n                disableImplicitLinking: false,\n                providerId: SSO_PROVIDER_ID,\n', 1)
+        '                redirectURI: "https://desk.hackabi.com/sign/api/auth/callback/sso",\n                providerId: SSO_PROVIDER_ID,\n', 1)
 replace("src/lib/auth/client.ts",
         "createAuthClient()",
         'createAuthClient({ basePath: "/sign/api/auth" })', 1)
@@ -142,6 +142,8 @@ COPY . .
 ARG APP_BASE_PATH=/sign
 ENV APP_BASE_PATH=${APP_BASE_PATH}
 RUN npm run build
+# Build-only Turbopack cache; do not bake it into the runtime image.
+RUN rm -rf .next/cache
 FROM node:24-bookworm-slim
 WORKDIR /app
 ENV NODE_ENV=production
