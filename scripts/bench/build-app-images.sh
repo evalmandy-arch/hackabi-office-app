@@ -100,6 +100,23 @@ replace("next.config.ts",
         "    NEXT_PUBLIC_SIGNUDOC_VERSION: version,\n",
         '    NEXT_PUBLIC_SIGNUDOC_VERSION: version,\n    NEXT_PUBLIC_APP_BASE_PATH: process.env.APP_BASE_PATH || "",\n', 1)
 
+# Next's Link/router apply basePath, but window.location.assign does not.
+for rel, old, new in [
+    ("src/components/envelopes/prepare-live-shell.tsx",
+     "let redirectPath = `/envelopes/${envelopeId}/review`;",
+     'let redirectPath = `${process.env.NEXT_PUBLIC_APP_BASE_PATH || ""}/envelopes/${envelopeId}/review`;'),
+    ("src/components/envelopes/envelope-detail-shell.tsx",
+     "window.location.assign(`/envelopes/${encodeURIComponent(payload.id)}`);",
+     'window.location.assign(`${process.env.NEXT_PUBLIC_APP_BASE_PATH || ""}/envelopes/${encodeURIComponent(payload.id)}`);'),
+    ("src/components/envelopes/envelope-detail-shell.tsx",
+     'payload?.redirectPath ?? "/dashboard"',
+     'payload?.redirectPath ?? `${process.env.NEXT_PUBLIC_APP_BASE_PATH || ""}/dashboard`'),
+    ("src/components/setup/setup-shell.tsx",
+     'payload?.redirectTo ?? "/dashboard"',
+     'payload?.redirectTo ?? `${process.env.NEXT_PUBLIC_APP_BASE_PATH || ""}/dashboard`'),
+]:
+    replace(rel, old, new, 1)
+
 # Better Auth's own base stays at the site root; Next routes /sign/api/auth
 # to the handler. Override the provider's callback to the public /sign path.
 replace("src/lib/auth/server.ts",
