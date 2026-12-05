@@ -94,15 +94,35 @@ export async function getShellVersion(): Promise<string | null> {
  * treatment and one shared login session. Returns false in a browser so the
  * caller can fall back to `window.open`.
  *
- * The route is validated here and again on the native side: only paths on
- * this site may start a task, never an arbitrary URL.
+ * The destination is validated here and again on the native side: either a
+ * path on this site, or one of the Suite's own hosts (Booking). No arbitrary
+ * external URL can start a task.
  */
+/** Suite hosts that may open as their own in-app task, in addition to this origin. */
+const NATIVE_APP_HOSTS = ['book.hackabi.com']
+
+/** Validate and normalise the destination passed to the native task launcher. */
+function nativeTarget(route: string): string | null {
+  try {
+    // Relative paths are resolved natively against the packaged site origin.
+    if (route.startsWith('/') && !route.includes('://')) return route
+    const url = new URL(route)
+    if (url.protocol !== 'https:') return null
+    const host = url.hostname.toLowerCase()
+    if (host !== window.location.hostname.toLowerCase() && !NATIVE_APP_HOSTS.includes(host)) return null
+    return url.toString()
+  } catch {
+    return null
+  }
+}
+
 export function openNativeApp(options: OpenAppOptions): boolean {
-  if (!options.route.startsWith('/') || options.route.includes('://')) return false
+  const target = nativeTarget(options.route)
+  if (!target) return false
   const suite = plugin('SuiteNative')
   if (typeof suite?.openApp !== 'function') return false
   try {
-    void suite.openApp(options)
+    void suite.openApp({ ...options, route: target })
     return true
   } catch {
     return false

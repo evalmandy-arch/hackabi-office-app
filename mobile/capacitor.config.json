@@ -5,6 +5,7 @@
   "server": {
     "url": "https://desk.hackabi.com/suite",
     "cleartext": false,
+    "allowNavigation": ["https://desk.hackabi.com/*", "https://book.hackabi.com/*"],
     "androidScheme": "https",
     "errorPath": "index.html"
   },

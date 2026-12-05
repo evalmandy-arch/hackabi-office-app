@@ -43,6 +43,8 @@ import java.util.Locale;
 public class SuiteNativePlugin extends Plugin {
 
     private static final String FALLBACK_BASE = "https://desk.hackabi.com";
+    /** Suite hosts allowed to open as their own in-app task. */
+    private static final String BOOKING_HOST = "book.hackabi.com";
     private String resolvedOrigin;
 
     /** The origin this package is configured to serve (per flavor, via capacitor.config.json). */
@@ -167,21 +169,44 @@ public class SuiteNativePlugin extends Plugin {
      *   app-shaped destination — the user minimises, switches between and
      *   co-uses them concurrently.
      *
-     * Validation mirrors the web rule: a single path segment, whole host is
-     * this origin's, no scheme, no credentials, no arbitrary classes.
+     * Validation mirrors the web rule: the destination is either a path on
+     * this site's origin or an absolute URL on one of the Suite's own hosts
+     * (desk or book), over https, with no credentials or custom port.
      */
     @PluginMethod
     public void openApp(PluginCall call) {
         String route = call.getString("route");
         String title = call.getString("title", "Home Office");
-        if (route == null || route.isEmpty() || route.length() > 4096
-                || !route.startsWith("/") || route.indexOf(':') >= 0) {
-            call.reject("route must be a path on this site");
+        if (route == null || route.isEmpty() || route.length() > 4096) {
+            call.reject("route must be a Suite destination");
+            return;
+        }
+        String target;
+        Uri parsed = Uri.parse(route);
+        String scheme = parsed.getScheme();
+        String host = parsed.getHost();
+        String ownHost = Uri.parse(origin()).getHost();
+        if ("https".equalsIgnoreCase(scheme) && host != null) {
+            String lower = host.toLowerCase(Locale.ROOT);
+            if (!lower.equals(ownHost == null ? "" : ownHost.toLowerCase(Locale.ROOT))
+                    && !lower.equals(BOOKING_HOST)) {
+                call.reject("host is not part of this Suite");
+                return;
+            }
+            if (parsed.getUserInfo() != null || parsed.getPort() >= 0) {
+                call.reject("unexpected URL credentials or port");
+                return;
+            }
+            target = parsed.toString();
+        } else if (route.startsWith("/") && route.indexOf(':') < 0) {
+            target = origin() + route;
+        } else {
+            call.reject("route must be a Suite destination");
             return;
         }
         Intent intent = new Intent(getContext(), AppTaskActivity.class);
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_MULTIPLE_TASK);
-        intent.putExtra(AppTaskActivity.EXTRA_URL, origin() + route);
+        intent.putExtra(AppTaskActivity.EXTRA_URL, target);
         intent.putExtra(AppTaskActivity.EXTRA_TITLE,
                 title == null || title.isEmpty() ? "Home Office" : title);
         getContext().startActivity(intent);
