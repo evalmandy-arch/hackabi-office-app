@@ -258,6 +258,26 @@ replace("src/components/envelopes/upload-shell.tsx",
         "      <UploadShellLayout",
         '      <DrivePdfPicker disabled={isCreatingDraft} onPick={(file) => handleFileSelection(file)} />\n      <UploadShellLayout', 1)
 
+# Host patch 6: the launcher opens /sign?auto=1. Auto-start SSO there so a
+# signed-in Suite user lands in SignuDoc without a second login prompt.
+replace("src/components/auth/sso-button.tsx",
+        'import { useState } from "react";',
+        'import { useEffect, useRef, useState } from "react";', 1)
+replace("src/components/auth/sso-button.tsx",
+        "  const [isBusy, setIsBusy] = useState(false);\n",
+        "  const [isBusy, setIsBusy] = useState(false);\n  const autoStarted = useRef(false);\n", 1)
+replace("src/components/auth/sso-button.tsx",
+        "  return (\n    <ShellButton",
+        '''  useEffect(() => {
+    if (autoStarted.current) return
+    if (new URLSearchParams(window.location.search).get("auto") !== "1") return
+    autoStarted.current = true
+    void start()
+  }, [])
+
+  return (
+    <ShellButton''', 1)
+
 # Next's basePath does not rewrite string literals, so every client fetch path
 # and static asset base must carry /sign itself.
 for p in (root / "src/components").rglob("*.tsx"):

@@ -98,9 +98,10 @@ export const SUITE_EXTERNAL_APPS: SuiteApp[] = [
       { id: 'ai', name: 'AI', prefix: '/ai', href: aiHref, logo: aiLogo },
       { id: 'teams', name: 'Teams', prefix: '/g', href: '/g', logo: teamsLogo },
     { id: 'raven', name: 'Chat', prefix: '/raven', href: '/raven', logo: ravenLogo },
-  { id: 'sign', name: 'Sign', prefix: '/sign', href: '/sign', logo: signLogo },
-  // Tymeslot has no subpath support, so it runs on its own host.
-  { id: 'tymeslot', name: 'Booking', prefix: '/tymeslot', href: 'https://book.hackabi.com', logo: bookingLogo },
+  { id: 'sign', name: 'Sign', prefix: '/sign', href: '/sign?auto=1', logo: signLogo },
+  // Tymeslot has no subpath support, so it runs on its own host. Starting at
+  // /auth/oauth begins Desk SSO immediately, so there is no second login page.
+  { id: 'tymeslot', name: 'Booking', prefix: '/tymeslot', href: 'https://book.hackabi.com/auth/oauth', logo: bookingLogo },
     // Pinned upstream service, served by Traefik under a path on this site.
     // It has an Admin app-access switch like every other app.
 ]
