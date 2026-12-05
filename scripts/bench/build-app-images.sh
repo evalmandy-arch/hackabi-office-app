@@ -149,9 +149,119 @@ client_files = [
     "src/components/settings/settings-shell.tsx",
     "src/components/settings/sessions-panel.tsx",
 ]
+# Host patch 5: the upload page gains a Drive picker alongside the device
+# picker, like the other WASM editors. It reads the signed-in Frappe session
+# (same origin, /api/method) and hands the file to SignuDoc's normal upload
+# path, so validation, preview and signing are unchanged.
+(root / "src/components/envelopes/drive-pdf-picker.tsx").write_text(r'''"use client";
+
+import { useEffect, useState } from "react";
+
+type DriveRow = {
+  name: string;
+  file_name: string;
+  file_size?: number | string;
+  modified?: string;
+};
+
+const BASE = "/api/method/suite.drive.api";
+
+export function DrivePdfPicker({
+  disabled,
+  onPick,
+}: {
+  disabled?: boolean;
+  onPick: (file: File) => void;
+}) {
+  const [rows, setRows] = useState<DriveRow[]>([]);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState("");
+
+  useEffect(() => {
+    let alive = true;
+    void fetch(`${BASE}/office.list_files?kind=pdf&limit=100`, {
+      credentials: "same-origin",
+    })
+      .then(async (response) => {
+        if (!response.ok) throw new Error("Drive is unavailable.");
+        const payload = (await response.json()) as { message?: DriveRow[] };
+        if (alive) setRows(payload.message ?? []);
+      })
+      .catch(() => {
+        if (alive) setError("Could not list your Drive PDFs.");
+      });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  async function choose(row: DriveRow) {
+    if (disabled || busy) return;
+    setBusy(row.name);
+    setError("");
+    try {
+      const response = await fetch(
+        `${BASE}/files.get_file_content?entity_name=${encodeURIComponent(row.name)}`,
+        { credentials: "same-origin" },
+      );
+      if (!response.ok) throw new Error("Download failed.");
+      const blob = await response.blob();
+      if (!row.file_name.toLowerCase().endsWith(".pdf")) {
+        throw new Error("That file is not a PDF.");
+      }
+      onPick(new File([blob], row.file_name, { type: "application/pdf" }));
+    } catch {
+      setError("Could not open that PDF from Drive.");
+    } finally {
+      setBusy("");
+    }
+  }
+
+  return (
+    <section
+      aria-label="Open from Drive"
+      className="mb-4 rounded-lg border border-outline-gray-2 p-3"
+    >
+      <div className="mb-2 text-sm font-medium">Open from Drive</div>
+      {error ? <p className="mb-2 text-xs text-red-600">{error}</p> : null}
+      {rows.length === 0 && !error ? (
+        <p className="text-xs text-gray-500">No PDFs in Drive yet.</p>
+      ) : (
+        <ul className="max-h-48 space-y-1 overflow-y-auto">
+          {rows.map((row) => (
+            <li key={row.name}>
+              <button
+                type="button"
+                disabled={disabled || Boolean(busy)}
+                onClick={() => void choose(row)}
+                className="flex w-full items-center justify-between gap-3 rounded px-2 py-1.5 text-left text-sm hover:bg-gray-100 disabled:opacity-50"
+              >
+                <span className="min-w-0 truncate">{row.file_name}</span>
+                <span className="shrink-0 text-xs text-gray-500">
+                  {busy === row.name ? "Opening…" : "Open"}
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+''', encoding="utf-8")
+
+replace("src/components/envelopes/upload-shell.tsx",
+        'import { FieldShell, ShellButton } from "@/components/shared/form-shell";',
+        'import { DrivePdfPicker } from "@/components/envelopes/drive-pdf-picker";\nimport { FieldShell, ShellButton } from "@/components/shared/form-shell";', 1)
+replace("src/components/envelopes/upload-shell.tsx",
+        "      <UploadShellLayout",
+        '      <DrivePdfPicker disabled={isCreatingDraft} onPick={(file) => handleFileSelection(file)} />\n      <UploadShellLayout', 1)
+
 # Next's basePath does not rewrite string literals, so every client fetch path
 # and static asset base must carry /sign itself.
 for p in (root / "src/components").rglob("*.tsx"):
+    if p.name == "drive-pdf-picker.tsx":
+        continue
     s = p.read_text(encoding="utf-8")
     updated = s.replace('"/api/', '"/sign/api/').replace('`/api/', '`/sign/api/')
     if updated != s:
