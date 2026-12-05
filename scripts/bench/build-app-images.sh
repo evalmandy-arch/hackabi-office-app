@@ -164,7 +164,8 @@ type DriveRow = {
   modified?: string;
 };
 
-const BASE = "/api/method/suite.drive.api";
+const LIST_URL = "/api/method/suite.drive.api.office.list_files";
+const CONTENT_URL = "/api/method/suite.drive.api.files.get_file_content";
 
 export function DrivePdfPicker({
   disabled,
@@ -179,7 +180,7 @@ export function DrivePdfPicker({
 
   useEffect(() => {
     let alive = true;
-    void fetch(`${BASE}/office.list_files?kind=pdf&limit=100`, {
+    void fetch(`${LIST_URL}?kind=pdf&limit=100`, {
       credentials: "same-origin",
     })
       .then(async (response) => {
@@ -201,7 +202,7 @@ export function DrivePdfPicker({
     setError("");
     try {
       const response = await fetch(
-        `${BASE}/files.get_file_content?entity_name=${encodeURIComponent(row.name)}`,
+        `${CONTENT_URL}?entity_name=${encodeURIComponent(row.name)}`,
         { credentials: "same-origin" },
       );
       if (!response.ok) throw new Error("Download failed.");
