@@ -487,8 +487,33 @@ function applyFilePage() {
   }
 }
 
-/** Present's Open page is a Browse row above a Recent list. Build that exact
- *  DOM with Drive's documents, so the three editors share one flow. */
+/** OpenCalc's `driveIcon`, reproduced here because the host cannot import a
+ *  private function from `hosts/opencalc/editor-host.js`. The sprite id is the
+ *  only difference between a rail icon and a file-row icon. */
+function openPageIcon(doc: Document, id: string): SVGElement {
+  const svg = doc.createElementNS('http://www.w3.org/2000/svg', 'svg')
+  svg.setAttribute('viewBox', '0 0 20 20')
+  svg.setAttribute('width', '20')
+  svg.setAttribute('height', '20')
+  svg.setAttribute('aria-hidden', 'true')
+  svg.setAttribute('class', 'rb-ico')
+  const use = doc.createElementNS('http://www.w3.org/2000/svg', 'use')
+  use.setAttribute('href', `#fi-${id}`)
+  svg.appendChild(use)
+  return svg
+}
+
+/** Drive's byte count in the engine's own size vocabulary (OpenCalc's
+ *  `sizeText`), so a recent row reads the same in Writer and Sheets. */
+function formatSize(bytes?: number): string {
+  const size = Number(bytes) || 0
+  if (size < 1024) return `${size} B`
+  if (size < 1024 * 1024) return `${Math.round(size / 1024)} KB`
+  return `${(size / (1024 * 1024)).toFixed(1)} MB`
+}
+
+/** One row in the Open page. `icon` is a sprite id (`folder_open`, `grid`),
+ *  exactly as OpenCalc's `driveRow` names it. */
 function openPageRow(
   doc: Document,
   icon: string,
@@ -499,10 +524,6 @@ function openPageRow(
   const button = doc.createElement('button')
   button.type = 'button'
   button.className = 'rb-page-item suite-drive-row'
-  const mark = doc.createElement('span')
-  mark.className = 'rb-item-icon'
-  mark.setAttribute('aria-hidden', 'true')
-  mark.textContent = icon
   const text = doc.createElement('span')
   text.className = 'rb-item-text'
   const name = doc.createElement('span')
@@ -512,7 +533,7 @@ function openPageRow(
   detail.className = 'rb-item-desc'
   detail.textContent = desc
   text.append(name, detail)
-  button.append(mark, text)
+  button.append(openPageIcon(doc, icon), text)
   button.addEventListener('click', onClick)
   return button
 }
@@ -521,7 +542,6 @@ function renderPresentOpenPage(
   doc: Document,
   page: HTMLElement,
   onOpen: (entry: DriveEntry) => void,
-  onBrowse: () => void,
   onDevice: () => void,
 ): void {
   page.replaceChildren()
@@ -533,11 +553,10 @@ function renderPresentOpenPage(
   section.id = 'suite-drive-open'
   section.className = 'rb-section'
 
+  // Sheets' Open page has exactly one row above Recent: the device row. A
+  // separate Browse row duplicated the Recent list and is gone.
   const actions = doc.createElement('div')
   actions.className = 'rb-page-list'
-  actions.appendChild(
-    openPageRow(doc, 'folder_open', 'Browse', 'Open a Word document (.docx) from Drive.', onBrowse),
-  )
   actions.appendChild(
     openPageRow(doc, 'folder_open', 'Open from this device', 'Add a Word document to Drive and open it.', onDevice),
   )
@@ -554,9 +573,9 @@ function renderPresentOpenPage(
     list.appendChild(
       openPageRow(
         doc,
-        'article',
+        'grid',
         file.file_name || file.name || 'Untitled',
-        file.modified || 'In Drive',
+        formatSize(file.file_size),
         () => onOpen(file),
       ),
     )
@@ -570,6 +589,102 @@ function renderPresentOpenPage(
   }
   section.appendChild(list)
   page.append(title, section)
+}
+
+/** The engine ships its backstage CSS inside a built asset, not in this repo,
+ *  so the host supplies the few measurements that must agree with Sheets:
+ *  the rail column, the page padding, the row box and the title/label scale.
+ *  Both selectors are covered because Present's markup is `.rb-*` while
+ *  OpenDoc's own File page is `.file-page-*`. */
+const OPEN_PAGE_STYLE_ID = 'suite-drive-open-style'
+const OPEN_PAGE_STYLE = `
+/* Left rail: the same 15.75rem column the sibling backstages use. */
+.rb-backstage .rb-rail,
+.file-page-inner {
+  flex: 0 0 15.75rem;
+  width: 15.75rem;
+}
+/* File dock: same inner padding and readable measure as Sheets. */
+.rb-backstage .rb-pane,
+.file-page-detail {
+  box-sizing: border-box;
+  padding: 1.5rem 2rem;
+}
+.rb-page {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 48rem;
+}
+.rb-page-title {
+  margin: 0 0 1.5rem;
+  font-size: 1.75rem;
+  font-weight: 600;
+  line-height: 1.2;
+}
+.rb-section-title {
+  margin: 1.25rem 0 0.5rem;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: #5f6364;
+}
+.rb-page-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+/* One full-width enclosed row per file, with a 52px floor so the device row
+   and the recent rows have the same height as Sheets'. */
+.rb-page-item.suite-drive-row {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 3.25rem;
+  padding: 0.625rem 1rem;
+  border: 1px solid #d6dedb;
+  border-radius: 0.375rem;
+  background: #ffffff;
+  color: #1f1f1f;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.rb-page-item.suite-drive-row:hover {
+  background: #f5f8f6;
+  border-color: #0b6b3a;
+}
+.rb-page-item.suite-drive-row .rb-ico {
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+  color: #0b6b3a;
+}
+.rb-page-item.suite-drive-row .rb-item-text {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  min-width: 0;
+}
+.rb-page-item.suite-drive-row .rb-item-label {
+  overflow: hidden;
+  color: #1f1f1f;
+  font-size: 0.875rem;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rb-page-item.suite-drive-row .rb-item-desc {
+  color: #5f6364;
+  font-size: 0.75rem;
+}
+`
+function ensureOpenPageStyle(doc: Document): void {
+  if (doc.getElementById(OPEN_PAGE_STYLE_ID)) return
+  const style = doc.createElement('style')
+  style.id = OPEN_PAGE_STYLE_ID
+  style.textContent = OPEN_PAGE_STYLE
+  ;(doc.head || doc.documentElement).appendChild(style)
 }
 
 /**
@@ -587,6 +702,7 @@ function injectDriveIntoOpenPane() {
   // why New document appeared to do nothing.
   if (!drivePaneRequested) return
   try {
+    ensureOpenPageStyle(doc)
     const pane = doc.querySelector('.rb-pane') as HTMLElement | null
     let page: HTMLElement | null = null
     if (pane) {
@@ -612,7 +728,6 @@ function injectDriveIntoOpenPane() {
       doc,
       page,
       (entry) => openDriveEntry(entry),
-      () => { void loadDriveFiles().then(() => injectDriveIntoOpenPane()) },
       () => deviceInput.value?.click(),
     )
   } catch {

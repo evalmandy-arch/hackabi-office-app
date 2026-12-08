@@ -189,15 +189,29 @@ describe('OpenDocDocumentOffice landing Drive list', () => {
     expect(doc.querySelector('.rb-page-title')?.textContent).toBe('Open')
     const rows = [...doc.querySelectorAll('#suite-drive-open button')]
     expect(rows.map((button) => button.querySelector('.rb-item-label')?.textContent)).toEqual([
-      'Browse',
       'Open from this device',
       'Alpha.docx',
       'Beta.docx',
     ])
+    // Sheets' sprite icons, not Writer's old text ligatures.
+    expect(rows.map((button) => button.querySelector('use')?.getAttribute('href'))).toEqual([
+      '#fi-folder_open',
+      '#fi-grid',
+      '#fi-grid',
+    ])
+    expect(rows.map((button) => button.querySelector('.rb-item-desc')?.textContent)).toEqual([
+      'Add a Word document to Drive and open it.',
+      '12 B',
+      '20 B',
+    ])
+    // The host supplies the measurements the engine CSS does not expose.
+    const style = doc.getElementById('suite-drive-open-style')
+    expect(style?.textContent).toContain('.rb-page-item.suite-drive-row')
+    expect(style?.textContent).toContain('15.75rem')
     const newButton = doc.querySelector('[data-rail="new"]') as HTMLButtonElement
     expect(newButton).toBeTruthy()
 
-    rows[2].click()
+    rows[1].click()
     expect(mocks.push).toHaveBeenCalledWith({
       name: 'writer-docx',
       params: { id: 'A-1', slug: 'Alpha' },
@@ -232,7 +246,7 @@ describe('OpenDocDocumentOffice landing Drive list', () => {
       [...detail.querySelectorAll('#suite-drive-open button')].map(
         (b) => b.querySelector('.rb-item-label')?.textContent,
       ),
-    ).toEqual(['Browse', 'Open from this device', 'Alpha.docx', 'Beta.docx'])
+    ).toEqual(['Open from this device', 'Alpha.docx', 'Beta.docx'])
     expect(back.style.display).toBe('none')
 
     app.unmount()
@@ -264,14 +278,14 @@ describe('OpenDocDocumentOffice document route', () => {
     expect((doc.getElementById('filePageBack') as HTMLElement).style.display).toBe('')
 
     ;(doc.querySelector('[data-rail="file.open"]') as HTMLElement).click()
-    await vi.waitFor(() => expect(doc.querySelectorAll('#suite-drive-open button')).toHaveLength(4))
+    await vi.waitFor(() => expect(doc.querySelectorAll('#suite-drive-open button')).toHaveLength(3))
     const rows = [...doc.querySelectorAll('#suite-drive-open button')]
     expect(rows.map((b) => b.querySelector('.rb-item-label')?.textContent)).toEqual([
-      'Browse', 'Open from this device', 'Alpha.docx', 'Beta.docx',
+      'Open from this device', 'Alpha.docx', 'Beta.docx',
     ])
     expect(mocks.push).not.toHaveBeenCalled()
 
-    rows[2].click()
+    rows[1].click()
     expect(mocks.push).toHaveBeenCalledWith({
       name: 'writer-docx', params: { id: 'A-1', slug: 'Alpha' },
     })
