@@ -131,11 +131,6 @@ const routes: RouteRecordRaw[] = [
     redirect: '/pdf',
   },
   {
-    // Signing now lives in the PDF app's pdfcraft workbench.
-    path: '/sign',
-    redirect: '/pdf',
-  },
-  {
     path: '/suite',
     name: 'suite-launcher',
     component: () => import('@/shell/LauncherView.vue'),

@@ -16,6 +16,7 @@ export const routes: RouteRecordRaw[] = [
     name: 'sheets-open-calc',
     component: () => import('@/apps/sheets/pages/OpenCalcSheet.vue'),
     props: true,
+    meta: { documentPage: true, allowGuest: true },
   },
   { path: 'new', redirect: { name: 'sheets-home' } },
   {

@@ -235,6 +235,7 @@ import { Button, Dialog, Spinner, Switch, call, toast, usePageMeta } from 'frapp
 import { Pencil, Plus, RefreshCw, Trash2 } from 'lucide-vue-next'
 
 import { appPageMeta } from '@/utils/documentTitle'
+import { SUITE_APPS, SUITE_EXTERNAL_APPS } from '@/apps/registry'
 import SuiteLogo from '@/components/SuiteLogo.vue'
 import AccountDialog from '@/apps/admin/components/AccountDialog.vue'
 
@@ -323,8 +324,8 @@ async function load() {
 	}
 }
 
-function serviceLogo(_id: string): string {
-	return ''
+function serviceLogo(id: string): string {
+  return [...SUITE_APPS, ...SUITE_EXTERNAL_APPS].find((app) => app.id === id)?.logo || ''
 }
 
 function statusClass(status: AppService['status']): string {

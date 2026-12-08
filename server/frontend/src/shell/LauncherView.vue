@@ -49,7 +49,7 @@
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 
-import { getLauncherApps } from '@/apps/registry'
+import { getLauncherApps, appAvailable } from '@/apps/registry'
 import { appEnabled, ensureAccess } from '@/apps/admin/access'
 import { openApp } from '@/composables/useAppSwitcher'
 import { getShellVersion } from '@/utils/native'
@@ -181,7 +181,7 @@ const unregisterPaletteGroups = root.registerPaletteGroups('suite-launcher', () 
       },
     ].filter((command) => {
       const appId = paletteCommandApps[command.id]
-      return !appId || appEnabled(appId)
+      return !appId || (appEnabled(appId) && appAvailable(appId))
     }),
   },
 ])

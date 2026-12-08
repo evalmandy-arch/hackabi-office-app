@@ -26,10 +26,10 @@ services:
       # Registration must stay on so Frappe SSO can provision accounts. The
       # only sign-in method is SSO (PASSWORD_AUTH_ENABLED below), so there is
       # no public password sign-up.
-      REGISTRATION_ENABLED: ${REGISTRATION_ENABLED:-false}
+      REGISTRATION_ENABLED: ${REGISTRATION_ENABLED:-true}
       # Desk SSO (generic OIDC). Callback registered on Frappe:
       # https://book.hackabi.com/auth/oauth/callback
-      ENABLE_OAUTH_AUTH: ${ENABLE_OAUTH_AUTH:-false}
+      ENABLE_OAUTH_AUTH: ${ENABLE_OAUTH_AUTH:-true}
       OAUTH_CLIENT_ID: ${OAUTH_CLIENT_ID:-}
       OAUTH_CLIENT_SECRET: ${OAUTH_CLIENT_SECRET:-}
       OAUTH_PROVIDER_URL: ${OAUTH_PROVIDER_URL:-}
@@ -37,7 +37,7 @@ services:
       OAUTH_TOKEN_URL: ${OAUTH_TOKEN_URL:-}
       OAUTH_USERINFO_URL: ${OAUTH_USERINFO_URL:-}
       OAUTH_SCOPE: ${OAUTH_SCOPE:-openid email profile}
-      PASSWORD_AUTH_ENABLED: ${PASSWORD_AUTH_ENABLED:-true}
+      PASSWORD_AUTH_ENABLED: ${PASSWORD_AUTH_ENABLED:-false}
     volumes:
       - tymeslot_data:/app/data
       - tymeslot_pg:/var/lib/postgresql/data

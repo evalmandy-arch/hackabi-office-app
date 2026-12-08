@@ -57,6 +57,11 @@ async function withStore(name, mode, run) {
   })
 }
 
+function userScope(): string {
+  const user = /(?:^|;\s*)user_id=([^;]+)/.exec(document.cookie)?.[1] || 'guest'
+  return `${window.location.host}:${decodeURIComponent(user).replace(/^"|"$/g, '')}`
+}
+
 export function cacheKey(method, params) {
   const sorted = Object.keys(params || {})
     .sort()
@@ -64,7 +69,7 @@ export function cacheKey(method, params) {
       acc[key] = params[key]
       return acc
     }, {})
-  return `${method}:${JSON.stringify(sorted)}`
+  return `${userScope()}:${method}:${JSON.stringify(sorted)}`
 }
 
 export async function cacheRead(key) {

@@ -72,20 +72,24 @@ async function trimDocuments(): Promise<void> {
     .forEach((entry) => void del(entry.key, docs))
 }
 
+function saveKey(id: string): string {
+  return `${scope()}:${id}`
+}
+
 export async function enqueueSave(save: QueuedSave): Promise<void> {
-  await set(save.id, save, saves)
+  await set(saveKey(save.id), save, saves)
 }
 
 export async function queuedSaves(): Promise<QueuedSave[]> {
   const all = await keys(saves)
   const entries = await Promise.all(all.map((id) => get<QueuedSave>(id, saves)))
-  return entries
-    .filter((entry): entry is QueuedSave => !!entry)
+  return (entries as QueuedSave[])
+    .filter((entry) => !!entry && entry.id)
     .sort((a, b) => a.createdAt - b.createdAt)
 }
 
 export async function removeQueuedSave(id: string): Promise<void> {
-  await del(id, saves)
+  await del(saveKey(id), saves)
 }
 
 export async function persistStorage(): Promise<void> {

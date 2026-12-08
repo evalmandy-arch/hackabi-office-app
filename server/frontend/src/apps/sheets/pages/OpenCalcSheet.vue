@@ -52,11 +52,13 @@
 <script setup lang="ts">
 import { Button } from 'frappe-ui'
 import { onBeforeUnmount, onMounted, ref } from 'vue'
+import { onBeforeRouteLeave } from 'vue-router'
 
 import EditorAiHost from '@/components/office/EditorAiHost.vue'
 import EditorLoading from '@/components/office/EditorLoading.vue'
 import OfflineStatus from '@/components/office/OfflineStatus.vue'
 import { useOfficeEngine } from '@/utils/officeEngine'
+import { confirmLeave } from '@/utils/confirmLeave'
 
 /**
  * An XLSX workbook opened with OpenCalc — CasualOffice's Rust/WASM engine,
@@ -89,6 +91,7 @@ const {
   loading,
   error,
   conflict,
+  dirty,
   notice,
   offlineQueued,
   syncQueue,
@@ -118,6 +121,8 @@ const {
   },
   frameEl,
 )
+
+onBeforeRouteLeave(async () => !dirty.value || confirmLeave())
 
 onMounted(() => {
   mount()

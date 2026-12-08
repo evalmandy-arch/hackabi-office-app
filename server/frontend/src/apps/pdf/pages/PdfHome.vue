@@ -158,8 +158,8 @@ async function onSave(event: Event): Promise<void> {
 }
 
 async function syncQueue(): Promise<void> {
-  if (!navigator.onLine) return
-  const pending = (await queuedSaves()).filter((item) => item.fileId === (deepLinkFile || item.fileId))
+  if (!navigator.onLine || !deepLinkFile) return
+  const pending = (await queuedSaves()).filter((item) => item.fileId === deepLinkFile)
   for (const item of pending) {
     try {
       const result = (await call('suite.suite_core.api.pdf.save_bytes', {

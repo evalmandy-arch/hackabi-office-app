@@ -42,7 +42,7 @@ export const routes: RouteRecordRaw[] = [
         name: 'writer-docx',
         component: () => import('@/apps/writer/pages/OpenDocDocumentOffice.vue'),
         props: true,
-        meta: { documentPage: true },
+        meta: { documentPage: true, allowGuest: true },
       },
     ],
   },

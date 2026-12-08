@@ -47,14 +47,18 @@ def psql(query: str) -> str:
 
 
 def encrypt(email: str, password: str) -> tuple[str, str]:
-    run([
-        "docker", "exec", "-i", "-u", "0", TYMESLOT, "sh", "-c",
-        f"cat > {CRED_FILE}",
-    ], input_text=f"{email}\n{password}\n")
-    out = run([
-        "docker", "exec", TYMESLOT, "/app/bin/tymeslot", "rpc",
-        f'Code.require_file("{ENCRYPT_SCRIPT}")',
-    ])
+    try:
+        run([
+            "docker", "exec", "-i", "-u", "0", TYMESLOT, "sh", "-c",
+            f"cat > {CRED_FILE}",
+        ], input_text=f"{email}\n{password}\n")
+        out = run([
+            "docker", "exec", TYMESLOT, "/app/bin/tymeslot", "rpc",
+            f'Code.require_file("{ENCRYPT_SCRIPT}")',
+        ])
+    finally:
+        # Never leave a plaintext mailbox password in the Tymeslot data volume.
+        run(["docker", "exec", "-u", "0", TYMESLOT, "rm", "-f", CRED_FILE])
     lines = [line.strip() for line in out.splitlines() if line.strip() and not line.startswith("06:")]
     if len(lines) < 2:
         raise RuntimeError(f"encryption failed for {email}: {out[-300:]}")

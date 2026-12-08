@@ -24,6 +24,7 @@ export const routes: RouteRecordRaw[] = [
     name: 'slides-open-present',
     component: () => import('@/apps/slides/pages/OpenPresentDeck.vue'),
     props: true,
+    meta: { documentPage: true, allowGuest: true },
   },
   { path: 'presentation/new', redirect: { name: 'slides-home' } },
   {

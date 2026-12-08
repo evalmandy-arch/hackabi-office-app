@@ -43,3 +43,13 @@ server/dist-editors/
 ## It is a sideload-only key for one phone, kept in this private repo.
 *.keystore
 keystore.properties
+
+## Local secrets / runtime data
+.env
+.env.*
+!.env.*.example
+scripts/bench/newapi-data/
+scripts/bench/.env.ai
+scripts/bench/.env.apps
+scripts/bench/.env.tymeslot
+tc_creds.txt
