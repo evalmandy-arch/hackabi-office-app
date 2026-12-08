@@ -57,7 +57,7 @@ async function withStore(name, mode, run) {
   })
 }
 
-function userScope(): string {
+function userScope() {
   const user = /(?:^|;\s*)user_id=([^;]+)/.exec(document.cookie)?.[1] || 'guest'
   return `${window.location.host}:${decodeURIComponent(user).replace(/^"|"$/g, '')}`
 }
