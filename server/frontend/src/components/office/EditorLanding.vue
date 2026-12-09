@@ -128,11 +128,18 @@ function formatSize(bytes?: number): string {
 /** One row, one enclosed box: the engine's `.rb-page-item.suite-drive-row`
  *  supplies the border and radius in Present, but OpenDoc's own sheet
  *  overrides that rule inside `#filePageDetail`. Restore just those two
- *  properties (and the green icon) there rather than adding a second rail. */
+ *  properties (and the blue icon) there rather than adding a second rail.
+ *  The rail treatment copies Present's pigmentation (accent at 76% over white,
+ *  white labels, a darkened current row) but is scoped to OpenDoc's
+ *  `.file-page-inner`, so Present's own rail keeps its colour. */
+const OPEN_BLUE = '#315d86'
 const DRIVE_STYLE_ID = 'suite-drive-open-style'
 const DRIVE_STYLE = `
+:root {
+  --suite-open-blue: ${OPEN_BLUE};
+}
 .rb-page-item.suite-drive-row .rb-ico {
-  color: #0b6b3a !important;
+  color: var(--suite-open-blue) !important;
   width: 1.25rem;
   height: 1.25rem;
 }
@@ -141,6 +148,20 @@ const DRIVE_STYLE = `
   border: 1px solid var(--line-strong, #d6dedb);
   border-radius: 0.375rem;
   background: var(--surface, #ffffff);
+}
+.file-page-inner {
+  background: color-mix(in srgb, var(--suite-open-blue) 76%, #ffffff);
+  color: #ffffff;
+}
+.file-page-inner .file-page-item {
+  color: #ffffff;
+}
+.file-page-inner .file-page-item:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.12);
+}
+.file-page-inner .file-page-item[aria-current="true"] {
+  background: rgba(0, 0, 0, 0.18);
+  color: #ffffff;
 }
 `
 function ensureDriveStyle(doc: Document): void {
@@ -168,11 +189,23 @@ function openPageRow(
   mark.setAttribute('aria-hidden', 'true')
   mark.setAttribute('class', 'rb-ico')
   // Present's engine page has a CSP that blocks injected <style> tags, so the
-  // reference green has to be set on the element itself.
-  mark.style.color = '#0b6b3a'
-  const use = doc.createElementNS('http://www.w3.org/2000/svg', 'use')
-  use.setAttribute('href', `#fi-${icon}`)
-  mark.appendChild(use)
+  // reference blue has to be set on the element itself.
+  mark.style.color = OPEN_BLUE
+  if (icon === 'folder') {
+    // The sprite has no plain closed-folder symbol, and the device row must
+    // show a folder, not `folder_open`.
+    const path = doc.createElementNS('http://www.w3.org/2000/svg', 'path')
+    path.setAttribute(
+      'd',
+      'M2.5 5.5A1.5 1.5 0 0 1 4 4h3.09c.4 0 .78.16 1.06.44L9.7 6h6.8A1.5 1.5 0 0 1 18 7.5v7a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 2 14.5z',
+    )
+    path.setAttribute('fill', 'currentColor')
+    mark.appendChild(path)
+  } else {
+    const use = doc.createElementNS('http://www.w3.org/2000/svg', 'use')
+    use.setAttribute('href', `#fi-${icon}`)
+    mark.appendChild(use)
+  }
   const text = doc.createElement('span')
   text.className = 'rb-item-text'
   const name = doc.createElement('span')
@@ -232,7 +265,7 @@ function renderOpenPage(doc: Document, page: HTMLElement): void {
   actions.className = 'rb-page-list'
   actions.appendChild(openPageRow(
     doc,
-    props.fileIcon,
+    'folder',
     'Open from this device',
     `Add a ${props.noun} to Drive and open it.`,
     () => deviceInput.value?.click(),

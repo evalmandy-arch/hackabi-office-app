@@ -193,9 +193,12 @@ describe('OpenDocDocumentOffice landing Drive list', () => {
       'Alpha.docx',
       'Beta.docx',
     ])
-    // Sheets' sprite icons, not Writer's old text ligatures.
-    expect(rows.map((button) => button.querySelector('use')?.getAttribute('href'))).toEqual([
-      '#fi-folder_open',
+    // SVG icons, not Writer's old text ligatures: a plain folder for the
+    // device row and Sheets' grid sprite for each Drive file.
+    const icons = rows.map((button) => button.querySelector('svg'))
+    expect(icons[0]?.querySelector('use')).toBeNull()
+    expect(icons[0]?.querySelector('path')).not.toBeNull()
+    expect(icons.slice(1).map((icon) => icon?.querySelector('use')?.getAttribute('href'))).toEqual([
       '#fi-grid',
       '#fi-grid',
     ])
@@ -204,10 +207,14 @@ describe('OpenDocDocumentOffice landing Drive list', () => {
       '12 B',
       '20 B',
     ])
-    // The host supplies the measurements the engine CSS does not expose.
+    // The host supplies the measurements and blue tint the engine CSS does
+    // not expose, reusing Present's rail pigmentation treatment.
     const style = doc.getElementById('suite-drive-open-style')
     expect(style?.textContent).toContain('.rb-page-item.suite-drive-row')
     expect(style?.textContent).toContain('15.75rem')
+    expect(style?.textContent).toContain('--suite-open-blue: #315d86')
+    expect(style?.textContent).toContain('color-mix')
+    expect(style?.textContent).not.toContain('#0b6b3a')
     const newButton = doc.querySelector('[data-rail="new"]') as HTMLButtonElement
     expect(newButton).toBeTruthy()
 

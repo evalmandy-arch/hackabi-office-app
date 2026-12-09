@@ -489,7 +489,9 @@ function applyFilePage() {
 
 /** OpenCalc's `driveIcon`, reproduced here because the host cannot import a
  *  private function from `hosts/opencalc/editor-host.js`. The sprite id is the
- *  only difference between a rail icon and a file-row icon. */
+ *  only difference between a rail icon and a file-row icon. `folder` is drawn
+ *  inline: the Writer sprite has no plain closed-folder symbol (only
+ *  `folder_open`), and the device row must show a folder, not an open one. */
 function openPageIcon(doc: Document, id: string): SVGElement {
   const svg = doc.createElementNS('http://www.w3.org/2000/svg', 'svg')
   svg.setAttribute('viewBox', '0 0 20 20')
@@ -497,6 +499,16 @@ function openPageIcon(doc: Document, id: string): SVGElement {
   svg.setAttribute('height', '20')
   svg.setAttribute('aria-hidden', 'true')
   svg.setAttribute('class', 'rb-ico')
+  if (id === 'folder') {
+    const path = doc.createElementNS('http://www.w3.org/2000/svg', 'path')
+    path.setAttribute(
+      'd',
+      'M2.5 5.5A1.5 1.5 0 0 1 4 4h3.09c.4 0 .78.16 1.06.44L9.7 6h6.8A1.5 1.5 0 0 1 18 7.5v7a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 2 14.5z',
+    )
+    path.setAttribute('fill', 'currentColor')
+    svg.appendChild(path)
+    return svg
+  }
   const use = doc.createElementNS('http://www.w3.org/2000/svg', 'use')
   use.setAttribute('href', `#fi-${id}`)
   svg.appendChild(use)
@@ -512,8 +524,8 @@ function formatSize(bytes?: number): string {
   return `${(size / (1024 * 1024)).toFixed(1)} MB`
 }
 
-/** One row in the Open page. `icon` is a sprite id (`folder_open`, `grid`),
- *  exactly as OpenCalc's `driveRow` names it. */
+/** One row in the Open page. `icon` is a sprite id (`grid`) or the inline
+ *  `folder`, named as OpenCalc's `driveRow` names its icons. */
 function openPageRow(
   doc: Document,
   icon: string,
@@ -558,7 +570,7 @@ function renderPresentOpenPage(
   const actions = doc.createElement('div')
   actions.className = 'rb-page-list'
   actions.appendChild(
-    openPageRow(doc, 'folder_open', 'Open from this device', 'Add a Word document to Drive and open it.', onDevice),
+    openPageRow(doc, 'folder', 'Open from this device', 'Add a Word document to Drive and open it.', onDevice),
   )
   section.appendChild(actions)
 
@@ -598,11 +610,33 @@ function renderPresentOpenPage(
  *  OpenDoc's own File page is `.file-page-*`. */
 const OPEN_PAGE_STYLE_ID = 'suite-drive-open-style'
 const OPEN_PAGE_STYLE = `
-/* Left rail: the same 15.75rem column the sibling backstages use. */
+:root {
+  /* Suite's brand/ink blue, shared by the Open page icons and rail. */
+  --suite-open-blue: #315d86;
+}
+/* Left rail: the same 15.75rem column as the sibling backstages. Present's
+   rail pigmentation is accent at 76% over white with white labels and a
+   darkened current row; keep that treatment and tint it blue. */
 .rb-backstage .rb-rail,
 .file-page-inner {
   flex: 0 0 15.75rem;
   width: 15.75rem;
+  background: color-mix(in srgb, var(--suite-open-blue) 76%, #ffffff);
+  color: #ffffff;
+}
+.rb-backstage .rb-rail-item,
+.file-page-inner .file-page-item {
+  color: #ffffff;
+}
+.rb-backstage .rb-rail-item:hover,
+.file-page-inner .file-page-item:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.12);
+}
+.rb-backstage .rb-rail-item.is-on,
+.rb-backstage .rb-rail-item[aria-current="page"],
+.file-page-inner .file-page-item[aria-current="true"] {
+  background: rgba(0, 0, 0, 0.18);
+  color: #ffffff;
 }
 /* File dock: same inner padding and readable measure as Sheets. */
 .rb-backstage .rb-pane,
@@ -651,14 +685,14 @@ const OPEN_PAGE_STYLE = `
   cursor: pointer;
 }
 .rb-page-item.suite-drive-row:hover {
-  background: #f5f8f6;
-  border-color: #0b6b3a;
+  background: #f2f6fa;
+  border-color: var(--suite-open-blue);
 }
 .rb-page-item.suite-drive-row .rb-ico {
   flex: none;
   width: 1.25rem;
   height: 1.25rem;
-  color: #0b6b3a;
+  color: var(--suite-open-blue);
 }
 .rb-page-item.suite-drive-row .rb-item-text {
   display: flex;
