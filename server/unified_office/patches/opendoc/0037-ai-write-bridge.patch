@@ -1,6 +1,6 @@
 --- a/webapp/src/editor_palette.mjs
 +++ b/webapp/src/editor_palette.mjs
-@@ -175,6 +175,30 @@
+@@ -175,13 +175,43 @@
        {
          id: "edit.pasteText",
          label: "Paste without formatting",
