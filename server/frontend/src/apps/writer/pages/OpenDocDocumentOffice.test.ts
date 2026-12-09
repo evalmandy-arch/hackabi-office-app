@@ -211,7 +211,7 @@ describe('OpenDocDocumentOffice landing Drive list', () => {
     const style = doc.getElementById('suite-drive-open-style')
     expect(style?.textContent).toContain('.rb-page-item.suite-drive-row')
     expect(style?.textContent).toContain('15.75rem')
-    expect(style?.textContent).toContain('--suite-open-blue: #2563eb')
+    expect(style?.textContent).toContain('--suite-open-blue: #1e40af')
     expect(style?.textContent).toContain('background: var(--suite-open-blue)')
     expect(style?.textContent).not.toContain('#0b6b3a')
     expect(style?.textContent).not.toContain('#315d86')

@@ -7,13 +7,13 @@
  * Nothing here changes behaviour; it only restyles the buttons the engines
  * already own.
  */
-export const OPEN_BLUE = '#2563eb'
+export const OPEN_BLUE = '#1e40af'
 export const RAIL_STYLE_ID = 'suite-file-rail-style'
 
 export const RAIL_STYLE = `
 :root {
   --suite-open-blue: ${OPEN_BLUE};
-  --suite-open-blue-strong: #1d4ed8;
+  --suite-open-blue-strong: #1e3a8a;
 }
 /* The rail keeps Present's filled-column pigmentation, but in the vivid
    Suite blue. The current row is the solid accent. */

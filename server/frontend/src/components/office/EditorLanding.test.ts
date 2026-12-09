@@ -117,7 +117,7 @@ describe('EditorLanding Open page', () => {
     ])
 
     const railStyle = doc.getElementById('suite-file-rail-style')
-    expect(railStyle?.textContent).toContain('--suite-open-blue: #2563eb')
+    expect(railStyle?.textContent).toContain('--suite-open-blue: #1e40af')
     expect(railStyle?.textContent).toContain('background: var(--suite-open-blue)')
     expect(railStyle?.textContent).toContain('.file-page-inner')
     expect(railStyle?.textContent).toContain('min-height: 2.5rem')
