@@ -62,6 +62,7 @@ import { useOfficeDeviceOpen, useOfficeDriveList } from '@/utils/officeDrive'
 import EditorAiHost from '@/components/office/EditorAiHost.vue'
 import EditorLoading from '@/components/office/EditorLoading.vue'
 import OfflineStatus from '@/components/office/OfflineStatus.vue'
+import { RAIL_STYLE } from '@/components/office/openPageStyle'
 import { confirmLeave } from '@/utils/confirmLeave'
 import { useOfficeEngine } from '@/utils/officeEngine'
 
@@ -607,36 +608,16 @@ function renderPresentOpenPage(
  *  so the host supplies the few measurements that must agree with Sheets:
  *  the rail column, the page padding, the row box and the title/label scale.
  *  Both selectors are covered because Present's markup is `.rb-*` while
- *  OpenDoc's own File page is `.file-page-*`. */
+ *  OpenDoc's own File page is `.file-page-*`. The rail itself comes from the
+ *  shared landing style, so Writer, Present and Sheets cannot drift apart. */
 const OPEN_PAGE_STYLE_ID = 'suite-drive-open-style'
 const OPEN_PAGE_STYLE = `
-:root {
-  /* Suite's brand/ink blue, shared by the Open page icons and rail. */
-  --suite-open-blue: #315d86;
-}
-/* Left rail: the same 15.75rem column as the sibling backstages. Present's
-   rail pigmentation is accent at 76% over white with white labels and a
-   darkened current row; keep that treatment and tint it blue. */
+${RAIL_STYLE}
+/* Left rail: the same 15.75rem column as the sibling backstages. */
 .rb-backstage .rb-rail,
 .file-page-inner {
   flex: 0 0 15.75rem;
   width: 15.75rem;
-  background: color-mix(in srgb, var(--suite-open-blue) 76%, #ffffff);
-  color: #ffffff;
-}
-.rb-backstage .rb-rail-item,
-.file-page-inner .file-page-item {
-  color: #ffffff;
-}
-.rb-backstage .rb-rail-item:hover,
-.file-page-inner .file-page-item:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.12);
-}
-.rb-backstage .rb-rail-item.is-on,
-.rb-backstage .rb-rail-item[aria-current="page"],
-.file-page-inner .file-page-item[aria-current="true"] {
-  background: rgba(0, 0, 0, 0.18);
-  color: #ffffff;
 }
 /* File dock: same inner padding and readable measure as Sheets. */
 .rb-backstage .rb-pane,

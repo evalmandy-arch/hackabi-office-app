@@ -39,6 +39,7 @@ import { resolveEngineFrameSrc } from '@/utils/officeEngine'
 import { useOfficeDeviceOpen, useOfficeDriveList } from '@/utils/officeDrive'
 import EditorAiHost from './EditorAiHost.vue'
 import EditorLoading from './EditorLoading.vue'
+import { OPEN_BLUE, RAIL_STYLE, RAIL_STYLE_ID } from './openPageStyle'
 
 type Editor = 'writer' | 'present' | 'sheets'
 
@@ -128,16 +129,9 @@ function formatSize(bytes?: number): string {
 /** One row, one enclosed box: the engine's `.rb-page-item.suite-drive-row`
  *  supplies the border and radius in Present, but OpenDoc's own sheet
  *  overrides that rule inside `#filePageDetail`. Restore just those two
- *  properties (and the blue icon) there rather than adding a second rail.
- *  The rail treatment copies Present's pigmentation (accent at 76% over white,
- *  white labels, a darkened current row) but is scoped to OpenDoc's
- *  `.file-page-inner`, so Present's own rail keeps its colour. */
-const OPEN_BLUE = '#315d86'
+ *  properties (and the blue icon) there rather than adding a second rail. */
 const DRIVE_STYLE_ID = 'suite-drive-open-style'
 const DRIVE_STYLE = `
-:root {
-  --suite-open-blue: ${OPEN_BLUE};
-}
 .rb-page-item.suite-drive-row .rb-ico {
   color: var(--suite-open-blue) !important;
   width: 1.25rem;
@@ -149,22 +143,19 @@ const DRIVE_STYLE = `
   border-radius: 0.375rem;
   background: var(--surface, #ffffff);
 }
-.file-page-inner {
-  background: color-mix(in srgb, var(--suite-open-blue) 76%, #ffffff);
-  color: #ffffff;
-}
-.file-page-inner .file-page-item {
-  color: #ffffff;
-}
-.file-page-inner .file-page-item:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.12);
-}
-.file-page-inner .file-page-item[aria-current="true"] {
-  background: rgba(0, 0, 0, 0.18);
-  color: #ffffff;
-}
 `
+/** The rail is shared by all three engines, so it is injected even on Sheets'
+ *  own File page (where this host draws no Drive rows). */
+function ensureRailStyle(doc: Document): void {
+  if (doc.getElementById(RAIL_STYLE_ID)) return
+  const style = doc.createElement('style')
+  style.id = RAIL_STYLE_ID
+  style.textContent = RAIL_STYLE
+  ;(doc.head || doc.documentElement).appendChild(style)
+}
+
 function ensureDriveStyle(doc: Document): void {
+  ensureRailStyle(doc)
   if (doc.getElementById(DRIVE_STYLE_ID)) return
   const style = doc.createElement('style')
   style.id = DRIVE_STYLE_ID
@@ -405,7 +396,11 @@ function onMessage(event: MessageEvent) {
 let wiredFrame: Window | null = null
 
 function onFrameLoad() {
-  if (!frameEl.value?.contentDocument) return
+  const doc = frameEl.value?.contentDocument
+  if (!doc) return
+  // Same rail treatment in Writer, Present and Sheets, including Sheets'
+  // engine-drawn File page.
+  ensureRailStyle(doc)
   const win = frameEl.value.contentWindow
   if (props.editor === 'sheets' && win && wiredFrame !== win) {
     wiredFrame = win

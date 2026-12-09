@@ -116,11 +116,18 @@ describe('EditorLanding Open page', () => {
       '#fi-document',
     ])
 
-    const style = doc.getElementById('suite-drive-open-style')
-    expect(style?.textContent).toContain('--suite-open-blue: #315d86')
-    expect(style?.textContent).toContain('color-mix')
-    expect(style?.textContent).toContain('.file-page-inner')
-    expect(style?.textContent).not.toContain('#0b6b3a')
+    const railStyle = doc.getElementById('suite-file-rail-style')
+    expect(railStyle?.textContent).toContain('--suite-open-blue: #2563eb')
+    expect(railStyle?.textContent).toContain('background: var(--suite-open-blue)')
+    expect(railStyle?.textContent).toContain('.file-page-inner')
+    expect(railStyle?.textContent).toContain('min-height: 2.5rem')
+    expect(railStyle?.textContent).toContain('outline: 2px solid #ffffff')
+    expect(railStyle?.textContent).not.toContain('#0b6b3a')
+    expect(railStyle?.textContent).not.toContain('#315d86')
+
+    const driveStyle = doc.getElementById('suite-drive-open-style')
+    expect(driveStyle?.textContent).toContain('var(--suite-open-blue)')
+    expect(driveStyle?.textContent).not.toContain('#0b6b3a')
 
     app.unmount()
   })

@@ -207,14 +207,14 @@ describe('OpenDocDocumentOffice landing Drive list', () => {
       '12 B',
       '20 B',
     ])
-    // The host supplies the measurements and blue tint the engine CSS does
-    // not expose, reusing Present's rail pigmentation treatment.
+    // The host supplies the measurements and the shared vivid-blue rail.
     const style = doc.getElementById('suite-drive-open-style')
     expect(style?.textContent).toContain('.rb-page-item.suite-drive-row')
     expect(style?.textContent).toContain('15.75rem')
-    expect(style?.textContent).toContain('--suite-open-blue: #315d86')
-    expect(style?.textContent).toContain('color-mix')
+    expect(style?.textContent).toContain('--suite-open-blue: #2563eb')
+    expect(style?.textContent).toContain('background: var(--suite-open-blue)')
     expect(style?.textContent).not.toContain('#0b6b3a')
+    expect(style?.textContent).not.toContain('#315d86')
     const newButton = doc.querySelector('[data-rail="new"]') as HTMLButtonElement
     expect(newButton).toBeTruthy()
 
