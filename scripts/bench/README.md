@@ -20,12 +20,14 @@ assets, or cookie state beyond what Redis serves transparently.
 ## Getting the office bench up from an image
 
 The office bench runs the image `ghcr.io/evalmandy-arch/hackabi-office-backend`
-built from **this** repository by `.github/workflows/container.yml`. A
+built from **this** repository by `.github/workflows/container.yml`. Since T0.1
+it is referenced by the immutable release tag in `VERSION` (currently
+`v0.1.0`), overridable with `HO_IMAGE_TAG`; cells must never use `latest`. A
 recreation of the bench picks it up:
 
 ```bash
-sudo -n docker compose -f office-compose.yml pull
-sudo -n docker compose -f office-compose.yml up -d
+HO_IMAGE_TAG="v$(cat VERSION)" sudo -n docker compose -f office-compose.yml pull
+HO_IMAGE_TAG="v$(cat VERSION)" sudo -n docker compose -f office-compose.yml up -d
 ```
 
 `office_sites` is a Docker volume populated by cloning the old shared

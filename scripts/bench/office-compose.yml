@@ -20,7 +20,7 @@ services:
       GUNICORN_TIMEOUT: "120"
       GUNICORN_WORKERS: "2"
       OFFICE_JWT_SECRET: "c2609f29ac865a336835b85a135ba12b139924df5c2205ff021dedb1c092309aa656ff4935cd666a"
-    image: ghcr.io/evalmandy-arch/hackabi-suite-backend:latest
+    image: ghcr.io/evalmandy-arch/hackabi-office-backend:${HO_IMAGE_TAG:-v0.1.0}
     platform: linux/arm64
     pull_policy: missing
     container_name: office-backend-1
@@ -49,7 +49,7 @@ services:
       REDIS_CACHE: redis-cache:6379
       REDIS_QUEUE: redis-queue:6379
       SOCKETIO_PORT: "9000"
-    image: ghcr.io/evalmandy-arch/hackabi-suite-backend:latest
+    image: ghcr.io/evalmandy-arch/hackabi-office-backend:${HO_IMAGE_TAG:-v0.1.0}
     platform: linux/arm64
     pull_policy: missing
     container_name: office-configurator-1
@@ -67,7 +67,7 @@ services:
       - worker
       - --queue
       - long,default,short
-    image: ghcr.io/evalmandy-arch/hackabi-suite-backend:latest
+    image: ghcr.io/evalmandy-arch/hackabi-office-backend:${HO_IMAGE_TAG:-v0.1.0}
     platform: linux/arm64
     pull_policy: missing
     container_name: office-queue-long-1
@@ -89,7 +89,7 @@ services:
       - worker
       - --queue
       - short,default
-    image: ghcr.io/evalmandy-arch/hackabi-suite-backend:latest
+    image: ghcr.io/evalmandy-arch/hackabi-office-backend:${HO_IMAGE_TAG:-v0.1.0}
     platform: linux/arm64
     pull_policy: missing
     container_name: office-queue-short-1
@@ -109,7 +109,7 @@ services:
     command:
       - bench
       - schedule
-    image: ghcr.io/evalmandy-arch/hackabi-suite-backend:latest
+    image: ghcr.io/evalmandy-arch/hackabi-office-backend:${HO_IMAGE_TAG:-v0.1.0}
     platform: linux/arm64
     pull_policy: missing
     container_name: office-scheduler-1
@@ -129,7 +129,7 @@ services:
     command:
       - node
       - /home/frappe/frappe-bench/apps/frappe/socketio.js
-    image: ghcr.io/evalmandy-arch/hackabi-suite-backend:latest
+    image: ghcr.io/evalmandy-arch/hackabi-office-backend:${HO_IMAGE_TAG:-v0.1.0}
     platform: linux/arm64
     pull_policy: missing
     container_name: office-websocket-1
@@ -154,7 +154,7 @@ services:
       UPSTREAM_REAL_IP_ADDRESS: 127.0.0.1
       UPSTREAM_REAL_IP_HEADER: X-Forwarded-For
       UPSTREAM_REAL_IP_RECURSIVE: 'off'
-    image: ghcr.io/evalmandy-arch/hackabi-suite-backend:latest
+    image: ghcr.io/evalmandy-arch/hackabi-office-backend:${HO_IMAGE_TAG:-v0.1.0}
     platform: linux/arm64
     pull_policy: missing
     container_name: office-frontend-1
