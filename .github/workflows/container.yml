@@ -207,6 +207,7 @@ jobs:
           tags: |
             ${{ env.IMAGE }}:latest
             ${{ env.IMAGE }}:sha-${{ github.sha }}
+            ${{ env.IMAGE }}:v${{ steps.version.outputs.version }}
             ${{ env.IMAGE }}:v${{ steps.version.outputs.version }}-sha-${{ github.sha }}
           labels: |
             org.opencontainers.image.revision=${{ github.sha }}
