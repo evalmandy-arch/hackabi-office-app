@@ -36,6 +36,8 @@ server/unified_office/editors/*/dist/
 ## CI staging directories (the artifact roots, never sources).
 server/dist-suite/
 server/dist-editors/
+dist/
+release-manifest.json
 
 ## Signing material
 ## app/keystore/hackabi.jks IS committed on purpose: CI must sign every build

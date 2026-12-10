@@ -62,7 +62,7 @@ jobs:
       - name: Set up Node
         uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version: '24'
           cache: npm
           cache-dependency-path: mobile/package-lock.json
 
@@ -97,6 +97,7 @@ jobs:
       # app or an uninstallable one. Checked from the built APK, not from the
       # files that produced it.
       - name: Verify package, version and signing certificate
+        id: verify
         run: |
           set -eu
           test -f "$APK"
@@ -107,6 +108,8 @@ jobs:
           code=$(printf '%s\n' "$badging" | sed -n "s/^package: name='[^']*' versionCode='\([^']*\)'.*/\1/p")
           name=$(printf '%s\n' "$badging" | sed -n "s/^package: .* versionName='\([^']*\)'.*/\1/p")
           echo "package=$pkg versionCode=$code versionName=$name"
+          echo "version_code=$code" >> "$GITHUB_OUTPUT"
+          echo "version_name=$name" >> "$GITHUB_OUTPUT"
 
           if [ "$pkg" != "${{ matrix.application_id }}" ]; then
             echo "::error::package is '$pkg', expected '${{ matrix.application_id }}'"
@@ -168,6 +171,18 @@ jobs:
           tag_name: android-latest
           name: Home Office for Android (latest)
           body: Home Office for Android. Download from https://desk.hackabi.com/app-download
+          files: dist/${{ matrix.asset }}
+          fail_on_unmatched_files: true
+
+      # Immutable companion tag: `android-latest` above is mutable by design
+      # (the download page needs it), so any pinned consumer uses this one.
+      - name: Publish immutable Android tag
+        if: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'workflow_dispatch' }}
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: android-v${{ steps.verify.outputs.version_name }}-${{ steps.verify.outputs.version_code }}-sha-${{ github.sha }}
+          name: Home Office for Android ${{ steps.verify.outputs.version_name }} (${{ steps.verify.outputs.version_code }})
+          body: Immutable build for commit ${{ github.sha }}.
           files: dist/${{ matrix.asset }}
           fail_on_unmatched_files: true
 

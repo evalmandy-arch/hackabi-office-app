@@ -46,10 +46,14 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      # Must match the Node major the production image runs (apps.json
+      # toolchain: node 24.14.0), not an older local default.
       - name: Set up Node
         uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version: '24'
+          cache: 'yarn'
+          cache-dependency-path: server/yarn.lock
 
       - name: Install dependencies
         working-directory: server
@@ -185,6 +189,13 @@ jobs:
           username: evalmandy-arch
           password: ${{ secrets.GHCR_TOKEN }}
 
+      # The immutable tag is what a cell or tenant references. `latest` is kept
+      # only for the current live host until tenant #0 adoption (T1.8) moves it
+      # to a registry record; nothing in the platform may reference it.
+      - name: Read release version
+        id: version
+        run: echo "version=$(cat VERSION)" >> "$GITHUB_OUTPUT"
+
       - name: Build and push
         id: build
         uses: docker/build-push-action@v6
@@ -196,9 +207,13 @@ jobs:
           tags: |
             ${{ env.IMAGE }}:latest
             ${{ env.IMAGE }}:sha-${{ github.sha }}
+            ${{ env.IMAGE }}:v${{ steps.version.outputs.version }}-sha-${{ github.sha }}
           labels: |
             org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.version=${{ steps.version.outputs.version }}
           provenance: false
+          cache-from: type=registry,ref=${{ env.IMAGE }}:buildcache
+          cache-to: type=registry,ref=${{ env.IMAGE }}:buildcache,mode=max
 
       - name: Summary
         run: |

@@ -1,0 +1,5 @@
+# Known non-deterministic files, relative to the directory being hashed.
+# Verified in T0.0: two clean SPA builds produced identical hashes for all 461
+# asset files; only CI's staged build-info.txt carries a UTC timestamp.
+build-info.txt
+dist-suite/build-info.txt

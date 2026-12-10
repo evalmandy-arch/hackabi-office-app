@@ -51,10 +51,14 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      # Must match the Node major the production image runs (apps.json
+      # toolchain: node 24.14.0).
       - name: Set up Node
         uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version: '24'
+          cache: 'yarn'
+          cache-dependency-path: server/yarn.lock
 
       # Installed from the workspace root: `server/frontend` is a workspace of
       # `server`, and the build resolves Vite from the hoisted node_modules.
@@ -145,7 +149,9 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           tar czf spa.tgz -C dist-suite .
-          tag="spa-build-${{ github.run_id }}"
+          # Immutable per-commit tag (the run-id tag below is kept for the
+          # existing deploy scripts); consumers must never fetch a moving tag.
+          tag="spa-v$(cat VERSION)-sha-${{ github.sha }}"
           gh release create "$tag" spa.tgz \
             --title "SPA build ${{ github.run_id }}" \
             --notes "commit ${{ github.sha }}" || \
