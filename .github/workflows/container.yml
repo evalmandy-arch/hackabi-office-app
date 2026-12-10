@@ -36,6 +36,8 @@ concurrency:
 
 env:
   IMAGE: ghcr.io/evalmandy-arch/hackabi-office-backend
+  # The tag is only a lookup key: the build itself uses an immutable digest.
+  BASE_IMAGE: ghcr.io/evalmandy-arch/hackabi-suite-base:v3
 
 jobs:
   frontend:
@@ -196,6 +198,19 @@ jobs:
         id: version
         run: echo "version=$(cat VERSION)" >> "$GITHUB_OUTPUT"
 
+      # Never build FROM a mutable tag: resolve it to a digest after the GHCR
+      # login so the image is reproducible and the digest can be published in
+      # the release manifest. Fail closed if resolution returns nothing.
+      - name: Resolve base image digest
+        id: base
+        shell: bash
+        run: |
+          set -euo pipefail
+          digest=$(docker buildx imagetools inspect "$BASE_IMAGE" --format '{{.Manifest.Digest}}')
+          test -n "$digest" && test "$digest" != '<no value>'
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+          echo "base: $BASE_IMAGE@$digest"
+
       - name: Build and push
         id: build
         uses: docker/build-push-action@v6
@@ -203,6 +218,9 @@ jobs:
           context: ./server
           file: ./server/Dockerfile
           platforms: linux/arm64
+          build-args: |
+            BASE_IMAGE=${{ env.BASE_IMAGE }}@${{ steps.base.outputs.digest }}
+            SOURCE_DATE_EPOCH=0
           push: ${{ github.event_name != 'pull_request' }}
           tags: |
             ${{ env.IMAGE }}:latest
@@ -224,5 +242,6 @@ jobs:
             echo "- \`${IMAGE}:latest\`"
             echo "- \`${IMAGE}:sha-${GITHUB_SHA}\`"
             echo "- digest: \`${{ steps.build.outputs.digest }}\`"
+            echo "- base: \`${{ env.BASE_IMAGE }}@${{ steps.base.outputs.digest }}\`"
             echo "- platform: linux/arm64"
           } >> "$GITHUB_STEP_SUMMARY"

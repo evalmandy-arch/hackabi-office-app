@@ -47,15 +47,21 @@ ALLOWLIST="$(grep -vE '^#|^$' "$ROOT/scripts/reproducible-allowlist.txt" | paste
 
 if [[ "${BUILD_IMAGE:-0}" == "1" ]]; then
   IMAGE="${IMAGE:-ghcr.io/evalmandy-arch/hackabi-office-backend:v$VERSION}"
-  echo "== build application image: $IMAGE =="
+  BASE="${BASE_IMAGE:-ghcr.io/evalmandy-arch/hackabi-suite-base:v3}"
+  # A digest is mandatory: a mutable base tag would make the same release
+  # source produce different images on different days.
+  BASE_DIGEST="${BASE_IMAGE_DIGEST:?set BASE_IMAGE_DIGEST to an immutable @sha256 digest}"
+  echo "== build application image: $IMAGE FROM $BASE@$BASE_DIGEST =="
   DOCKER_BUILDKIT=1 docker build \
     --build-arg BUILDKIT_INLINE_CACHE=1 \
+    --build-arg "BASE_IMAGE=$BASE@$BASE_DIGEST" \
+    --build-arg "SOURCE_DATE_EPOCH=${SOURCE_DATE_EPOCH:-0}" \
     --tag "$IMAGE" "$ROOT/server"
   DIGEST="$(docker image inspect "$IMAGE" --format '{{.Id}}')"
-  "$PY" - "$IMAGE" "$DIGEST" "$OUT/image-digests.json" <<'PY'
+  "$PY" - "$IMAGE" "$DIGEST" "$BASE@$BASE_DIGEST" "$OUT/image-digests.json" <<'PY'
 import json, sys
-with open(sys.argv[3], "w", encoding="utf-8") as handle:
-    json.dump({sys.argv[1]: sys.argv[2]}, handle, indent=2, sort_keys=True)
+with open(sys.argv[4], "w", encoding="utf-8") as handle:
+    json.dump({"image": {sys.argv[1]: sys.argv[2]}, "base_image": sys.argv[3]}, handle, indent=2, sort_keys=True)
 PY
 elif [[ -n "${IMAGE_DIGESTS:-}" && -f "$IMAGE_DIGESTS" ]]; then
   cp "$IMAGE_DIGESTS" "$OUT/image-digests.json"
