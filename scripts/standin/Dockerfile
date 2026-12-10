@@ -1,0 +1,29 @@
+# TEST ONLY — clearly labelled stand-in for the private base image.
+# NEVER PUBLISH. This image exists so T0.1's Dockerfile pipeline can be built,
+# timed and verified where ghcr.io/evalmandy-arch/hackabi-suite-base:v3 cannot
+# be pulled. It supplies the paths the production Dockerfile and check.py
+# require, plus a fake bench CLI (bench.sh) that does not run Frappe.
+FROM python:3.14-slim-bookworm
+LABEL org.opencontainers.image.description="TEST-ONLY stand-in base for T0.1 pipeline verification; not a production image"
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      git ca-certificates nginx-light procps \
+ && rm -rf /var/lib/apt/lists/*
+
+RUN useradd -u 1000 -m frappe \
+ && mkdir -p /home/frappe/frappe-bench/env/bin \
+             /home/frappe/frappe-bench/env/lib \
+             /home/frappe/frappe-bench/apps \
+             /home/frappe/frappe-bench/sites \
+             /home/frappe/frappe-bench/assets \
+             /home/frappe/frappe-bench/apps/gameplan/gameplan/www \
+             /etc/nginx/conf.d /templates/nginx \
+ && ln -s "$(command -v python)" /home/frappe/frappe-bench/env/bin/python \
+ && ln -s "$(command -v pip)" /home/frappe/frappe-bench/env/bin/pip \
+ && printf 'server { listen 80; }\n' > /etc/nginx/conf.d/frappe.conf \
+ && printf '<html>stand-in Teams page</html>\n' > /home/frappe/frappe-bench/apps/gameplan/gameplan/www/g.html
+
+COPY bench.sh /usr/local/bin/bench
+RUN chmod 755 /usr/local/bin/bench
+USER frappe
+WORKDIR /home/frappe/frappe-bench
