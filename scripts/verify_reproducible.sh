@@ -79,26 +79,42 @@ PY
 
 echo "== backend image: two builds, compare installed contents =="
 if [[ "${SKIP_IMAGE:-0}" == "1" ]]; then
-  echo "SKIP: SKIP_IMAGE=1 (reason: ${SKIP_IMAGE_REASON:-not provided})"
+  echo "SKIP_IMAGE=1 (reason: ${SKIP_IMAGE_REASON:-not provided})"
+  if [[ -n "${GITHUB_ACTIONS:-}" ]]; then
+    echo "FAIL: the backend image half must never be skipped in CI"
+    exit 1
+  fi
+  echo "SKIP: local-only waiver; CI will run this half with GHCR credentials"
 elif ! docker image inspect "$BASE_IMAGE" >/dev/null 2>&1; then
-  echo "SKIP: base image $BASE_IMAGE is not available locally; "
-  echo "      publish it or run this gate in CI where GHCR_TOKEN is present."
-  echo "      Set SKIP_IMAGE=1 with an explicit reason to continue."
+  echo "FAIL: base image $BASE_IMAGE is not available."
+  echo "       In CI this is a hard failure: the image half must never be skipped."
+  if [[ -n "${GITHUB_ACTIONS:-}" ]]; then exit 1; fi
+  echo "       Locally, set SKIP_IMAGE=1 with an explicit reason to continue."
 else
+  # SOURCE_DATE_EPOCH removes mtime-derived differences from wheel/apt builds.
+  # The Dockerfile forwards it into the image environment.
+  export SOURCE_DATE_EPOCH="${SOURCE_DATE_EPOCH:-0}"
   for n in 1 2; do
     echo "-- image build $n $(date -u +%Y-%m-%dT%H:%M:%SZ) --"
     start=$(date +%s)
     DOCKER_BUILDKIT=1 docker build \
       --build-arg BUILDKIT_INLINE_CACHE=1 \
+      --build-arg "BASE_IMAGE=$BASE_IMAGE" \
+      --build-arg "SOURCE_DATE_EPOCH=$SOURCE_DATE_EPOCH" \
       --tag "ho-repro:$n" "$ROOT/server" > "$WORK/image-build-$n.log" 2>&1
     end=$(date +%s)
     echo "image build $n: exit=0 seconds=$((end - start))"
+    # Full file-tree content hashes, not just two app directories: any package,
+    # config or generated file difference must fail the gate. Volatile runtime
+    # state (/proc, /dev, /tmp, /var/log) is not part of the image filesystem.
     docker run --rm "ho-repro:$n" bash -c \
-      'cd /home/frappe/frappe-bench && bench version && find apps/suite apps/unified_office -type f | sort | xargs sha256sum' \
+      'set -e; cd /home/frappe/frappe-bench; bench version; \
+       find /home/frappe/frappe-bench /etc/home-office-image-versions.txt -type f -print0 \
+         | sort -z | xargs -0 sha256sum' \
       > "$RESULT/image-$n.txt"
   done
   if diff -u "$RESULT/image-1.txt" "$RESULT/image-2.txt"; then
-    echo "PASS: backend image builds identical"
+    echo "PASS: backend image file trees identical with SOURCE_DATE_EPOCH=$SOURCE_DATE_EPOCH"
   else
     echo "FAIL: backend image builds differ"
     exit 1
