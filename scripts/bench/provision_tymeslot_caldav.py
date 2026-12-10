@@ -137,10 +137,11 @@ def finalize(uid: str, info: dict, integration_id: str, taken: set[str]) -> bool
 
     video = psql(f"select id from video_integrations where user_id={uid} order by id limit 1").strip()
     if not video:
+        # Same provider the running deployment uses: Suite Meet at /meet.
         psql(
             "insert into video_integrations (user_id,name,provider,base_url,is_active,is_default,"
             "settings,inserted_at,updated_at) "
-            f"values ({uid},'Suite Video','jitsi',{sql_quote('https://meet.jit.si')},true,true,"
+            f"values ({uid},'Suite Meet','linkroom',{sql_quote('https://desk.hackabi.com/meet')},true,true,"
             "'{}'::jsonb,now(),now())"
         )
         video = psql(f"select id from video_integrations where user_id={uid} order by id limit 1").strip()
