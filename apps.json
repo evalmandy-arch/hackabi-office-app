@@ -1,0 +1,82 @@
+{
+  "_comment": "Canonical Frappe app pins for the Home Office release. This is the source of truth for bench provisioning; the live site's sites/apps.json is deliberately left untouched during Phases 0-1 (operating rule 13) and will be reconciled by the tenant-0 adoption task (T1.8) after a verified backup. Do not edit by hand: regenerate from `make pins`.",
+  "schema_version": 1,
+  "source_of_truth": "Live site desk.hackabi.com at 2026-12-10, plus the tag-to-commit resolution recorded in docs/DISCOVERY.md",
+  "apps": {
+    "frappe": {
+      "repo": "https://github.com/frappe/frappe.git",
+      "version": "16.64.0",
+      "branch": "v16.64.0",
+      "commit": "d55593311f2767abf58c3ed588f69f0a24b249d8",
+      "idx": 1,
+      "required": []
+    },
+    "erpnext": {
+      "repo": "https://github.com/frappe/erpnext.git",
+      "version": "16.52.1",
+      "branch": "v16.52.1",
+      "commit": "ade850bbd6a7412e9994a9637d2c5c713771632a",
+      "idx": 2,
+      "required": ["frappe"]
+    },
+    "gameplan": {
+      "repo": "https://github.com/frappe/gameplan.git",
+      "version": "0.1.24",
+      "branch": "v0.1.24",
+      "commit": "a3ea329b8e41d71ab62b698aa8f892e4f09fcb5d",
+      "idx": 3,
+      "required": ["frappe"]
+    },
+    "raven": {
+      "repo": "https://github.com/frappe/raven.git",
+      "version": "3.2.0",
+      "branch": "v3.2.0",
+      "commit": "5a5e4c48e477831d82943ba241e20cc9fb6ce578",
+      "idx": 4,
+      "required": ["frappe"]
+    },
+    "helpdesk": {
+      "repo": "https://github.com/frappe/helpdesk.git",
+      "version": "1.32.0",
+      "branch": "v1.32.0",
+      "commit": "82db245043aa8110fc27d7fc4ff90227fbbec87e",
+      "idx": 5,
+      "required": ["frappe"]
+    },
+    "telephony": {
+      "repo": "https://github.com/frappe/telephony.git",
+      "version": "0.0.1",
+      "branch": "develop",
+      "commit": "9447577500a25d242088398157b72c654fa34b20",
+      "idx": 6,
+      "required": ["frappe"]
+    },
+    "suite": {
+      "repo": "https://github.com/evalmandy-arch/hackabi-office-app.git",
+      "version": "0.0.1",
+      "branch": "this repository (first-party overlay)",
+      "commit": "518d43410e6ead4d7562ac975f82f3eee594ac67",
+      "idx": 7,
+      "required": ["frappe"]
+    },
+    "unified_office": {
+      "repo": "https://github.com/evalmandy-arch/hackabi-office-app.git",
+      "version": "0.1.0",
+      "branch": "this repository (first-party overlay)",
+      "commit": "518d43410e6ead4d7562ac975f82f3eee594ac67",
+      "idx": 8,
+      "required": ["frappe"]
+    }
+  },
+  "toolchain": {
+    "python": "3.14.10",
+    "node": "24.14.0",
+    "node_major": 24,
+    "mariadb": "11.8",
+    "redis": "8.6",
+    "traefik": "3.7",
+    "rust": "1.96.0",
+    "wasm_pack": "0.13.1",
+    "bun": "1.4.4"
+  }
+}

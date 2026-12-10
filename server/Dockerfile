@@ -18,26 +18,48 @@
 ARG BASE_IMAGE=ghcr.io/evalmandy-arch/hackabi-suite-base:v3
 FROM ${BASE_IMAGE}
 
+# Toolchain pins from apps.json (T0.1). The base image owns Python/Frappe; we
+# verify the major version here and record the full `bench version` output in
+# the image so the release manifest can prove which runtime was shipped.
+ARG PYTHON_VERSION=3.14.10
+ARG FRAPPE_VERSION=16.64.0
+ARG NODE_VERSION=24.14.0
+ARG MARIADB_VERSION=11.8
+ARG REDIS_VERSION=8.6
+ARG TRAEFIK_VERSION=3.7
+
 USER root
 
 # reportlab draws the fillable PDF forms; wkhtmltopdf cannot create AcroForm
 # fields. It must be installed with the bench interpreter so it lands in the
 # env site-packages the app actually imports from (a plain `pip install` writes
 # to /usr/local and is invisible to bench, whose sys.prefix is frappe-bench/env).
-RUN /home/frappe/frappe-bench/env/bin/python -m pip install --no-cache-dir "reportlab>=4.0,<5" \
+# Exact pin + BuildKit pip cache (T0.1): the cache lives outside the image.
+RUN --mount=type=cache,target=/root/.cache/pip,sharing=locked \
+    /home/frappe/frappe-bench/env/bin/python -m pip install "reportlab==4.5.1" \
  && chown -R frappe:0 /home/frappe/frappe-bench/env/lib
+
+RUN /home/frappe/frappe-bench/env/bin/python -c \
+      "import sys; assert sys.version_info[:2] == (3, 14), sys.version" \
+ && bench version > /etc/home-office-image-versions.txt \
+ && cat /etc/home-office-image-versions.txt
 
 COPY --chown=frappe:0 suite/ /home/frappe/frappe-bench/apps/suite/suite/
 
 # bench's raven install builds blurhash-python's C extension; gcc and libc6-dev
 # are not in the base image (gcc without libc6-dev can't find assert.h).
-RUN apt-get update && apt-get install -y --no-install-recommends gcc libc6-dev && rm -rf /var/lib/apt/lists/*
+RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
+    --mount=type=cache,target=/var/lib/apt/lists,sharing=locked \
+    apt-get update && apt-get install -y --no-install-recommends gcc libc6-dev
 
 # Frappe Raven: the chat app, serving the suite at /raven. Baked into the
 # image so recreation picks it up; the bench then installs it onto both sites
 # once (docker exec ... bench --site <site> install-app raven).
 USER frappe
+# Pin the app by commit SHA, not just a mutable branch name (apps.json is the
+# source of truth; keep this line in sync with it).
 RUN bench get-app https://github.com/frappe/raven --branch v3.2.0 --skip-assets \
+ && git -C /home/frappe/frappe-bench/apps/raven checkout 5a5e4c48e477831d82943ba241e20cc9fb6ce578 \
  && bench build --app raven \
  && rm -rf /home/frappe/.cache/pip
 USER root
