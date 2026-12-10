@@ -143,6 +143,11 @@ const DRIVE_STYLE = `
   border-radius: 0.375rem;
   background: var(--surface, #ffffff);
 }
+/* Mirror Sheets' content measure instead of stretching rows edge to edge. */
+#filePageDetail .rb-page-list,
+#suite-drive-open .rb-page-list {
+  max-width: 56rem;
+}
 `
 /** The rail is shared by all three engines, so it is injected even on Sheets'
  *  own File page (where this host draws no Drive rows). */
