@@ -6,7 +6,7 @@ PYTHON ?= python3
 .PHONY: release verify test help
 
 help:
-	@echo "make release VERSION=x.y.z  - build assets + release-manifest.json"
+	@echo "make release VERSION=x.y.z  - build assets + release-manifest.json (BUILD_IMAGE=1 also builds the image)"
 	@echo "make verify                 - two clean builds, compare hashes"
 	@echo "make test                   - unit tests for the release helpers"
 

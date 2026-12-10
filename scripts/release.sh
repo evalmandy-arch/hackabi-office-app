@@ -45,11 +45,23 @@ ALLOWLIST="$(grep -vE '^#|^$' "$ROOT/scripts/reproducible-allowlist.txt" | paste
 "$PY" "$ROOT/scripts/release_utils.py" hash-tree "$ASSETS" \
   --out "$OUT/asset-hashes.json" --allowlist "$ALLOWLIST"
 
-if [[ -n "${IMAGE_DIGESTS:-}" && -f "$IMAGE_DIGESTS" ]]; then
+if [[ "${BUILD_IMAGE:-0}" == "1" ]]; then
+  IMAGE="${IMAGE:-ghcr.io/evalmandy-arch/hackabi-office-backend:v$VERSION}"
+  echo "== build application image: $IMAGE =="
+  DOCKER_BUILDKIT=1 docker build \
+    --build-arg BUILDKIT_INLINE_CACHE=1 \
+    --tag "$IMAGE" "$ROOT/server"
+  DIGEST="$(docker image inspect "$IMAGE" --format '{{.Id}}')"
+  "$PY" - "$IMAGE" "$DIGEST" "$OUT/image-digests.json" <<'PY'
+import json, sys
+with open(sys.argv[3], "w", encoding="utf-8") as handle:
+    json.dump({sys.argv[1]: sys.argv[2]}, handle, indent=2, sort_keys=True)
+PY
+elif [[ -n "${IMAGE_DIGESTS:-}" && -f "$IMAGE_DIGESTS" ]]; then
   cp "$IMAGE_DIGESTS" "$OUT/image-digests.json"
 else
   echo '{}' > "$OUT/image-digests.json"
-  echo "note: no IMAGE_DIGESTS supplied; image digests left empty (CI fills them)"
+  echo "note: BUILD_IMAGE=0 and no IMAGE_DIGESTS; image digests left empty (CI fills them)"
 fi
 
 "$PY" "$ROOT/scripts/release_utils.py" manifest \
