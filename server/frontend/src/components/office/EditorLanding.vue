@@ -146,16 +146,27 @@ const DRIVE_STYLE = `
 `
 /** The rail is shared by all three engines, so it is injected even on Sheets'
  *  own File page (where this host draws no Drive rows). */
-function ensureRailStyle(doc: Document): void {
+/** Sheets kept its green rail; the shared blue is for Writer/Present. */
+const SHEETS_GREEN_RAIL = `
+:root {
+  --suite-open-blue: #0b6b3a;
+  --suite-open-blue-strong: #08552d;
+}
+.rb-rail .rb-rail-item:not(.is-on):not([aria-current="page"]) {
+  color: #1b1e24 !important;
+}
+`
+
+function ensureRailStyle(doc: Document, editor?: string): void {
   if (doc.getElementById(RAIL_STYLE_ID)) return
   const style = doc.createElement('style')
   style.id = RAIL_STYLE_ID
-  style.textContent = RAIL_STYLE
+  style.textContent = editor === 'sheets' ? RAIL_STYLE + SHEETS_GREEN_RAIL : RAIL_STYLE
   ;(doc.head || doc.documentElement).appendChild(style)
 }
 
-function ensureDriveStyle(doc: Document): void {
-  ensureRailStyle(doc)
+function ensureDriveStyle(doc: Document, editor?: string): void {
+  ensureRailStyle(doc, editor)
   if (doc.getElementById(DRIVE_STYLE_ID)) return
   const style = doc.createElement('style')
   style.id = DRIVE_STYLE_ID
@@ -240,7 +251,7 @@ function openRailButton(doc: Document): HTMLElement | null {
  *  one enclosed row per Drive file with its size. OpenCalc keeps its own
  *  engine-drawn page (see `injectDrive`), so this is never used for Sheets. */
 function renderOpenPage(doc: Document, page: HTMLElement): void {
-  ensureDriveStyle(doc)
+  ensureDriveStyle(doc, props.editor)
   markOpenRail(doc)
   page.replaceChildren()
   const title = doc.createElement('h1')
@@ -399,8 +410,8 @@ function onFrameLoad() {
   const doc = frameEl.value?.contentDocument
   if (!doc) return
   // Same rail treatment in Writer, Present and Sheets, including Sheets'
-  // engine-drawn File page.
-  ensureRailStyle(doc)
+  // engine-drawn File page (which keeps its green accent).
+  ensureRailStyle(doc, props.editor)
   const win = frameEl.value.contentWindow
   if (props.editor === 'sheets' && win && wiredFrame !== win) {
     wiredFrame = win
