@@ -24,7 +24,7 @@ server/node_modules/
 server/unified_office/public/frontend/
 server/unified_office/unified_office/public/frontend/
 server/unified_office/frontend/node_modules/
-server/**/__pycache__/
+__pycache__/
 
 ## Editor bundles: upstream source is fetched at build time, never vendored.
 ## Only the lock/inventory files directly under upstreams/ are committed; the
