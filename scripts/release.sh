@@ -31,10 +31,10 @@ tar -C "$ROOT" \
 docker run --rm \
   --user "$(id -u):$(id -g)" \
   -v "$WORK:/work" -w /work/server \
-  -e HOME=/tmp/ho-home -e YARN_CACHE_FOLDER=/tmp/ho-yarn-cache \
+  -e HOME=/work/home -e YARN_CACHE_FOLDER=/work/yarn-cache \
   -e NODE_OPTIONS=--max-old-space-size=6144 \
   "$NODE_IMAGE" bash -c \
-    'mkdir -p /tmp/ho-home /tmp/ho-yarn-cache && node -v && yarn install --frozen-lockfile && yarn build' \
+    'mkdir -p /work/home /work/yarn-cache && node -v && yarn install --frozen-lockfile && yarn build' \
     2>&1 | tee "$WORK/build.log"
 
 cp -a "$WORK/server/suite/public/frontend/." "$ASSETS/"
