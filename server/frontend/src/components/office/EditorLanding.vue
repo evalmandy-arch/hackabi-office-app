@@ -146,14 +146,28 @@ const DRIVE_STYLE = `
 `
 /** The rail is shared by all three engines, so it is injected even on Sheets'
  *  own File page (where this host draws no Drive rows). */
-/** Sheets kept its green rail; the shared blue is for Writer/Present. */
+/** Sheets kept its green rail; the shared blue is for Writer/Present.
+ *  Light green pane with a dark green highlight (the inverse of the
+ *  blue treatment), and white text on the highlighted row. */
 const SHEETS_GREEN_RAIL = `
 :root {
   --suite-open-blue: #0b6b3a;
   --suite-open-blue-strong: #08552d;
 }
-.rb-rail .rb-rail-item:not(.is-on):not([aria-current="page"]) {
+.rb-rail {
+  background: #e3eae6 !important;
+}
+.rb-rail .rb-rail-item {
   color: #1b1e24 !important;
+}
+.rb-rail .rb-rail-item:hover {
+  background: rgba(11, 107, 58, 0.12) !important;
+  color: #1b1e24 !important;
+}
+.rb-rail .rb-rail-item.is-on,
+.rb-rail .rb-rail-item[aria-current="page"] {
+  background: #0b6b3a !important;
+  color: #ffffff !important;
 }
 `
 
