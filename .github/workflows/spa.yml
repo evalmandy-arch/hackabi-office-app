@@ -72,6 +72,9 @@ jobs:
       # before a release artifact can be staged. The two known unrelated
       # failures (recorder contract fixture, calendar localStorage mock) live
       # outside these paths and are tracked separately, never waived here.
+      - name: No hardcoded hosts (T0.2)
+        run: python3 scripts/check_no_hardcoded_hosts.py
+
       - name: Test editor contracts
         working-directory: server/frontend
         run: >-
@@ -128,6 +131,14 @@ jobs:
       # the build here rather than taking the live site down on deploy.
       - name: Check the deployable artifact
         run: node scripts/bench/check-spa-artifact.mjs server/dist-suite
+
+      # T0.2 acceptance: one built artifact, served on two tenant domains,
+      # must make zero requests to any other host.
+      - name: Tenant network isolation (Playwright)
+        working-directory: server/frontend
+        run: |
+          npx --yes -p @playwright/test playwright install chromium
+          npx --yes -p @playwright/test playwright test --config playwright.config.ts
 
       - name: Upload SPA
         uses: actions/upload-artifact@v4

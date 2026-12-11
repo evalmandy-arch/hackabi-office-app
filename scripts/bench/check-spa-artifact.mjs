@@ -29,13 +29,15 @@ if (!entry || !existsSync(join(assets, entry))) problems.push('entry chunk missi
 
 // The cache name is the revocation key. It must ship in the worker that is
 // deployed with this shell, otherwise old cached routers survive the release.
-const cacheName = existsSync(source)
-  ? readFileSync(source, 'utf8').match(/ASSETS_CACHE_NAME\s*=\s*'([^']+)'/)?.[1]
-  : null
-if (!cacheName) problems.push('cannot read ASSETS_CACHE_NAME from source')
-else if (!readFileSync(worker, 'utf8').includes(cacheName)) {
-  problems.push(`worker does not contain current cache name ${cacheName}`)
+const sourceText = existsSync(source) ? readFileSync(source, 'utf8') : ''
+// Cache name is 'slides-assets-' + the injected release version; assert the
+// prefix ships in the worker, not a fixed tenant/version literal.
+const releaseVersioned = /ASSETS_CACHE_NAME\s*=\s*'slides-assets-'\s*\+\s*RELEASE/.test(sourceText)
+if (!releaseVersioned) problems.push('cannot read release-versioned ASSETS_CACHE_NAME from source')
+else if (!readFileSync(worker, 'utf8').includes('slides-assets-')) {
+  problems.push('worker does not contain the release-versioned asset cache')
 }
+const cacheName = releaseVersioned ? 'slides-assets-<release>' : 'unknown'
 
 if (problems.length) {
   console.error(problems.join('\n'))
