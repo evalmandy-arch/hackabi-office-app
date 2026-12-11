@@ -55,6 +55,13 @@ const emitSlidesServiceWorker = () => ({
  * shell holding old JS cannot update its own registration; this line can,
  * so a release reaches an already-installed phone WebView.
  */
+// Deterministic worker version: the release identity, never a clock read.
+// `Date.now()` here changed suite.html on every build, which invalidated the
+// image COPY layer downstream of it and made warm rebuilds as slow as cold.
+const workerVersion = String(
+  (globalThis as any).process?.env?.GITHUB_SHA || '',
+).slice(0, 7) || 'dev'
+
 const injectWorkerVersion = () => ({
   name: 'inject-suite-worker-version',
   apply: 'build' as const,
@@ -64,7 +71,7 @@ const injectWorkerVersion = () => ({
     const text = fs.readFileSync(shell, 'utf-8')
     const tag = `<script>
       if ('serviceWorker' in navigator) {
-        navigator.serviceWorker.register('/service-worker.js?v=${Date.now()}', { updateViaCache: 'none' })
+        navigator.serviceWorker.register('/service-worker.js?v=${workerVersion}', { updateViaCache: 'none' })
           .catch(function () {})
       }
     </script>`
