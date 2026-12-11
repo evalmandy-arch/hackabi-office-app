@@ -36,6 +36,7 @@ server/frontend/src/boot/config.ts  # comment only: dev hostname suite.localhost
 server/unified_office/services/     # collab relay env; tenant-aware grants are T0.4
 server/unified_office/share/        # collab relay env; tenant-aware grants are T0.4
 server/unified_office/scripts/      # operational deploy/verify scripts; retired in T0.4/T1.8
+scripts/no-hardcoded-hosts-allowlist.txt  # this file documents the reviewed exceptions
 scripts/standin/            # clearly labelled test-only stand-in fixture
 scripts/bench/*.example     # commented env templates
 scripts/bench/README.md     # runbook text
