@@ -13,7 +13,7 @@ from urllib import request, error
 
 ENV = Path("/home/ubuntu/ai/.env.ai")
 BASE = "http://127.0.0.1:4140"
-REDIRECT = "https://desk.hackabi.com/ai/oauth/oidc"
+REDIRECT = os.environ.get("HO_OIDC_REDIRECT") or f"{frappe.utils.get_url()}/ai/oauth/oidc"
 
 
 def env_values():
@@ -50,7 +50,7 @@ def main():
     registered = api("POST", "/api/user/register", {
         "username": values["NEWAPI_ROOT_USERNAME"],
         "password": values["NEWAPI_ROOT_PASSWORD"],
-        "email": "admin@desk.hackabi.com",
+        "email": f"admin@{frappe.local.site}",
     })
     if not registered.get("success") and "exist" not in str(registered).lower():
         raise RuntimeError("root registration: " + str(registered)[:200])
@@ -99,14 +99,14 @@ def main():
     options = {
         # New API builds the OIDC redirect URI from ServerAddress; it must be
         # the public /ai/ base so the callback reaches the console's own route.
-        "ServerAddress": "https://desk.hackabi.com/ai",
+        "ServerAddress": f"{frappe.utils.get_url()}/ai",
         "oidc.display_name": "Desk SSO",
         "oidc.client_id": oauth["client_id"],
         "oidc.client_secret": oauth["client_secret"],
         "oidc.well_known": "",
-        "oidc.authorization_endpoint": "https://desk.hackabi.com/api/method/frappe.integrations.oauth2.authorize",
-        "oidc.token_endpoint": "https://desk.hackabi.com/api/method/frappe.integrations.oauth2.get_token",
-        "oidc.user_info_endpoint": "https://desk.hackabi.com/api/method/frappe.integrations.oauth2.openid_profile",
+        "oidc.authorization_endpoint": f"{frappe.utils.get_url()}/api/method/frappe.integrations.oauth2.authorize",
+        "oidc.token_endpoint": f"{frappe.utils.get_url()}/api/method/frappe.integrations.oauth2.get_token",
+        "oidc.user_info_endpoint": f"{frappe.utils.get_url()}/api/method/frappe.integrations.oauth2.openid_profile",
         "PasswordLoginEnabled": False,
         # OIDC sign-in creates New API users on first login, so general
         # registration must stay on. Password sign-up/login remain disabled.

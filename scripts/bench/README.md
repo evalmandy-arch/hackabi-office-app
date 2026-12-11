@@ -1,6 +1,6 @@
-# Office bench — separated from desk.hackabi.com
+# Office bench — separated from tenant.localtest.me
 
-`office.hackabi.com` is served by a **second** Frappe bench running on the same
+`tenant.localtest.me` is served by a **second** Frappe bench running on the same
 host, created 2026-11-16 when the desk and office products were split into
 separate repositories (`hackabi-suite-app` for desk, `hackabi-office-app` for
 office).
@@ -9,8 +9,8 @@ office).
 
 | Host | Bench | Containers | Sites | Repos |
 |---|---|---|---|---|
-| desk.hackabi.com | *desk* (legacy) | `frappe-backend-1`, `frappe-frontend-1`, `frappe-queue-*`, `frappe-scheduler-1`, `frappe-websocket-1`, `frappe-cron-1` | `desk.hackabi.com`, `erp.hackabi.com` | `hackabi-suite-app` |
-| office.hackabi.com | *office* | `office-backend-1`, `office-frontend-1`, `office-queue-*`, `office-scheduler-1`, `office-websocket-1` | `office.hackabi.com` | `hackabi-office-app` |
+| tenant.localtest.me | *desk* (legacy) | `frappe-backend-1`, `frappe-frontend-1`, `frappe-queue-*`, `frappe-scheduler-1`, `frappe-websocket-1`, `frappe-cron-1` | `tenant.localtest.me`, `erp.hackabi.com` | `hackabi-suite-app` |
+| tenant.localtest.me | *office* | `office-backend-1`, `office-frontend-1`, `office-queue-*`, `office-scheduler-1`, `office-websocket-1` | `tenant.localtest.me` | `hackabi-office-app` |
 | both | shared | MariaDB `frappe-db-1`, Redis `frappe-redis-*`, Traefik `frappe-proxy-1` | (none shared) | — |
 
 The two benches share the database server and Redis (just as the three sites
@@ -32,7 +32,7 @@ HO_IMAGE_TAG="v$(cat VERSION)" sudo -n docker compose -f office-compose.yml up -
 
 `office_sites` is a Docker volume populated by cloning the old shared
 `frappe_sites` volume and deleting from it every site that is not
-`office.hackabi.com`.
+`tenant.localtest.me`.
 
 ## What the image contains and what it must contain
 
@@ -101,7 +101,7 @@ the database; keep `SIGN_AUTH_SECRET` stable across redeploys.
 Then mirror the keys into site config so the Admin status cards read Ready:
 
 ```bash
-sudo -n docker exec -it office-backend-1 bench --site office.hackabi.com set-config suite_sign_url 'http://office-signudoc:3000'
+sudo -n docker exec -it office-backend-1 bench --site tenant.localtest.me set-config suite_sign_url 'http://office-signudoc:3000'
 ```
 
 SignuDoc's Admin status follows the same rule as `suite.drive.api.office`:
@@ -117,7 +117,7 @@ The router carries a Traefik `forwardAuth` middleware. It calls
 `suite.suite_core.api.service_gate` on the Frappe backend, which returns 401
 for a guest and 403 when the account has that app disabled. The SPA's switches
 and the edge gate therefore agree. The `office-app-host` middleware restores
-the site's Host header so Frappe resolves `office.hackabi.com` correctly.
+the site's Host header so Frappe resolves `tenant.localtest.me` correctly.
 
 ## Booking (book.hackabi.com)
 
