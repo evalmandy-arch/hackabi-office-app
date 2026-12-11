@@ -75,6 +75,9 @@ jobs:
       - name: No hardcoded hosts (T0.2)
         run: python3 scripts/check_no_hardcoded_hosts.py
 
+      - name: Release and tenant unit tests
+        run: python3 -m unittest discover -s tests -v
+
       # Negative control: the gate must REJECT an injected host, otherwise a
       # green run proves nothing.
       - name: Host lint negative control
