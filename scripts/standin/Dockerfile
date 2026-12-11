@@ -22,9 +22,11 @@ RUN useradd -u 1000 -m frappe \
  && ln -s "$(command -v pip)" /home/frappe/frappe-bench/env/bin/pip \
  && printf 'server { listen 80;\n\tlocation /assets { try_files $uri =404; }\n}\n' > /etc/nginx/conf.d/frappe.conf \
  && printf '<html><head></head><body>stand-in Teams page</body></html>\n' > /home/frappe/frappe-bench/apps/gameplan/gameplan/www/g.html \
- && chown -R frappe:0 /home/frappe/frappe-bench /usr/local/lib/python3.14/site-packages \
- && mkdir -p /usr/local/lib/python3.14/site-packages/frappe \
- && printf '__version__ = "16.64.0"\n' > /usr/local/lib/python3.14/site-packages/frappe/__init__.py
+ && chown -R frappe:0 /home/frappe/frappe-bench /usr/local/lib/python3.14/site-packages
+
+# TEST-ONLY import stubs: check.py imports raven, which needs frappe.model,
+# frappe.utils and werkzeug. None exist in this stripped base.
+COPY stubs/ /usr/local/lib/python3.14/site-packages/
 
 COPY bench.sh /usr/local/bin/bench
 RUN chmod 755 /usr/local/bin/bench
