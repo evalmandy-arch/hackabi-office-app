@@ -21,7 +21,8 @@ RUN useradd -u 1000 -m frappe \
  && ln -s "$(command -v python)" /home/frappe/frappe-bench/env/bin/python \
  && ln -s "$(command -v pip)" /home/frappe/frappe-bench/env/bin/pip \
  && printf 'server { listen 80; }\n' > /etc/nginx/conf.d/frappe.conf \
- && printf '<html>stand-in Teams page</html>\n' > /home/frappe/frappe-bench/apps/gameplan/gameplan/www/g.html
+ && printf '<html>stand-in Teams page</html>\n' > /home/frappe/frappe-bench/apps/gameplan/gameplan/www/g.html \
+ && chown -R frappe:0 /home/frappe/frappe-bench
 
 COPY bench.sh /usr/local/bin/bench
 RUN chmod 755 /usr/local/bin/bench
