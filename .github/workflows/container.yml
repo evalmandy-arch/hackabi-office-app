@@ -285,13 +285,17 @@ jobs:
 
     env:
       VERSION: ${{ inputs.version || '0.1.0' }}
-      CACHE_DIR: ${{ runner.temp }}/ho-release-cache
       NODE_IMAGE: node:24-bookworm-slim
       BASE_IMAGE: ghcr.io/evalmandy-arch/hackabi-suite-base:v3
       IMAGE: ghcr.io/evalmandy-arch/hackabi-office-backend
 
     steps:
       - uses: actions/checkout@v4
+
+      # `runner` context is not available in job-level env; export it here.
+      - name: Set persisted cache directory
+        shell: bash
+        run: echo "CACHE_DIR=$RUNNER_TEMP/ho-release-cache" >> "$GITHUB_ENV"
 
       - name: amd64 runner guard
         shell: bash
