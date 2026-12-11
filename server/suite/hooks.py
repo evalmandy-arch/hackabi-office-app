@@ -7,7 +7,8 @@ app_name = "suite"
 app_title = "Home Office"
 app_publisher = "Hackabi"
 app_description = "Mail, calendar, files, meetings and documents."
-app_email = "hello@hackabi.com"
+# Set per tenant/site (frappe.conf suite_support_email); no host in the artifact.
+app_email = ""
 app_license = "agpl-3.0"
 
 # ============================================================================
