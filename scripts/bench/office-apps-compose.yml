@@ -1,5 +1,5 @@
 # Pinned service-backed app for the office suite: Sign at /sign on
-# office.hackabi.com. Kept in a separate compose project from the Frappe bench
+# ${HO_TENANT_HOST:-tenant.localtest.me}. Kept in a separate compose project from the Frappe bench
 # so an app image rebuild cannot recreate the site containers.
 #
 #   cd scripts/bench
@@ -43,10 +43,10 @@ services:
     container_name: office-signudoc-1
     environment:
       APP_BASE_PATH: /sign
-      APP_URL: https://desk.hackabi.com/sign
+      APP_URL: https://${HO_TENANT_HOST:-tenant.localtest.me}/sign
       # Better Auth's own base URL stays at the site root: its basePath is
       # /sign/api/auth, so the SSO callback is /sign/api/auth/callback/sso.
-      BETTER_AUTH_URL: https://desk.hackabi.com
+      BETTER_AUTH_URL: https://${HO_TENANT_HOST:-tenant.localtest.me}
       BETTER_AUTH_SECRET: ${SIGN_AUTH_SECRET:?set SIGN_AUTH_SECRET in .env.apps}
       DATABASE_URL: postgres://${SIGN_DB_USER:-signudoc}:${SIGN_DB_PASSWORD}@office-signudoc-db:5432/${SIGN_DB_NAME:-signudoc}
       EMAIL_DRIVER: ${EMAIL_DRIVER:-${SIGN_EMAIL_DRIVER:-capture}}
@@ -61,7 +61,7 @@ services:
       STORAGE_DRIVER: local
       STORAGE_LOCAL_DIR: /data/storage
       # Desk SSO: SignuDoc's Better Auth OIDC provider. Callback is
-      # https://desk.hackabi.com/sign/api/auth/callback/sso.
+      # https://${HO_TENANT_HOST:-tenant.localtest.me}/sign/api/auth/callback/sso.
       SSO_ISSUER: ${SSO_ISSUER:-}
       SSO_CLIENT_ID: ${SSO_CLIENT_ID:-}
       SSO_CLIENT_SECRET: ${SSO_CLIENT_SECRET:-}
@@ -74,7 +74,7 @@ services:
     labels:
       traefik.enable: "true"
       traefik.http.routers.office-sign.entrypoints: websecure
-      traefik.http.routers.office-sign.rule: Host(`desk.hackabi.com`) && PathPrefix(`/sign`)
+      traefik.http.routers.office-sign.rule: Host(`${HO_TENANT_HOST:-tenant.localtest.me}`) && PathPrefix(`/sign`)
       traefik.http.routers.office-sign.priority: "30"
       traefik.http.routers.office-sign.tls.certresolver: main-resolver
       traefik.http.routers.office-sign.service: office-sign
@@ -84,7 +84,7 @@ services:
       # through the public site URL: Traefik's internal forwardAuth request to
       # office-backend-1 carries the wrong Host and Frappe 404s the site. The
       # request stays inside this host and only matches the SPA's /api router.
-      traefik.http.middlewares.office-app-auth-sign.forwardauth.address: https://desk.hackabi.com/api/method/suite.suite_core.api.admin.service_gate?app=sign
+      traefik.http.middlewares.office-app-auth-sign.forwardauth.address: https://${HO_TENANT_HOST:-tenant.localtest.me}/api/method/suite.suite_core.api.admin.service_gate?app=sign
     networks:
       - frappe_default
     depends_on:
