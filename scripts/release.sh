@@ -42,14 +42,29 @@ rm -rf "$WORK/server/suite/public/frontend" \
        "$WORK/server/suite/www/service-worker.js"
 
 echo "== build static assets: $VERSION =="
+LOCK_HASH="$(sha256sum "$ROOT/server/yarn.lock" | cut -d' ' -f1)"
+if [[ -f "$CACHE_DIR/work/yarn-lock.sha" \
+      && -d "$WORK/server/node_modules" \
+      && "$(cat "$CACHE_DIR/work/yarn-lock.sha")" == "$LOCK_HASH" ]]; then
+  echo "yarn install skipped: lockfile unchanged and node_modules present"
+else
+  docker run --rm \
+    --user "$(id -u):$(id -g)" \
+    -v "$CACHE_DIR:/cache" -w /cache/work/server \
+    -e HOME=/cache/home -e YARN_CACHE_FOLDER=/cache/yarn-cache \
+    -e NODE_OPTIONS=--max-old-space-size=6144 \
+    "$NODE_IMAGE" bash -c \
+      'node -v && yarn install --frozen-lockfile' \
+      2>&1 | tee "$OUT/install.log"
+  printf '%s\n' "$LOCK_HASH" > "$CACHE_DIR/work/yarn-lock.sha"
+fi
 docker run --rm \
   --user "$(id -u):$(id -g)" \
   -v "$CACHE_DIR:/cache" -w /cache/work/server \
   -e HOME=/cache/home -e YARN_CACHE_FOLDER=/cache/yarn-cache \
   -e NODE_OPTIONS=--max-old-space-size=6144 \
-  "$NODE_IMAGE" bash -c \
-    'node -v && yarn install --frozen-lockfile && yarn build' \
-    2>&1 | tee "$OUT/build.log"
+  "$NODE_IMAGE" bash -c 'node -v && yarn build' \
+  2>&1 | tee "$OUT/build.log"
 
 cp -a "$WORK/server/suite/public/frontend/." "$ASSETS/"
 cp -a "$WORK/server/suite/www/suite.html" "$OUT/suite.html"
@@ -105,17 +120,22 @@ if [[ "${BUILD_IMAGE:-0}" == "1" ]]; then
   if [[ -d "$CACHE_DIR/buildkit" ]]; then
     CACHE_FROM=(--cache-from "type=local,src=$CACHE_DIR/buildkit")
   fi
+  CACHE_TO=()
+  if [[ "${EXPORT_BUILD_CACHE:-1}" == "1" ]]; then
+    CACHE_TO=(--cache-to "type=local,dest=$CACHE_DIR/buildkit-next,mode=max")
+  fi
   echo "== build application image: $IMAGE FROM $BASE_REF =="
   DOCKER_BUILDKIT=1 docker build \
     --platform "$IMAGE_PLATFORM" \
-    "${CACHE_FROM[@]}" \
-    --cache-to "type=local,dest=$CACHE_DIR/buildkit-next,mode=max" \
+    "${CACHE_FROM[@]}" "${CACHE_TO[@]}" \
     --build-arg BUILDKIT_INLINE_CACHE=1 \
     --build-arg "BASE_IMAGE=$BASE_REF" \
     --build-arg "SOURCE_DATE_EPOCH=${SOURCE_DATE_EPOCH:-0}" \
     --tag "$IMAGE" "$ROOT/server"
-  rm -rf "$CACHE_DIR/buildkit"
-  mv "$CACHE_DIR/buildkit-next" "$CACHE_DIR/buildkit"
+  if [[ "${EXPORT_BUILD_CACHE:-1}" == "1" && -d "$CACHE_DIR/buildkit-next" ]]; then
+    rm -rf "$CACHE_DIR/buildkit"
+    mv "$CACHE_DIR/buildkit-next" "$CACHE_DIR/buildkit"
+  fi
   DIGEST="$(docker image inspect "$IMAGE" --format '{{.Id}}')"
   "$PY" - "$IMAGE" "$DIGEST" "$BASE_REF" "$OUT/image-digests.json" <<'PY'
 import json, sys
