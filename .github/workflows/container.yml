@@ -560,11 +560,17 @@ jobs:
           test "$code" = "200"
           grep -q '"pong"' /tmp/ping.json
 
-          # SPA shell: served by the site and referencing a hashed entry chunk.
-          # (The chunk bytes themselves are already proven against the manifest
-          # in the previous step.)
-          curl -fsS -H "$header" http://127.0.0.1:8000/suite -o /tmp/suite.html
-          entry=$(grep -oE 'index-[A-Za-z0-9_-]+\.js' /tmp/suite.html | head -1 || true)
-          echo "SPA entry chunk referenced by /suite: $entry"
-          test -n "$entry"
+          # SPA entry page: /suite is served by the frontend nginx, not by
+          # `bench serve`, and this scratch site has only frappe installed.
+          # Check the shipped shell instead: it must reference a hashed entry
+          # chunk that exists in the image. (The chunk bytes themselves are
+          # already compared with the manifest in the previous step.)
+          docker exec ho-verify-site bash -c '
+            set -e
+            shell=/home/frappe/frappe-bench/apps/suite/suite/public/frontend/index.html
+            entry=$(grep -oE "index-[A-Za-z0-9_-]+\.js" "$shell" | head -1)
+            echo "SPA entry chunk referenced by index.html: $entry"
+            test -n "$entry"
+            test -f "/home/frappe/frappe-bench/apps/suite/suite/public/frontend/assets/$entry"
+          '
           docker rm -f ho-verify-site >/dev/null
