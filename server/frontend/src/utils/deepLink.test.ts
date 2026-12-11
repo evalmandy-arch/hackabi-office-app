@@ -1,4 +1,14 @@
-import { describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it } from 'vitest'
+
+// Test-only tenant domains: no production host is baked into the app.
+const TENANT_HOSTS = ['office.hackabi.com', 'desk.hackabi.com']
+
+beforeEach(() => {
+  Object.defineProperty(window, '__HO_RUNTIME__', {
+    value: { tenantDomains: TENANT_HOSTS },
+    configurable: true,
+  })
+})
 
 import { parseDeepLink } from './deepLink'
 

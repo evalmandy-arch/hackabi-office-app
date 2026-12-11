@@ -45,7 +45,9 @@
     </main>
     <script>
       document.getElementById('retry').addEventListener('click', function () {
-        location.replace('https://desk.hackabi.com/suite');
+        // The packaged site origin comes from capacitor.config.json (T0.6);
+        // never bake a tenant hostname into the shell.
+        location.replace(new URL('suite', window.location.href.replace(/\/$/, '') + '/').toString());
       });
       if (!navigator.onLine) {
         document.getElementById('msg').textContent =
