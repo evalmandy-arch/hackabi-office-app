@@ -75,6 +75,23 @@ jobs:
       - name: No hardcoded hosts (T0.2)
         run: python3 scripts/check_no_hardcoded_hosts.py
 
+      # Negative control: the gate must REJECT an injected host, otherwise a
+      # green run proves nothing.
+      - name: Host lint negative control
+        shell: bash
+        run: |
+          set -euo pipefail
+          probe=server/frontend/src/main.ts
+          cp "$probe" /tmp/probe.bak
+          printf "\nconst injectedHost = 'https://desk.hackabi.com'\n" >> "$probe"
+          if python3 scripts/check_no_hardcoded_hosts.py; then
+            cp /tmp/probe.bak "$probe"
+            echo "::error::host lint passed with an injected host"
+            exit 1
+          fi
+          cp /tmp/probe.bak "$probe"
+          echo "negative control passed: injected host was rejected"
+
       - name: Test editor contracts
         working-directory: server/frontend
         run: >-
@@ -133,7 +150,11 @@ jobs:
         run: node scripts/bench/check-spa-artifact.mjs server/dist-suite
 
       # T0.2 acceptance: one built artifact, served on two tenant domains,
-      # must make zero requests to any other host.
+      # must make zero requests to any other host. The tenant names resolve
+      # through the runner's hosts file, never public DNS.
+      - name: Point tenant hosts at the runner
+        run: echo "127.0.0.1 a.localtest.me b.localtest.me" | sudo tee -a /etc/hosts
+
       - name: Tenant network isolation (Playwright)
         working-directory: server/frontend
         run: |
