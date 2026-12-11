@@ -137,8 +137,9 @@ jobs:
       - name: Tenant network isolation (Playwright)
         working-directory: server/frontend
         run: |
-          npx --yes -p @playwright/test playwright install chromium
-          npx --yes -p @playwright/test playwright test --config playwright.config.ts
+          npm install --no-save @playwright/test
+          npx playwright install chromium
+          npx playwright test --config playwright.config.ts
 
       - name: Upload SPA
         uses: actions/upload-artifact@v4
