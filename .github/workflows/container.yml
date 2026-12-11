@@ -541,7 +541,7 @@ jobs:
           # `bench start` needs a Procfile the app image does not ship; run the
           # web server directly and keep its output for diagnosis on failure.
           docker exec -d ho-verify-site bash -c \
-            'cd /home/frappe/frappe-bench && bench serve --port 8000 --host 127.0.0.1 > /tmp/bench-serve.log 2>&1'
+            'cd /home/frappe/frappe-bench && bench serve --port 8000 --noreload > /tmp/bench-serve.log 2>&1'
           # /api/status is not a real Frappe route (it 502s); /api/method/ping is.
           # Every request must carry the site header T2.2 will set at the edge.
           header='X-Frappe-Site-Name: t0verify.internal'
