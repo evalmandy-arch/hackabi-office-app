@@ -17,6 +17,7 @@ import ravenLogo from '@/assets/app-logos/raven.svg'
 import settingsLogo from '@/assets/app-logos/settings.svg'
 import teamsLogo from '@/assets/app-logos/teams.svg'
 import formsLogo from '@/assets/app-logos/forms.svg'
+import { appUrl } from '@/utils/runtimeConfig'
 import sheetsLogo from '@/assets/app-logos/sheets.svg'
 import slidesLogo from '@/assets/app-logos/slides.svg'
 import appIcon from '@/assets/brand/app-icon.png'
@@ -98,10 +99,16 @@ export const SUITE_EXTERNAL_APPS: SuiteApp[] = [
       { id: 'ai', name: 'AI', prefix: '/ai', href: aiHref, logo: aiLogo },
       { id: 'teams', name: 'Teams', prefix: '/g', href: '/g', logo: teamsLogo },
     { id: 'raven', name: 'Chat', prefix: '/raven', href: '/raven', logo: ravenLogo },
-  { id: 'sign', name: 'Sign', prefix: '/sign', href: 'https://desk.hackabi.com/sign?auto=1', logo: signLogo },
-  // Tymeslot has no subpath support, so it runs on its own host. Starting at
-  // /auth/oauth begins Desk SSO immediately, so there is no second login page.
-  { id: 'tymeslot', name: 'Booking', prefix: '/tymeslot', href: 'https://book.hackabi.com/auth/oauth', logo: bookingLogo },
+  { id: 'sign', name: 'Sign', prefix: '/sign', href: '/sign?auto=1', logo: signLogo },
+  // Booking may be deployed on its own host; that host comes from tenant
+  // runtime config. The default is a same-origin path, never a fixed host.
+  {
+    id: 'tymeslot',
+    name: 'Booking',
+    prefix: '/tymeslot',
+    href: appUrl('tymeslot', '/tymeslot/auth/oauth'),
+    logo: bookingLogo,
+  },
     // Pinned upstream service, served by Traefik under a path on this site.
     // It has an Admin app-access switch like every other app.
 ]

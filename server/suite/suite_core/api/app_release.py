@@ -4,7 +4,7 @@ The APK workflow (`.github/workflows/mobile.yml`, in this repository) attaches
 the debug build to the `android-latest` release of `hackabi-office-app`. That
 repository is private, so the backend needs a token. Set it once on the site:
 
-    bench --site office.hackabi.com set-config github_token <token>
+    bench --site <tenant-site> set-config github_token <token>
 
 The daily job then copies the assets to `sites/<site>/public/files/`, which is
 what `/app-download` links to. Until it has a token, or if GitHub is unreachable,

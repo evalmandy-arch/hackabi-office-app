@@ -14,7 +14,9 @@ const socketUrl = () => {
 	// The build-time site name, not the hostname: in development Vite may be
 	// reached on a hostname that is not the Frappe site, and the hostname would
 	// name a socket.io namespace that does not exist.
-	const siteName = window.site_name || __SITE_NAME__
+	// No build-time host: injected site_name wins, then an empty build define,
+	// then the current browser host for local development.
+	const siteName = window.site_name || __SITE_NAME__ || window.location.hostname
 	const socketio_port = window.socketio_port || __SOCKETIO_PORT__
 	const port = window.location.port ? `:${socketio_port}` : ''
 	const protocol = port ? 'http' : 'https'
