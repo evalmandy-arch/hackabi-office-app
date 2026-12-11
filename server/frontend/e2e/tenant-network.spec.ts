@@ -34,7 +34,11 @@ type Recorded = {
   kinds: Set<string>
 }
 
-function record(context: BrowserContext, page: Page): Recorded {
+function record(
+  context: BrowserContext,
+  page: Page,
+  allowedHosts: string[] = TENANT_HOSTS,
+): Recorded {
   const recorded: Recorded = {
     foreign: [],
     requests: 0,
@@ -51,7 +55,7 @@ function record(context: BrowserContext, page: Page): Recorded {
     }
     if (!['http:', 'https:', 'ws:', 'wss:'].includes(parsed.protocol)) return
     recorded.kinds.add(kind)
-    if (!TENANT_HOSTS.includes(parsed.hostname)) recorded.foreign.push(`${kind} ${url}`)
+    if (!allowedHosts.includes(parsed.hostname)) recorded.foreign.push(`${kind} ${url}`)
   }
   page.on('request', (request) => {
     recorded.requests += 1
@@ -90,7 +94,9 @@ for (const host of TENANT_HOSTS) {
 test('recorder observes fetches, websockets and service workers', async ({ browser }) => {
   const context = await browser.newContext()
   const page = await context.newPage()
-  const recorded = record(context, page)
+  // Loopback is the secure context needed for a service worker; the websocket
+  // probe targets a tenant host.
+  const recorded = record(context, page, ['127.0.0.1', 'a.localtest.me'])
   await page.goto('http://127.0.0.1:4173/suite', { waitUntil: 'domcontentloaded' })
 
   await page.evaluate(async () => {
