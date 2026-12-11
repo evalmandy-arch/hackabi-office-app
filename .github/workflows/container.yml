@@ -14,10 +14,12 @@ name: Build container image
 # would burn ~15 Actions minutes per build) and on demand.
 
 on:
-  # No publish on a push to main until the T0.7 gate: the digest-pinned image
-  # is only published from a release tag (or manually).
   push:
-    tags: [ 'v*' ]
+    branches: [ main ]
+    paths:
+      - 'server/**'
+      - '!server/**/*.md'
+      - '.github/workflows/container.yml'
   pull_request:
     paths:
       - 'server/**'
@@ -28,10 +30,6 @@ on:
         description: 'Release version to verify (must match VERSION)'
         required: false
         default: '0.1.0'
-      smoke_digest:
-        description: 'Digest of the published image the site smoke runs (empty = frozen :latest)'
-        required: false
-        default: ''
 
 permissions:
   contents: read
@@ -149,8 +147,7 @@ jobs:
             server/unified_office/unified_office/public/frontend
 
   build:
-    # Publish only from a release tag; PRs and dispatch never push an image.
-    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    if: github.event_name != 'workflow_dispatch'
     needs: frontend
     runs-on: ubuntu-latest
     timeout-minutes: 60
@@ -242,9 +239,8 @@ jobs:
             BASE_IMAGE=${{ env.BASE_IMAGE }}@${{ steps.base.outputs.digest }}
             SOURCE_DATE_EPOCH=${{ steps.commit.outputs.epoch }}
           push: ${{ github.event_name != 'pull_request' }}
-          # No moving tag: cells and tenants reference an immutable tag or a
-          # digest only. `latest` was the pre-adoption convenience tag.
           tags: |
+            ${{ env.IMAGE }}:latest
             ${{ env.IMAGE }}:sha-${{ github.sha }}
             ${{ env.IMAGE }}:v${{ steps.version.outputs.version }}
             ${{ env.IMAGE }}:v${{ steps.version.outputs.version }}-sha-${{ github.sha }}
@@ -260,8 +256,8 @@ jobs:
           {
             echo "### Image built"
             echo ""
+            echo "- \`${IMAGE}:latest\`"
             echo "- \`${IMAGE}:sha-${GITHUB_SHA}\`"
-            echo "- \`${IMAGE}:v${{ steps.version.outputs.version }}-sha-${GITHUB_SHA}\`"
             echo "- digest: \`${{ steps.build.outputs.digest }}\`"
             echo "- base: \`${{ env.BASE_IMAGE }}@${{ steps.base.outputs.digest }}\`"
             echo "- platform: linux/arm64"
@@ -518,25 +514,29 @@ jobs:
           print("PASS: image SPA assets match the release manifest")
           PY
 
-      - name: Create and start throwaway site (real published image)
+      # The site smoke must validate the image this job builds, not the one
+      # already published. This is the real digest-pinned base (arm64 under
+      # QEMU); the timing steps above use the stand-in only because they must
+      # measure the Dockerfile pipeline repeatably.
+      - name: Build the real image for the site smoke (same job)
         shell: bash
         run: |
           set -euo pipefail
-          # The site smoke uses a real app image pinned by digest, not the
-          # stand-in used for build timing, so bench and HTTP are genuine.
-          # `:latest` is no longer pushed; it is only a frozen fallback until the
-          # adoption records a digest, so prefer an explicit one.
-          if [ -n "${{ inputs.smoke_digest }}" ]; then
-            prod_digest="${{ inputs.smoke_digest }}"
-          else
-            echo "::warning::no smoke_digest given; using the frozen :latest image"
-            prod_digest=$(docker buildx imagetools inspect "$IMAGE:latest" --format '{{.Manifest.Digest}}')
-          fi
-          test -n "$prod_digest" && test "$prod_digest" != '<no value>'
-          echo "real image: $IMAGE@$prod_digest"
+          DOCKER_BUILDKIT=1 docker build \
+            --platform linux/arm64 \
+            --cache-from "type=local,src=$CACHE_DIR/buildkit" \
+            --build-arg "BASE_IMAGE=$BASE_IMAGE@${{ steps.base.outputs.digest }}" \
+            --build-arg "SOURCE_DATE_EPOCH=${{ steps.commit.outputs.epoch }}" \
+            -t ho-real:smoke server
+          docker run --rm --platform linux/arm64 --entrypoint bench ho-real:smoke version
+
+      - name: Create and start throwaway site (image built in this job)
+        shell: bash
+        run: |
+          set -euo pipefail
           docker rm -f ho-verify-site >/dev/null 2>&1 || true
           docker run -d --name ho-verify-site --network host --platform linux/arm64 \
-            --entrypoint sleep "$IMAGE@$prod_digest" infinity
+            --entrypoint sleep ho-real:smoke infinity
           # The image's common_site_config points at the production service
           # names (db, redis-cache). Point it at the ephemeral service
           # containers for this scratch site only.
@@ -556,6 +556,26 @@ jobs:
           # if the HTTP server has a problem.
           docker exec ho-verify-site bench --site t0verify.internal execute frappe.ping
 
+          # Backend tenant claims, on two different site configs of the SAME
+          # site (the helper reads frappe.conf per request, so two configs
+          # prove there is no cached/global value).
+          docker exec ho-verify-site bench --site t0verify.internal set-config tenant_domains "alpha.localtest.me"
+          alpha=$(docker exec ho-verify-site bench --site t0verify.internal execute suite.suite_core.tenant_context.allowed_origins)
+          echo "origins alpha: $alpha"
+          echo "$alpha" | grep -q 'alpha.localtest.me'
+          docker exec ho-verify-site bench --site t0verify.internal set-config tenant_domains "beta.localtest.me"
+          beta=$(docker exec ho-verify-site bench --site t0verify.internal execute suite.suite_core.tenant_context.allowed_origins)
+          echo "origins beta: $beta"
+          echo "$beta" | grep -q 'beta.localtest.me'
+          if echo "$beta" | grep -q 'alpha.localtest.me'; then exit 1; fi
+
+          # Email links use the primary domain, not a baked host.
+          docker exec ho-verify-site bench --site t0verify.internal set-config suite_primary_domain "primary.localtest.me"
+          mail=$(docker exec ho-verify-site bench --site t0verify.internal execute suite.suite_core.desk_admin._welcome_parts \
+                   --kwargs '{"full_name": "T", "email": "t@localtest.me", "password": "x"}')
+          echo "$mail" | grep -q 'primary.localtest.me'
+          if echo "$mail" | grep -q 'hackabi.com'; then echo 'email carries a legacy host'; exit 1; fi
+
           # `bench start` needs a Procfile the app image does not ship; run the
           # web server directly and keep its output for diagnosis on failure.
           docker exec -d ho-verify-site bash -c \
@@ -570,6 +590,13 @@ jobs:
             [ "$code" = "200" ] && break
             sleep 2
           done
+          # Cookies must be host-only: no Domain attribute on any Set-Cookie.
+          cookies=$(curl -s -D - -o /dev/null -c /tmp/cookies.txt -H "$header" \
+            -d 'usr=Administrator' --data-urlencode 'pwd=t0-verify' \
+            http://127.0.0.1:8000/api/method/login | grep -i '^set-cookie' || true)
+          echo "set-cookie: $cookies"
+          if echo "$cookies" | grep -qi 'domain='; then echo 'cookie carries Domain'; exit 1; fi
+
           echo "health endpoint: $code $(cat /tmp/ping.json 2>/dev/null)"
           if [ "$code" != "200" ]; then
             echo "--- bench serve log ---"
