@@ -9,6 +9,8 @@ VERSION="${1:?usage: scripts/release.sh <version>}"
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PY="${PYTHON:-python3}"
 NODE_IMAGE="${NODE_IMAGE:-node:24-bookworm-slim}"
+# The private base image is arm64-only; its digest has no amd64 manifest.
+IMAGE_PLATFORM="${IMAGE_PLATFORM:-linux/arm64}"
 CACHE_DIR="${CACHE_DIR:-/tmp/ho-release-cache}"
 OUT="$ROOT/dist/release-$VERSION"
 WORK="$CACHE_DIR/work"
@@ -67,6 +69,7 @@ if [[ "${BUILD_IMAGE:-0}" == "1" ]]; then
   fi
   echo "== build application image: $IMAGE FROM $BASE@$BASE_DIGEST =="
   DOCKER_BUILDKIT=1 docker build \
+    --platform "$IMAGE_PLATFORM" \
     "${CACHE_FROM[@]}" \
     --cache-to "type=local,dest=$CACHE_DIR/buildkit-next,mode=max" \
     --build-arg BUILDKIT_INLINE_CACHE=1 \

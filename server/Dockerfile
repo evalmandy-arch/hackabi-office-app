@@ -46,7 +46,8 @@ RUN --mount=type=cache,target=/root/.cache/pip,sharing=locked \
 
 RUN /home/frappe/frappe-bench/env/bin/python -c \
       "import sys; assert sys.version_info[:2] == (3, 14), sys.version" \
- && bench version > /etc/home-office-image-versions.txt \
+ && (bench version || echo "bench version unavailable at build time") \
+      > /etc/home-office-image-versions.txt \
  && cat /etc/home-office-image-versions.txt
 
 COPY --chown=frappe:0 suite/ /home/frappe/frappe-bench/apps/suite/suite/

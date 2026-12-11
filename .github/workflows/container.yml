@@ -46,6 +46,9 @@ env:
 
 jobs:
   frontend:
+    # A release-verify dispatch runs only the verification job; the normal
+    # publish path must not race it or fail the run for unrelated reasons.
+    if: github.event_name != 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 30
 
@@ -144,6 +147,7 @@ jobs:
             server/unified_office/unified_office/public/frontend
 
   build:
+    if: github.event_name != 'workflow_dispatch'
     needs: frontend
     runs-on: ubuntu-latest
     timeout-minutes: 60
