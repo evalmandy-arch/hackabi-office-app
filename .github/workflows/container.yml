@@ -25,6 +25,11 @@ on:
       - 'server/**'
       - '.github/workflows/container.yml'
   workflow_dispatch:
+    inputs:
+      version:
+        description: 'Release version to verify (must match VERSION)'
+        required: false
+        default: '0.1.0'
 
 permissions:
   contents: read
@@ -245,3 +250,163 @@ jobs:
             echo "- base: \`${{ env.BASE_IMAGE }}@${{ steps.base.outputs.digest }}\`"
             echo "- platform: linux/arm64"
           } >> "$GITHUB_STEP_SUMMARY"
+
+  # T0.1 acceptance gate. Manually dispatched; the release is built cold and
+  # then warm in this one run with the same persisted cache, so the ratio is
+  # measured under identical source and environment conditions. Never runs on
+  # a push: it builds two full images and boots a throwaway site.
+  release-verify:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+
+    services:
+      mariadb:
+        image: mariadb:11.8
+        env:
+          MARIADB_ROOT_PASSWORD: t0-verify
+          MARIADB_DATABASE: t0verify
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=10s --health-timeout=5s --health-retries=10
+      redis:
+        image: redis:8.6-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd="redis-cli ping" --health-interval=5s
+          --health-timeout=3s --health-retries=10
+
+    env:
+      VERSION: ${{ inputs.version || '0.1.0' }}
+      CACHE_DIR: ${{ runner.temp }}/ho-release-cache
+      SOURCE_DATE_EPOCH: '0'
+      NODE_IMAGE: node:24-bookworm-slim
+      BASE_IMAGE: ghcr.io/evalmandy-arch/hackabi-suite-base:v3
+      IMAGE: ghcr.io/evalmandy-arch/hackabi-office-backend
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Unit tests
+        run: python -m unittest discover -s tests -v
+
+      - name: Set up QEMU + Buildx (arm64 base image)
+        run: |
+          docker run --rm --privileged multiarch/qemu-user-static --reset -p yes
+          docker buildx create --use --driver docker-container
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: evalmandy-arch
+          password: ${{ secrets.GHCR_TOKEN }}
+
+      - name: Resolve base digest
+        id: base
+        shell: bash
+        run: |
+          set -euo pipefail
+          digest=$(docker buildx imagetools inspect "$BASE_IMAGE" --format '{{.Manifest.Digest}}')
+          test -n "$digest" && test "$digest" != '<no value>'
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+
+      # Warm/cold definition (T0.1): same commit, same VERSION, same runner,
+      # same SOURCE_DATE_EPOCH. The cold build starts with no cache at all;
+      # the warm build is the second full `make release` with the persisted
+      # Yarn/workspace and BuildKit caches from the cold build. Both include
+      # dependency install, SPA build, asset hashing and the image build.
+      - name: Build release COLD
+        id: cold
+        shell: bash
+        run: |
+          set -euo pipefail
+          rm -rf "$CACHE_DIR"
+          start=$(date +%s)
+          BUILD_IMAGE=1 BASE_IMAGE_DIGEST="${{ steps.base.outputs.digest }}" \
+            make release VERSION="$VERSION"
+          echo "seconds=$(( $(date +%s) - start ))" >> "$GITHUB_OUTPUT"
+
+      - name: Build release WARM (same sources, cache present)
+        id: warm
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -d "$CACHE_DIR/yarn-cache"
+          test -d "$CACHE_DIR/buildkit"
+          start=$(date +%s)
+          BUILD_IMAGE=1 BASE_IMAGE_DIGEST="${{ steps.base.outputs.digest }}" \
+            make release VERSION="$VERSION"
+          echo "seconds=$(( $(date +%s) - start ))" >> "$GITHUB_OUTPUT"
+
+      - name: Timing summary and 30% gate
+        shell: bash
+        run: |
+          set -euo pipefail
+          cold=${{ steps.cold.outputs.seconds }}
+          warm=${{ steps.warm.outputs.seconds }}
+          ratio=$(python3 -c "print(f'{$warm/$cold:.2%}')")
+          {
+            echo "### T0.1 warm-cache timing"
+            echo ""
+            echo "- cold build: ${cold}s"
+            echo "- warm build: ${warm}s"
+            echo "- warm/cold: ${ratio} (target < 30%)"
+          } >> "$GITHUB_STEP_SUMMARY"
+          python3 -c "import sys; sys.exit(0 if $warm/$cold < 0.30 else 1)"
+
+      # The image half: two builds from the same digest, no source change,
+      # fixed SOURCE_DATE_EPOCH, full file-tree hashes compared byte for byte.
+      - name: Build backend image twice and compare file trees
+        shell: bash
+        run: |
+          set -euo pipefail
+          for n in 1 2; do
+            DOCKER_BUILDKIT=1 docker build \
+              --cache-from "type=local,src=$CACHE_DIR/buildkit" \
+              --cache-to "type=local,dest=$CACHE_DIR/buildkit-next-$n,mode=max" \
+              --build-arg "BASE_IMAGE=$BASE_IMAGE@${{ steps.base.outputs.digest }}" \
+              --build-arg "SOURCE_DATE_EPOCH=$SOURCE_DATE_EPOCH" \
+              --platform linux/arm64 \
+              -t "ho-verify:$n" server
+            docker run --rm --platform linux/arm64 --entrypoint bash "ho-verify:$n" -c \
+              'cd /home/frappe/frappe-bench && bench version && \
+               find /home/frappe/frappe-bench /etc/home-office-image-versions.txt \
+                 -type f -print0 | sort -z | xargs -0 sha256sum' \
+              > "/tmp/image-tree-$n.txt"
+          done
+          diff -u /tmp/image-tree-1.txt /tmp/image-tree-2.txt
+          echo "image file trees identical (SOURCE_DATE_EPOCH=$SOURCE_DATE_EPOCH)"
+          docker run --rm --platform linux/arm64 --entrypoint bench ho-verify:1 version
+
+      - name: Create and start throwaway site
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker rm -f ho-verify-site >/dev/null 2>&1 || true
+          docker run -d --name ho-verify-site --network host --platform linux/arm64 \
+            --entrypoint sleep ho-verify:1 infinity
+          docker exec ho-verify-site bench new-site t0verify.internal \
+            --db-host 127.0.0.1 --db-port 3306 --db-name t0verify \
+            --db-root-password t0-verify --db-password t0-verify \
+            --redis-cache "redis://127.0.0.1:6379" \
+            --redis-queue "redis://127.0.0.1:6379" \
+            --admin-password t0-verify --no-mariadb-socket
+          docker exec ho-verify-site bench --site t0verify.internal list-apps
+          docker exec -d ho-verify-site bench start
+          for attempt in $(seq 1 30); do
+            code=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8000/api/status || true)
+            [ "$code" = "200" ] && break
+            sleep 2
+          done
+          echo "site HTTP status: $code"
+          test "$code" = "200"
+          docker rm -f ho-verify-site >/dev/null

@@ -9,3 +9,12 @@ node_modules
 **/__pycache__
 **/*.pyc
 .git
+# Volatile inputs that change on every CI run and would invalidate the COPY
+# layer (and every layer after it), destroying BuildKit layer reuse:
+build-info.txt
+dist-suite/
+dist-editors/
+dist/
+*.tgz
+**/*.tgz
+**/*.log
