@@ -1,4 +1,4 @@
-# Office bench — separate second Frappe deployment for office.hackabi.com.
+# Office bench — separate second Frappe deployment for ${HO_TENANT_HOST:-tenant.localtest.me}.
 # Shares the frappe_default network, the MariaDB container and the two Redis
 # containers with the desk bench (per-site databases, like desk and erp). Own
 # volumes, own containers, own site tree. No desk or erp site exists in this
@@ -161,7 +161,7 @@ services:
     labels:
       traefik.enable: "true"
       traefik.http.routers.office-http.entrypoints: websecure
-      traefik.http.routers.office-http.rule: Host(`office.hackabi.com`)
+      traefik.http.routers.office-http.rule: Host(`${HO_TENANT_HOST:-tenant.localtest.me}`)
       traefik.http.routers.office-http.tls.certresolver: main-resolver
       traefik.http.routers.office-http.service: office-frontend
       traefik.http.services.office-frontend.loadbalancer.server.port: "8080"

@@ -1,6 +1,7 @@
 import frappe
+import os
 
-frappe.init(site="desk.hackabi.com")
+frappe.init(site=os.environ["HO_SITE"])
 frappe.connect()
 
 doc = frappe.get_doc("Suite AI Settings", "Suite AI Settings")
