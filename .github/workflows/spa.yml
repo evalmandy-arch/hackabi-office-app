@@ -83,14 +83,24 @@ jobs:
           set -euo pipefail
           probe=server/frontend/src/main.ts
           cp "$probe" /tmp/probe.bak
+          # 1) a known tenant hostname must be caught
           printf "\nconst injectedHost = 'https://desk.hackabi.com'\n" >> "$probe"
           if python3 scripts/check_no_hardcoded_hosts.py; then
             cp /tmp/probe.bak "$probe"
-            echo "::error::host lint passed with an injected host"
+            echo "::error::host lint passed with an injected tenant host"
             exit 1
           fi
           cp /tmp/probe.bak "$probe"
-          echo "negative control passed: injected host was rejected"
+          # 2) an unknown host must be caught by the generic detector, proving
+          #    the gate is not just a two-name blocklist
+          printf "\nconst unknownHost = 'https://acme-corp.example'\n" >> "$probe"
+          if python3 scripts/check_no_hardcoded_hosts.py; then
+            cp /tmp/probe.bak "$probe"
+            echo "::error::host lint passed with an unknown injected host"
+            exit 1
+          fi
+          cp /tmp/probe.bak "$probe"
+          echo "negative control passed: known and unknown injected hosts were rejected"
 
       - name: Test editor contracts
         working-directory: server/frontend
