@@ -1,11 +1,12 @@
 import frappe
 import json
 
-frappe.init(site="desk.hackabi.com")
+frappe.init(site=os.environ["HO_SITE"])
 frappe.connect()
 frappe.set_user("evalmandy@gmail.com")
 
 from suite.suite_core.api import ai
+import os
 
 chat = ai.chat(body=json.dumps({
     "messages": [{"role": "user", "content": "Reply with the single word OK."}],

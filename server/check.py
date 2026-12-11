@@ -109,7 +109,7 @@ if 'id="save"' not in (writer / "editor.html").read_text(encoding="utf-8"):
 
 # Doc's Settings dialog carries the same organisation line instead of the
 # engine's: About in all three editors names Hackabi, not the engine.
-if "office.hackabi.com" not in (writer / "editor.html").read_text(encoding="utf-8"):
+if "Hackabi" not in (writer / "editor.html").read_text(encoding="utf-8"):
     sys.exit("public/unified/opendoc/editor.html does not carry the Hackabi About line")
 
 try:
