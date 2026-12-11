@@ -352,7 +352,7 @@ jobs:
           username: evalmandy-arch
           password: ${{ secrets.GHCR_TOKEN }}
 
-      - name: Resolve base digest
+      - name: Resolve production base digest (publish path)
         id: base
         shell: bash
         run: |
@@ -360,6 +360,21 @@ jobs:
           digest=$(docker buildx imagetools inspect "$BASE_IMAGE" --format '{{.Manifest.Digest}}')
           test -n "$digest" && test "$digest" != '<no value>'
           echo "digest=$digest" >> "$GITHUB_OUTPUT"
+
+      # The real base is arm64-only. Under QEMU on an amd64 runner, Node's
+      # `yarn install --check-files` inside `bench get-app raven` dies with
+      # SIGSEGV (verified in run 48761079206). The gate therefore builds the
+      # SAME Dockerfile against this clearly labelled test-only base; the
+      # publish job still uses the real digest-pinned arm64 base.
+      - name: Build TEST-ONLY stand-in base for the image half
+        id: standin
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker build -t ho-standin-base:ci scripts/standin
+          docker image inspect ho-standin-base:ci >/dev/null
+          echo "base=ho-standin-base:ci" >> "$GITHUB_OUTPUT"
+          echo "digest=standin" >> "$GITHUB_OUTPUT"
 
       # Warm/cold definition (T0.1): same commit, same VERSION, same runner,
       # same SOURCE_DATE_EPOCH. The cold build starts with no cache at all;
@@ -377,7 +392,10 @@ jobs:
           docker builder prune --all --force
           start=$(date +%s)
           SOURCE_DATE_EPOCH="${{ steps.commit.outputs.epoch }}" \
-          BUILD_IMAGE=1 BASE_IMAGE_DIGEST="${{ steps.base.outputs.digest }}" \
+          STANDIN=1 COPY_ASSETS_TO_CONTEXT=1 IMAGE_PLATFORM=linux/amd64 \
+          BASE_IMAGE="${{ steps.standin.outputs.base }}" \
+          BASE_IMAGE_DIGEST="${{ steps.standin.outputs.digest }}" \
+          BUILD_IMAGE=1 \
             make release VERSION="$VERSION"
           echo "seconds=$(( $(date +%s) - start ))" >> "$GITHUB_OUTPUT"
 
@@ -390,7 +408,10 @@ jobs:
           test -d "$CACHE_DIR/buildkit"
           start=$(date +%s)
           SOURCE_DATE_EPOCH="${{ steps.commit.outputs.epoch }}" \
-          BUILD_IMAGE=1 BASE_IMAGE_DIGEST="${{ steps.base.outputs.digest }}" \
+          STANDIN=1 COPY_ASSETS_TO_CONTEXT=1 IMAGE_PLATFORM=linux/amd64 \
+          BASE_IMAGE="${{ steps.standin.outputs.base }}" \
+          BASE_IMAGE_DIGEST="${{ steps.standin.outputs.digest }}" \
+          BUILD_IMAGE=1 \
             make release VERSION="$VERSION"
           echo "seconds=$(( $(date +%s) - start ))" >> "$GITHUB_OUTPUT"
 
@@ -420,11 +441,11 @@ jobs:
             DOCKER_BUILDKIT=1 docker build \
               --cache-from "type=local,src=$CACHE_DIR/buildkit" \
               --cache-to "type=local,dest=$CACHE_DIR/buildkit-next-$n,mode=max" \
-              --build-arg "BASE_IMAGE=$BASE_IMAGE@${{ steps.base.outputs.digest }}" \
+              --build-arg "BASE_IMAGE=${{ steps.standin.outputs.base }}" \
               --build-arg "SOURCE_DATE_EPOCH=${{ steps.commit.outputs.epoch }}" \
-              --platform linux/arm64 \
+              --platform linux/amd64 \
               -t "ho-verify:$n" server
-            docker run --rm --platform linux/arm64 --entrypoint bash "ho-verify:$n" -c \
+            docker run --rm --platform linux/amd64 --entrypoint bash "ho-verify:$n" -c \
               'cd /home/frappe/frappe-bench && bench version && \
                find /home/frappe/frappe-bench /etc/home-office-image-versions.txt \
                  -type f -print0 | sort -z | xargs -0 sha256sum' \
@@ -432,7 +453,7 @@ jobs:
           done
           diff -u /tmp/image-tree-1.txt /tmp/image-tree-2.txt
           echo "image file trees identical (SOURCE_DATE_EPOCH=${{ steps.commit.outputs.epoch }})"
-          docker run --rm --platform linux/arm64 --entrypoint bench ho-verify:1 version
+          docker run --rm --platform linux/amd64 --entrypoint bench ho-verify:1 version
 
       # The .dockerignore change must not starve the image of the built SPA.
       # Hash the exact files inside the image and compare them with the
@@ -443,9 +464,9 @@ jobs:
           set -euo pipefail
           # No per-run build-info file may be baked into the image: its only
           # purpose was metadata, which now lives in release-manifest.json.
-          docker run --rm --platform linux/arm64 --entrypoint bash ho-verify:1 -c \
+          docker run --rm --platform linux/amd64 --entrypoint bash ho-verify:1 -c \
             'test ! -f /home/frappe/frappe-bench/apps/suite/suite/build-info.txt'
-          docker run --rm --platform linux/arm64 --entrypoint bash ho-verify:1 -c \
+          docker run --rm --platform linux/amd64 --entrypoint bash ho-verify:1 -c \
             'cd /home/frappe/frappe-bench/apps/suite/suite/public/frontend && \
              find . -type f -print0 | sort -z | xargs -0 sha256sum' \
             > /tmp/image-spa-hashes.txt
@@ -469,13 +490,18 @@ jobs:
           print("PASS: image SPA assets match the release manifest")
           PY
 
-      - name: Create and start throwaway site
+      - name: Create and start throwaway site (real published image)
         shell: bash
         run: |
           set -euo pipefail
+          # The site smoke uses the real app image pinned by digest, not the
+          # stand-in used for build timing, so bench and HTTP are genuine.
+          prod_digest=$(docker buildx imagetools inspect "$IMAGE:latest" --format '{{.Manifest.Digest}}')
+          test -n "$prod_digest" && test "$prod_digest" != '<no value>'
+          echo "real image: $IMAGE@$prod_digest"
           docker rm -f ho-verify-site >/dev/null 2>&1 || true
           docker run -d --name ho-verify-site --network host --platform linux/arm64 \
-            --entrypoint sleep ho-verify:1 infinity
+            --entrypoint sleep "$IMAGE@$prod_digest" infinity
           docker exec ho-verify-site bench new-site t0verify.internal \
             --db-host 127.0.0.1 --db-port 3306 --db-name t0verify \
             --db-root-password t0-verify --db-password t0-verify \

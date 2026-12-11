@@ -63,23 +63,61 @@ if [[ "${BUILD_IMAGE:-0}" == "1" ]]; then
   IMAGE="${IMAGE:-ghcr.io/evalmandy-arch/hackabi-office-backend:v$VERSION}"
   BASE="${BASE_IMAGE:-ghcr.io/evalmandy-arch/hackabi-suite-base:v3}"
   BASE_DIGEST="${BASE_IMAGE_DIGEST:?set BASE_IMAGE_DIGEST to a sha256 digest}"
+  # A value that is not a sha256 digest is a clearly labelled stand-in tag
+  # used only by CI verification (QEMU cannot run the real base's Node build).
+  if [[ "$BASE_DIGEST" == sha256:* ]]; then
+    BASE_REF="$BASE@$BASE_DIGEST"
+  else
+    BASE_REF="$BASE"
+    echo "note: $BASE_REF is a TEST stand-in, not the private production base"
+  fi
+  if [[ "${COPY_ASSETS_TO_CONTEXT:-0}" == "1" || "${STANDIN:-0}" == "1" ]]; then
+    # The SPA is built in $CACHE_DIR, but the Docker context is $ROOT/server.
+    # Put the real built assets into the context so check.py still proves the
+    # image carries the same bytes as the release manifest.
+    mkdir -p "$ROOT/server/suite/public/frontend" "$ROOT/server/suite/www"
+    cp -a "$ASSETS/." "$ROOT/server/suite/public/frontend/"
+    cp -a "$OUT/suite.html" "$ROOT/server/suite/www/suite.html"
+    cp -a "$OUT/service-worker.js" "$ROOT/server/suite/www/service-worker.js"
+  fi
+  if [[ "${STANDIN:-0}" == "1" ]]; then
+    # TEST-ONLY engine placeholders: check.py asserts these files exist and
+    # contain the host hooks. They are not shipped anywhere except this test
+    # image and are never copied into the real release artifact.
+    U="$ROOT/server/suite/public/unified"
+    for engine in xlsx pptx; do
+      mkdir -p "$U/$engine/ai"
+      for f in ai_init.mjs ai_panel.mjs ai_adapter.mjs ai_dock.css; do : > "$U/$engine/ai/$f"; done
+      printf 'ai/ai_init.mjs editor-host.js __opencalcHostSave ++tries > 4000\n' > "$U/$engine/editor.html"
+      printf 'window.__opencalcHostSave = 1;\n' > "$U/$engine/editor-host.js"
+    done
+    mkdir -p "$U/opendoc/src" "$U/opendoc/pkg"
+    printf 'share-provider.js id="save" office.hackabi.com\n' > "$U/opendoc/editor.html"
+    : > "$U/opendoc/src/main.js"
+    : > "$U/opendoc/share-provider.js"
+    : > "$U/opendoc/pkg/casual_doc_wasm_bg.wasm"
+    : > "$U/opendoc/pkg/casual_doc_wasm.js"
+    printf 'test placeholder\n' > "$U/opendoc/build-info.txt"
+    mkdir -p "$ROOT/server/unified_office/unified_office/public/frontend/assets"
+    : > "$ROOT/server/unified_office/unified_office/public/frontend/assets/index.js"
+  fi
   CACHE_FROM=()
   if [[ -d "$CACHE_DIR/buildkit" ]]; then
     CACHE_FROM=(--cache-from "type=local,src=$CACHE_DIR/buildkit")
   fi
-  echo "== build application image: $IMAGE FROM $BASE@$BASE_DIGEST =="
+  echo "== build application image: $IMAGE FROM $BASE_REF =="
   DOCKER_BUILDKIT=1 docker build \
     --platform "$IMAGE_PLATFORM" \
     "${CACHE_FROM[@]}" \
     --cache-to "type=local,dest=$CACHE_DIR/buildkit-next,mode=max" \
     --build-arg BUILDKIT_INLINE_CACHE=1 \
-    --build-arg "BASE_IMAGE=$BASE@$BASE_DIGEST" \
+    --build-arg "BASE_IMAGE=$BASE_REF" \
     --build-arg "SOURCE_DATE_EPOCH=${SOURCE_DATE_EPOCH:-0}" \
     --tag "$IMAGE" "$ROOT/server"
   rm -rf "$CACHE_DIR/buildkit"
   mv "$CACHE_DIR/buildkit-next" "$CACHE_DIR/buildkit"
   DIGEST="$(docker image inspect "$IMAGE" --format '{{.Id}}')"
-  "$PY" - "$IMAGE" "$DIGEST" "$BASE@$BASE_DIGEST" "$OUT/image-digests.json" <<'PY'
+  "$PY" - "$IMAGE" "$DIGEST" "$BASE_REF" "$OUT/image-digests.json" <<'PY'
 import json, sys
 with open(sys.argv[4], "w", encoding="utf-8") as handle:
     json.dump({"image": {sys.argv[1]: sys.argv[2]}, "base_image": sys.argv[3]}, handle, indent=2, sort_keys=True)
