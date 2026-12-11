@@ -399,6 +399,9 @@ jobs:
           BUILD_IMAGE=1 \
             make release VERSION="$VERSION"
           echo "seconds=$(( $(date +%s) - start ))" >> "$GITHUB_OUTPUT"
+          cp dist/release-$VERSION/asset-hashes.json "$CACHE_DIR/cold-assets.json"
+          cp dist/release-$VERSION/suite.html "$CACHE_DIR/cold-suite.html"
+          cp dist/release-$VERSION/service-worker.js "$CACHE_DIR/cold-service-worker.js"
 
       - name: Build release WARM (same sources, cache present)
         id: warm
@@ -416,6 +419,18 @@ jobs:
           BUILD_IMAGE=1 \
             make release VERSION="$VERSION"
           echo "seconds=$(( $(date +%s) - start ))" >> "$GITHUB_OUTPUT"
+
+      # Evidence for the warm measurement: with no source change the SPA must
+      # be byte-identical, otherwise the image context differs and no layer
+      # after COPY can ever be reused.
+      - name: Compare cold and warm SPA outputs
+        shell: bash
+        run: |
+          set -euo pipefail
+          diff -u "$CACHE_DIR/cold-assets.json" dist/release-$VERSION/asset-hashes.json
+          diff -u "$CACHE_DIR/cold-suite.html" dist/release-$VERSION/suite.html
+          diff -u "$CACHE_DIR/cold-service-worker.js" dist/release-$VERSION/service-worker.js
+          echo "SPA output identical between the cold and warm builds"
 
       - name: Timing summary and 30% gate
         shell: bash

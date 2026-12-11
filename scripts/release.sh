@@ -89,8 +89,13 @@ if [[ "${BUILD_IMAGE:-0}" == "1" ]]; then
   if [[ "${COPY_ASSETS_TO_CONTEXT:-0}" == "1" || "${STANDIN:-0}" == "1" ]]; then
     # The SPA is built in $CACHE_DIR, but the Docker context is $ROOT/server.
     # Put the real built assets into the context so check.py still proves the
-    # image carries the same bytes as the release manifest.
+    # image carries the same bytes as the release manifest. Clear the
+    # destination first: stale chunks from an earlier run would make the
+    # context (and therefore every image layer after COPY) differ between the
+    # cold and warm builds.
     mkdir -p "$ROOT/server/suite/public/frontend" "$ROOT/server/suite/www"
+    rm -rf "$ROOT/server/suite/public/frontend"
+    mkdir -p "$ROOT/server/suite/public/frontend"
     cp -a "$ASSETS/." "$ROOT/server/suite/public/frontend/"
     cp -a "$OUT/suite.html" "$ROOT/server/suite/www/suite.html"
     cp -a "$OUT/service-worker.js" "$ROOT/server/suite/www/service-worker.js"
