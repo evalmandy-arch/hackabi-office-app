@@ -519,12 +519,19 @@ jobs:
           docker rm -f ho-verify-site >/dev/null 2>&1 || true
           docker run -d --name ho-verify-site --network host --platform linux/arm64 \
             --entrypoint sleep "$IMAGE@$prod_digest" infinity
+          # The image's common_site_config points at the production service
+          # names (db, redis-cache). Point it at the ephemeral service
+          # containers for this scratch site only.
+          docker exec ho-verify-site bash -c 'cat > sites/common_site_config.json <<EOF
+          {"db_host": "127.0.0.1", "db_port": 3306, "db_type": "mariadb",
+           "redis_cache": "redis://127.0.0.1:6379",
+           "redis_queue": "redis://127.0.0.1:6379",
+           "redis_socketio": "redis://127.0.0.1:6379",
+           "socketio_port": 9000}
+          EOF'
           docker exec ho-verify-site bench new-site t0verify.internal \
-            --db-host 127.0.0.1 --db-port 3306 --db-name t0verify \
-            --db-root-password t0-verify --db-password t0-verify \
-            --redis-cache "redis://127.0.0.1:6379" \
-            --redis-queue "redis://127.0.0.1:6379" \
-            --admin-password t0-verify --no-mariadb-socket
+            --db-root-password t0-verify --admin-password t0-verify \
+            --no-mariadb-socket
           docker exec ho-verify-site bench --site t0verify.internal list-apps
           docker exec -d ho-verify-site bench start
           # /api/status is not a real Frappe route (it 502s); /api/method/ping is.
