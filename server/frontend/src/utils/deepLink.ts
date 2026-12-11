@@ -51,10 +51,9 @@ const APP_PREFIXES = [
   'admin',
 ]
 
-/** Hosts served by this tenant: the current host plus registry domain records. */
-const siteHosts = new Set(siteHostsFromRuntime())
-
-function siteHostsFromRuntime(): string[] {
+/** Hosts served by this tenant: the current host plus registry domain records.
+ *  Computed per call because runtime config is injected after module load. */
+function tenantHosts(): string[] {
   const hosts = new Set<string>()
   if (typeof window !== 'undefined') hosts.add(window.location.hostname.toLowerCase())
   for (const host of runtimeConfig().tenantDomains || []) hosts.add(host.toLowerCase())
@@ -109,7 +108,7 @@ export function parseDeepLink(raw?: string | null): DeepLink | null {
     return null
   }
 
-  if ((scheme === 'https' || scheme === 'http') && siteHosts.has(url.hostname.toLowerCase())) {
+  if ((scheme === 'https' || scheme === 'http') && tenantHosts().includes(url.hostname.toLowerCase())) {
     return normalise(url.pathname, url.search)
   }
 
