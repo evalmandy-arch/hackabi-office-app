@@ -23,6 +23,8 @@ here. These are findings from discovery, not requests to build them in T0.0.
 | Web console parity with `suitectl` | Does not exist | Admin console in `suite` is product-admin, not platform-operator. |
 | Billing / enterprise SSO controls / SBOM | Do not exist | — |
 | Mobile push notifications | Not implemented | Firebase credentials absent (carried over from earlier work). |
+| Real base image (`hackabi-suite-base:v3@sha256:…`) built and verified end-to-end on arm64 | **Not done in T0.1** | The `release-verify` gate is amd64-only; the private base is arm64-only and Node's `yarn install --check-files` in `bench get-app raven` dies with SIGSEGV under QEMU (run 48761079206). The image half therefore builds the same Dockerfile against a labelled stand-in base, while the site smoke uses the real published image by digest. **This becomes a hard requirement of the T0.7 gate**: the real digest-pinned base image must be built, run `bench version` and start a throwaway site before any release tag is accepted. |
+| Python dependencies installed with `pip --require-hashes` | **Not done in T0.1** | `server/requirements.lock.txt` was captured with `pip freeze` and pins versions but has no artifact hashes, so `--require-hashes` cannot be used. Hash-generation/verification for every wheel (including transitive deps on Python 3.14) remains an assumption to close before T0.7. |
 
 ## Assumptions made during discovery
 
