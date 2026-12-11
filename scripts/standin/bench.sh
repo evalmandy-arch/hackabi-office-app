@@ -20,7 +20,13 @@ case "$cmd" in
     target="$ROOT/apps/$name"
     [ -d "$target" ] || git clone --quiet "$url" "$target"
     case "$name" in
-      raven) git -C "$target" checkout --quiet 5a5e4c48e477831d82943ba241e20cc9fb6ce578 ;;
+      raven)
+        git -C "$target" checkout --quiet 5a5e4c48e477831d82943ba241e20cc9fb6ce578
+        # The real `bench build` emits this page; the stand-in has no asset
+        # build, so create the artifact check.py asserts on.
+        mkdir -p "$target/raven/www"
+        printf '<html><head></head><body>stand-in Raven</body></html>\n' > "$target/raven/www/raven.html"
+        ;;
       gameplan) git -C "$target" checkout --quiet a3ea329b8e41d71ab62b698aa8f892e4f09fcb5d ;;
     esac
     # The real `bench get-app` creates an editable install; mirror that so
