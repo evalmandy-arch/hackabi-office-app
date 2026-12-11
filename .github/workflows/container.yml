@@ -410,7 +410,7 @@ jobs:
           start=$(date +%s)
           SOURCE_DATE_EPOCH="${{ steps.commit.outputs.epoch }}" \
           STANDIN=1 COPY_ASSETS_TO_CONTEXT=1 IMAGE_PLATFORM=linux/amd64 \
-          EXPORT_BUILD_CACHE=0 \
+          EXPORT_BUILD_CACHE=0 CACHE_IMAGE="$IMAGE" \
           BASE_IMAGE="${{ steps.standin.outputs.base }}" \
           BASE_IMAGE_DIGEST="${{ steps.standin.outputs.digest }}" \
           BUILD_IMAGE=1 \

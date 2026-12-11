@@ -120,6 +120,11 @@ if [[ "${BUILD_IMAGE:-0}" == "1" ]]; then
   if [[ -d "$CACHE_DIR/buildkit" ]]; then
     CACHE_FROM=(--cache-from "type=local,src=$CACHE_DIR/buildkit")
   fi
+  # The cold build embeds its cache (BUILDKIT_INLINE_CACHE=1), so the safest
+  # warm source is that exact image tag rather than a re-imported local cache.
+  if [[ -n "${CACHE_IMAGE:-}" ]]; then
+    CACHE_FROM+=(--cache-from "$CACHE_IMAGE")
+  fi
   CACHE_TO=()
   if [[ "${EXPORT_BUILD_CACHE:-1}" == "1" ]]; then
     CACHE_TO=(--cache-to "type=local,dest=$CACHE_DIR/buildkit-next,mode=max")
