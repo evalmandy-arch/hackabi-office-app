@@ -39,6 +39,9 @@ declare global {
 
   /** Injected by Vite from sites/common_site_config.json. */
   const __SOCKETIO_PORT__: string | number
+
+  /** Release/version cache-revocation key injected at build time. */
+  const __RELEASE_VERSION__: string
 }
 
 export {}

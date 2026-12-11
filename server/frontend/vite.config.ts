@@ -116,15 +116,22 @@ const commonSiteConfigPath = path.join(benchRoot, 'sites/common_site_config.json
 const commonSiteConfig = fs.existsSync(commonSiteConfigPath)
   ? JSON.parse(fs.readFileSync(commonSiteConfigPath, 'utf-8'))
   : {}
-const defaultSite = commonSiteConfig.default_site || 'localhost'
+// No site host is baked into the artifact: the server injects window.site_name
+// and window.__HO_RUNTIME__ at boot (T0.3). Dev-only fallback is the current
+// browser host, not a fixed name.
+const defaultSite = commonSiteConfig.default_site || ''
 const webserverPort = commonSiteConfig.webserver_port || 8000
-const frappeBackendUrl = `http://${defaultSite}:${webserverPort}`
+const frappeBackendUrl = `http://${defaultSite || 'localhost'}:${webserverPort}`
 
 // https://vite.dev/config/
 export default defineConfig(({ mode }) => ({
   define: {
     __VUE_PROD_HYDRATION_MISMATCH_DETAILS__: 'false',
     __SITE_NAME__: JSON.stringify(defaultSite),
+    // Cache revocation key: the release/version, never a tenant id.
+    __RELEASE_VERSION__: JSON.stringify(
+      String((globalThis as any).process?.env?.GITHUB_SHA || '').slice(0, 7) || 'dev',
+    ),
     __SOCKETIO_PORT__: JSON.stringify(commonSiteConfig.socketio_port || 9000),
     // Which build the browser is running. Shown in Settings, so "the update is
     // not showing up" can be answered with a version instead of a guess.

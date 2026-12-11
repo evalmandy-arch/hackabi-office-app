@@ -4,6 +4,7 @@ import frappe
 
 from suite import __version__
 from suite.api.account import get_onboarding_state, get_workspace
+from suite.suite_core.tenant_context import runtime_config_json
 
 no_cache = 1
 
@@ -75,6 +76,9 @@ def get_boot():
         {
             "site_name": frappe.local.site,
             "socketio_port": frappe.conf.get("socketio_port") or 9000,
+            # Tenant domains/app endpoints for the SPA. No host is baked into
+            # the artifact; the shell injects this as window.__HO_RUNTIME__.
+            "ho_runtime": runtime_config_json(),
             "sentry_dsn": sentry_dsn,
             "sentry_environment": "development" if frappe.conf.developer_mode else "production",
             "sentry_release": f"suite@{__version__}",
