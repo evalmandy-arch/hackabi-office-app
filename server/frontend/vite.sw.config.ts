@@ -22,7 +22,12 @@ export default defineConfig({
 	root: __dirname,
 	// suite/www holds hand-written templates: never clear it, never copy public/ into it
 	publicDir: false,
-	define: { "process.env.NODE_ENV": '"production"' },
+	define: {
+		"process.env.NODE_ENV": '"production"',
+		__RELEASE_VERSION__: JSON.stringify(
+			String((globalThis as any).process?.env?.GITHUB_SHA || '').slice(0, 7) || 'dev'
+		),
+	},
 	plugins: [guardServedOutput()],
 	build: {
 		outDir: "../suite/www",
