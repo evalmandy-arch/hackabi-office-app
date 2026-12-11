@@ -216,6 +216,9 @@ jobs:
       # the release manifest. Fail closed if resolution returns nothing.
       - name: Resolve base image digest
         id: base
+        # PRs cannot read the private base (login is skipped for them); the
+        # digest-pinned image build is validated by the dispatch gate instead.
+        if: github.event_name != 'pull_request'
         shell: bash
         run: |
           set -euo pipefail
@@ -226,6 +229,7 @@ jobs:
 
       - name: Build and push
         id: build
+        if: github.event_name != 'pull_request'
         uses: docker/build-push-action@v6
         with:
           context: ./server
