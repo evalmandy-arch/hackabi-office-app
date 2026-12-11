@@ -5,6 +5,10 @@ import { expect, test, type BrowserContext, type Page } from '@playwright/test'
 // public DNS, so the test does not depend on localtest.me resolving.
 const TENANT_HOSTS = ['a.localtest.me', 'b.localtest.me']
 
+// 16 app routes x 2 hosts load the full shell many times; the default 60 s
+// per-test limit is too short.
+test.setTimeout(300_000)
+
 // Every app in the launcher registry. Each route serves the same shell, so
 // this proves each app entry point is free of foreign-origin requests.
 const APP_PATHS = [
