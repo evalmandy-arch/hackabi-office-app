@@ -7,6 +7,12 @@ for (const host of ['a.localtest.me', 'b.localtest.me']) {
   test(`${host}: app loads with zero cross-origin requests`, async ({ browser }) => {
     const context = await browser.newContext()
     const page = await context.newPage()
+    // localtest.me may not resolve in CI; rewrite only the destination while
+    // the browser and the network log still see the tenant hostname.
+    await page.route(`http://${host}:4173/**`, (route) => {
+      const url = new URL(route.request().url())
+      route.continue({ url: `http://127.0.0.1:4173${url.pathname}${url.search}` })
+    })
     const external: string[] = []
     page.on('request', (request) => {
       const url = new URL(request.url())
