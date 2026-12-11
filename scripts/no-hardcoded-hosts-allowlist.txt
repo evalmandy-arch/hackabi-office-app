@@ -1,0 +1,56 @@
+# Reviewed exceptions for scripts/check_no_hardcoded_hosts.py (T0.2).
+# Two sections:
+#   PERMANENT - never expected to retire (docs, tests, lockfiles, vendored code)
+#   TEMPORARY - a task must retire each one; the trailing "T<phase>.<task>"
+#               tag is checked against scripts/completed-tasks.txt, and CI
+#               fails if the task is already complete.
+# The lint prints how many hits fall under TEMPORARY entries.
+
+# --- PERMANENT ---
+docs/                       # documentation records historical hostnames and runbook URLs
+tests/                      # unit-test fixtures, never shipped to a tenant
+**/*.test.*                 # test fixtures
+**/*.spec.*                 # Playwright/spec fixtures
+server/wordpress/           # standalone marketing site, not part of the tenant SPA
+README.md                   # repository README documents historical deployment
+server/README.md            # deployment history, not shipped code
+server/unified_office/README.md
+server/unified_office/docs/ # historical engine notes
+apps.json                   # pin provenance comment only, no runtime host
+**/package-lock.json        # registry metadata for third-party packages
+**/yarn.lock
+**/LICENSE                  # license URLs
+*.svg                       # XML namespace declarations
+server/frontend/src/apps/mail/utils/html.ts        # comment: user@localhost is not a host
+server/frontend/src/ai/agent-core/**               # vendored agent-core, third-party examples
+server/frontend/src/apps/mail/components/Modals/AddPushSubscriptionModal.vue  # example.com placeholder
+server/frontend/src/apps/mail/components/Settings/AutomationSettings.vue      # third-party service URL
+server/frontend/src/apps/meet/**                   # third-party CDN/bug-reference docs
+server/frontend/src/apps/slides/utils/canonicalMediaKey.ts  # .invalid test domain
+server/frontend/src/boot/config.ts  # comment only: dev hostname suite.localhost
+server/unified_office/frontend/.env.example        # dev-only Vite base URL
+server/image_setup.py                               # internal service name onlyoffice
+server/suite/sheets/api.py                          # comment: localhost in dev docs
+scripts/check_no_hardcoded_hosts.py  # the gate itself names the hosts it rejects
+scripts/no-hardcoded-hosts-allowlist.txt  # this file documents the reviewed exceptions
+server/frontend/vite.config.ts      # dev-only proxy target; production build has no host
+server/frontend/index.html          # Jinja placeholders only
+server/frontend/playwright.config.ts  # e2e webServer binds loopback only
+server/frontend/e2e/                 # e2e fixtures use loopback and localtest.me hosts
+server/Dockerfile           # comment quoting the legacy About-line assertion
+.github/workflows/android.yml       # legacy shell artifact names only
+.github/workflows/container.yml  # CI smoke uses loopback against ephemeral services
+.github/workflows/spa.yml    # hosts-file rule and the injected host for the lint negative control
+
+# --- TEMPORARY ---
+scripts/standin/            # T0.7 test-only stand-in; replaced by real arm64 verification
+mobile/                     # T0.6 Capacitor/native host constants move to runtime config
+app/                        # T0.6 deprecated hand-written Android shell (kept for rollback)
+server/unified_office/services/     # T0.4 collab relay env; tenant-aware grants
+server/unified_office/share/        # T0.4 collab relay env; tenant-aware grants
+server/unified_office/scripts/      # T0.4 operational deploy/verify scripts
+server/unified_office/patches/      # T0.7 vendored engine branding tenantized
+server/unified_office/frontend/src-tauri/  # T0.6 desktop dev config, dev-only localhost
+scripts/bench/              # T1.8 legacy operational scripts; host records move to the registry
+server/suite/suite_core/scripts/provision_newapi.py  # T0.5 per-tenant OAuth provisioning
+.github/workflows/mobile.yml  # T0.6 legacy shell comments and release-body URL

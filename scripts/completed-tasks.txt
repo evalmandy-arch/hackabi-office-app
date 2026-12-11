@@ -1,0 +1,6 @@
+# Tasks whose acceptance gate has been accepted. A TEMPORARY allowlist entry
+# tagged with one of these makes scripts/check_no_hardcoded_hosts.py fail: the
+# exception must be removed in the same change that completes the task.
+# One task id per line, in the T<phase>.<task> form used by the allowlist.
+T0.0
+T0.1

@@ -25,6 +25,7 @@ import type { Router } from 'vue-router'
 
 import { getSessionUser } from '@/boot/session'
 import { parseDeepLink } from '@/utils/deepLink'
+import { runtimeConfig } from '@/utils/runtimeConfig'
 
 type SharedItem = { name?: string; uri?: string }
 type UploadedFile = { name?: string; fileName?: string }
@@ -98,8 +99,10 @@ export async function getShellVersion(): Promise<string | null> {
  * path on this site, or one of the Suite's own hosts (Booking). No arbitrary
  * external URL can start a task.
  */
-/** Suite hosts that may open as their own in-app task, in addition to this origin. */
-const NATIVE_APP_HOSTS = ['book.hackabi.com']
+/** Tenant-supplied hosts that may open as their own in-app task (T0.3 runtime config). */
+function nativeAppHosts(): string[] {
+  return (runtimeConfig().nativeAppHosts || []).map((host) => host.toLowerCase())
+}
 
 /** Validate and normalise the destination passed to the native task launcher. */
 function nativeTarget(route: string): string | null {
@@ -109,7 +112,7 @@ function nativeTarget(route: string): string | null {
     const url = new URL(route)
     if (url.protocol !== 'https:') return null
     const host = url.hostname.toLowerCase()
-    if (host !== window.location.hostname.toLowerCase() && !NATIVE_APP_HOSTS.includes(host)) return null
+    if (host !== window.location.hostname.toLowerCase() && !nativeAppHosts().includes(host)) return null
     return url.toString()
   } catch {
     return null

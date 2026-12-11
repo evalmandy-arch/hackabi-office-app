@@ -2,11 +2,12 @@ import frappe
 import json
 import secrets
 from pathlib import Path
+import os
 
-frappe.init(site="desk.hackabi.com")
+frappe.init(site=os.environ["HO_SITE"])
 frappe.connect()
 
-REDIRECT = "https://desk.hackabi.com/ai/oauth/oidc"
+REDIRECT = os.environ.get("HO_OIDC_REDIRECT") or f"{frappe.utils.get_url()}/ai/oauth/oidc"
 name = "New API Suite"
 if frappe.db.exists("OAuth Client", {"app_name": name}):
     doc = frappe.get_doc("OAuth Client", {"app_name": name})
