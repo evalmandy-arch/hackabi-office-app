@@ -309,6 +309,24 @@ jobs:
           echo "runner architecture: $arch"
           test "$arch" = "x86_64" || { echo "release-verify is amd64-only"; exit 1; }
 
+      # The arm64 base is >10 GB once extracted. GitHub runners ship with
+      # ~14 GB free; the publish job already reclaims toolchains, this gate
+      # must do the same or the runner is killed mid-build (step stays
+      # "in_progress" with no command error, as seen in run 48757862043).
+      - name: Free disk space
+        uses: jlumbroso/free-disk-space@main
+        with:
+          tool-cache: true
+          android: true
+          dotnet: true
+          haskell: true
+          large-packages: false
+          docker-images: true
+          swap-storage: true
+
+      - name: Show free disk
+        run: df -h /
+
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
