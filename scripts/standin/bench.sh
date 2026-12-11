@@ -23,6 +23,10 @@ case "$cmd" in
       raven) git -C "$target" checkout --quiet 5a5e4c48e477831d82943ba241e20cc9fb6ce578 ;;
       gameplan) git -C "$target" checkout --quiet a3ea329b8e41d71ab62b698aa8f892e4f09fcb5d ;;
     esac
+    # The real `bench get-app` creates an editable install; mirror that so
+    # check.py's `import raven` works in the stand-in image.
+    sp=$(python -c 'import site; print(site.getsitepackages()[0])')
+    echo "$target" > "$sp/$name.pth"
     echo "stand-in get-app $name"
     ;;
   build)
