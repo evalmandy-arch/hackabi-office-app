@@ -17,12 +17,21 @@ function stubCapacitor(openApp: ReturnType<typeof vi.fn>) {
 
 afterEach(() => {
   Reflect.deleteProperty(window, 'Capacitor')
+  Reflect.deleteProperty(window, '__HO_RUNTIME__')
 })
+
+function stubTenantRuntime() {
+  Object.defineProperty(window, '__HO_RUNTIME__', {
+    value: { nativeAppHosts: ['book.hackabi.com'] },
+    configurable: true,
+  })
+}
 
 describe('native app launch', () => {
   it('opens Booking in the installed shell instead of the browser', () => {
     const openApp = vi.fn()
     stubCapacitor(openApp)
+    stubTenantRuntime()
 
     expect(openNativeApp({ route: 'https://book.hackabi.com/', title: 'Booking' })).toBe(true)
     expect(openApp).toHaveBeenCalledWith(
@@ -41,6 +50,7 @@ describe('native app launch', () => {
   it('refuses arbitrary hosts and non-https URLs', () => {
     const openApp = vi.fn()
     stubCapacitor(openApp)
+    stubTenantRuntime()
 
     expect(openNativeApp({ route: 'https://evil.example/' })).toBe(false)
     expect(openNativeApp({ route: 'http://book.hackabi.com/' })).toBe(false)

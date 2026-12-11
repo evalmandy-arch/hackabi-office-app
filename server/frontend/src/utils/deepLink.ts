@@ -20,6 +20,8 @@
  * schemes and paths return null and are ignored.
  */
 
+import { runtimeConfig } from '@/utils/runtimeConfig'
+
 export type DeepLink = { path: string }
 
 /** Hosts that name a file/folder rather than a site path. */
@@ -49,8 +51,15 @@ const APP_PREFIXES = [
   'admin',
 ]
 
-/** Hosts served by the one deployment (office redirects to desk). */
-const SITE_HOSTS = new Set(['office.hackabi.com', 'desk.hackabi.com'])
+/** Hosts served by this tenant: the current host plus registry domain records. */
+const siteHosts = new Set(siteHostsFromRuntime())
+
+function siteHostsFromRuntime(): string[] {
+  const hosts = new Set<string>()
+  if (typeof window !== 'undefined') hosts.add(window.location.hostname.toLowerCase())
+  for (const host of runtimeConfig().tenantDomains || []) hosts.add(host.toLowerCase())
+  return [...hosts]
+}
 
 function isSitePath(path: string): boolean {
   if (!path.startsWith('/') || path.startsWith('//')) return false
@@ -100,7 +109,7 @@ export function parseDeepLink(raw?: string | null): DeepLink | null {
     return null
   }
 
-  if ((scheme === 'https' || scheme === 'http') && SITE_HOSTS.has(url.hostname.toLowerCase())) {
+  if ((scheme === 'https' || scheme === 'http') && siteHosts.has(url.hostname.toLowerCase())) {
     return normalise(url.pathname, url.search)
   }
 

@@ -43,6 +43,7 @@
 
     <script>
       window.csrf_token = '{{ csrf_token }}'
+      window.__HO_RUNTIME__ = {{ ho_runtime | safe }}
     </script>
     <script type="module" src="/src/main.ts"></script>
   </body>
