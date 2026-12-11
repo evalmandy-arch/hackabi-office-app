@@ -27,9 +27,10 @@ ARG NODE_VERSION=24.14.0
 ARG MARIADB_VERSION=11.8
 ARG REDIS_VERSION=8.6
 ARG TRAEFIK_VERSION=3.7
-# Fixed timestamps for reproducible builds (T0.1). PASS IT ON EVERY BUILD:
-# docker build --build-arg SOURCE_DATE_EPOCH=... .
-ARG SOURCE_DATE_EPOCH=0
+# Reproducible timestamps (T0.1). The caller MUST pass the commit timestamp:
+# docker build --build-arg SOURCE_DATE_EPOCH=<git log -1 --format=%ct> .
+# No default is given on purpose: a hardcoded 0 would hide a missing argument.
+ARG SOURCE_DATE_EPOCH
 ENV SOURCE_DATE_EPOCH=${SOURCE_DATE_EPOCH}
 
 USER root

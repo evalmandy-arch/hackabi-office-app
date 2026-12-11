@@ -84,7 +84,10 @@ class ReleaseUtilsTest(unittest.TestCase):
                 asset_hashes={"index.js": "aaa"},
                 image_digests={"app": "sha256:bbb"},
                 repo_root=Path(tmp),
+                metadata={"source_date_epoch": "123", "github_run_id": "42"},
             )
+        self.assertEqual(manifest["schema_version"], 2)
+        self.assertEqual(manifest["build"]["source_date_epoch"], "123")
         self.assertEqual(manifest["git_shas"]["repository"], "abc123")
         self.assertEqual(manifest["git_shas"]["apps"]["frappe"], "def456")
         self.assertEqual(manifest["asset_hash"], manifest_hash({"index.js": "aaa"}))

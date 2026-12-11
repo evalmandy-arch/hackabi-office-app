@@ -156,6 +156,10 @@ jobs:
       # the uploaded list. With the Unified Office bundle in the list that
       # ancestor is `server/`, so the download root must be `server/` too -
       # otherwise the SPA lands one directory too deep and check.py fails.
+      - name: Commit timestamp for SOURCE_DATE_EPOCH
+        id: commit
+        run: echo "epoch=$(git log -1 --format=%ct)" >> "$GITHUB_OUTPUT"
+
       - name: Download built SPA
         uses: actions/download-artifact@v4
         with:
@@ -225,7 +229,7 @@ jobs:
           platforms: linux/arm64
           build-args: |
             BASE_IMAGE=${{ env.BASE_IMAGE }}@${{ steps.base.outputs.digest }}
-            SOURCE_DATE_EPOCH=0
+            SOURCE_DATE_EPOCH=${{ steps.commit.outputs.epoch }}
           push: ${{ github.event_name != 'pull_request' }}
           tags: |
             ${{ env.IMAGE }}:latest
@@ -282,7 +286,6 @@ jobs:
     env:
       VERSION: ${{ inputs.version || '0.1.0' }}
       CACHE_DIR: ${{ runner.temp }}/ho-release-cache
-      SOURCE_DATE_EPOCH: '0'
       NODE_IMAGE: node:24-bookworm-slim
       BASE_IMAGE: ghcr.io/evalmandy-arch/hackabi-suite-base:v3
       IMAGE: ghcr.io/evalmandy-arch/hackabi-office-backend
@@ -290,10 +293,23 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: amd64 runner guard
+        shell: bash
+        run: |
+          set -euo pipefail
+          arch=$(uname -m)
+          echo "runner architecture: $arch"
+          test "$arch" = "x86_64" || { echo "release-verify is amd64-only"; exit 1; }
+
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+
+      - name: Commit timestamp for SOURCE_DATE_EPOCH
+        id: commit
+        shell: bash
+        run: echo "epoch=$(git log -1 --format=%ct)" >> "$GITHUB_OUTPUT"
 
       - name: Unit tests
         run: python -m unittest discover -s tests -v
@@ -329,8 +345,12 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          # True cold: remove both the persisted local caches and everything
+          # BuildKit has accumulated in its daemon-level store.
           rm -rf "$CACHE_DIR"
+          docker builder prune --all --force
           start=$(date +%s)
+          SOURCE_DATE_EPOCH="${{ steps.commit.outputs.epoch }}" \
           BUILD_IMAGE=1 BASE_IMAGE_DIGEST="${{ steps.base.outputs.digest }}" \
             make release VERSION="$VERSION"
           echo "seconds=$(( $(date +%s) - start ))" >> "$GITHUB_OUTPUT"
@@ -343,6 +363,7 @@ jobs:
           test -d "$CACHE_DIR/yarn-cache"
           test -d "$CACHE_DIR/buildkit"
           start=$(date +%s)
+          SOURCE_DATE_EPOCH="${{ steps.commit.outputs.epoch }}" \
           BUILD_IMAGE=1 BASE_IMAGE_DIGEST="${{ steps.base.outputs.digest }}" \
             make release VERSION="$VERSION"
           echo "seconds=$(( $(date +%s) - start ))" >> "$GITHUB_OUTPUT"
@@ -374,7 +395,7 @@ jobs:
               --cache-from "type=local,src=$CACHE_DIR/buildkit" \
               --cache-to "type=local,dest=$CACHE_DIR/buildkit-next-$n,mode=max" \
               --build-arg "BASE_IMAGE=$BASE_IMAGE@${{ steps.base.outputs.digest }}" \
-              --build-arg "SOURCE_DATE_EPOCH=$SOURCE_DATE_EPOCH" \
+              --build-arg "SOURCE_DATE_EPOCH=${{ steps.commit.outputs.epoch }}" \
               --platform linux/arm64 \
               -t "ho-verify:$n" server
             docker run --rm --platform linux/arm64 --entrypoint bash "ho-verify:$n" -c \
@@ -384,8 +405,43 @@ jobs:
               > "/tmp/image-tree-$n.txt"
           done
           diff -u /tmp/image-tree-1.txt /tmp/image-tree-2.txt
-          echo "image file trees identical (SOURCE_DATE_EPOCH=$SOURCE_DATE_EPOCH)"
+          echo "image file trees identical (SOURCE_DATE_EPOCH=${{ steps.commit.outputs.epoch }})"
           docker run --rm --platform linux/arm64 --entrypoint bench ho-verify:1 version
+
+      # The .dockerignore change must not starve the image of the built SPA.
+      # Hash the exact files inside the image and compare them with the
+      # manifest produced by `make release`, path for path.
+      - name: Assert image SPA assets match the manifest
+        shell: bash
+        run: |
+          set -euo pipefail
+          # No per-run build-info file may be baked into the image: its only
+          # purpose was metadata, which now lives in release-manifest.json.
+          docker run --rm --platform linux/arm64 --entrypoint bash ho-verify:1 -c \
+            'test ! -f /home/frappe/frappe-bench/apps/suite/suite/build-info.txt'
+          docker run --rm --platform linux/arm64 --entrypoint bash ho-verify:1 -c \
+            'cd /home/frappe/frappe-bench/apps/suite/suite/public/frontend && \
+             find . -type f -print0 | sort -z | xargs -0 sha256sum' \
+            > /tmp/image-spa-hashes.txt
+          python3 - <<'PY'
+          import json
+          manifest = json.load(open("dist/release-%s/asset-hashes.json" % "${{ env.VERSION }}"))
+          image = {}
+          for line in open("/tmp/image-spa-hashes.txt"):
+              digest, path = line.strip().split(None, 1)
+              image[path.lstrip("./")] = digest
+          problems = [key for key, value in manifest.items()
+                      if value != "<allowlisted>" and image.get(key) != value]
+          extra = sorted(set(image) - set(manifest))
+          build_meta = json.load(open("release-manifest.json"))["build"]
+          assert build_meta.get("source_date_epoch"), "manifest lost source_date_epoch"
+          assert build_meta.get("git_commit_timestamp"), "manifest lost commit timestamp"
+          print("manifest assets:", len(manifest), "image assets:", len(image))
+          if problems or extra:
+              print("mismatched:", problems[:10], "extra:", extra[:10])
+              raise SystemExit(1)
+          print("PASS: image SPA assets match the release manifest")
+          PY
 
       - name: Create and start throwaway site
         shell: bash
@@ -402,11 +458,27 @@ jobs:
             --admin-password t0-verify --no-mariadb-socket
           docker exec ho-verify-site bench --site t0verify.internal list-apps
           docker exec -d ho-verify-site bench start
+          # /api/status is not a real Frappe route (it 502s); /api/method/ping is.
+          # Every request must carry the site header T2.2 will set at the edge.
+          header='X-Frappe-Site-Name: t0verify.internal'
           for attempt in $(seq 1 30); do
-            code=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8000/api/status || true)
+            code=$(curl -s -H "$header" -o /tmp/ping.json -w '%{http_code}' \
+                     http://127.0.0.1:8000/api/method/ping || true)
             [ "$code" = "200" ] && break
             sleep 2
           done
-          echo "site HTTP status: $code"
+          echo "health endpoint: $code $(cat /tmp/ping.json)"
           test "$code" = "200"
+          grep -q '"pong"' /tmp/ping.json
+
+          # SPA entry page: the shell must reference a real hashed entry chunk,
+          # and that chunk must actually be served by the scratch site.
+          curl -fsS -H "$header" http://127.0.0.1:8000/suite -o /tmp/suite.html
+          entry=$(grep -oE 'index-[A-Za-z0-9_-]+\.js' /tmp/suite.html | head -1 || true)
+          echo "SPA entry chunk: $entry"
+          test -n "$entry"
+          asset_code=$(curl -s -H "$header" -o /dev/null -w '%{http_code}' \
+                        "http://127.0.0.1:8000/assets/suite/frontend/assets/$entry")
+          echo "SPA entry asset HTTP: $asset_code"
+          test "$asset_code" = "200"
           docker rm -f ho-verify-site >/dev/null

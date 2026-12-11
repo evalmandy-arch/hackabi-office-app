@@ -14,6 +14,12 @@ OUT="$ROOT/dist/release-$VERSION"
 WORK="$CACHE_DIR/work"
 ASSETS="$OUT/frontend"
 MANIFEST="$ROOT/release-manifest.json"
+# The build epoch is the commit timestamp, not 0: every rebuild of the same
+# commit gets identical bytes, while different commits do not share a clock.
+SOURCE_DATE_EPOCH="${SOURCE_DATE_EPOCH:-$(git -C "$ROOT" log -1 --format=%ct)}"
+export SOURCE_DATE_EPOCH
+export RELEASE_VERSION="$VERSION"
+GIT_COMMIT="$(git -C "$ROOT" rev-parse HEAD)"
 
 mkdir -p "$CACHE_DIR" "$WORK" "$ASSETS" "$CACHE_DIR/yarn-cache" "$CACHE_DIR/home"
 
@@ -82,13 +88,34 @@ else
   echo "note: BUILD_IMAGE=0 and no IMAGE_DIGESTS; image digests left empty (CI fills them)"
 fi
 
+# Build metadata used to live in a timestamped build-info.txt staged beside
+# the assets. It now travels in the manifest, so it never invalidates an image
+# layer and the image itself carries no per-run metadata file.
+"$PY" - "$OUT/build-metadata.json" "$GIT_COMMIT" "$SOURCE_DATE_EPOCH" <<'PY'
+import json, os, sys
+path, sha, epoch = sys.argv[1:4]
+with open(path, "w", encoding="utf-8") as handle:
+    json.dump({
+        "git_commit": sha,
+        "git_commit_timestamp": epoch,
+        "source_date_epoch": epoch,
+        "github_run_id": os.environ.get("GITHUB_RUN_ID", ""),
+        "github_run_attempt": os.environ.get("GITHUB_RUN_ATTEMPT", ""),
+        "github_ref": os.environ.get("GITHUB_REF", ""),
+        "github_sha": os.environ.get("GITHUB_SHA", sha),
+        "node": os.environ.get("NODE_IMAGE", "node:24-bookworm-slim"),
+        "version": os.environ.get("RELEASE_VERSION", ""),
+    }, handle, indent=2, sort_keys=True)
+PY
+
 "$PY" "$ROOT/scripts/release_utils.py" manifest \
   --version "$VERSION" \
-  --repo-sha "$(git -C "$ROOT" rev-parse HEAD)" \
+  --repo-sha "$GIT_COMMIT" \
   --apps-json "$ROOT/apps.json" \
   --asset-hashes "$OUT/asset-hashes.json" \
   --image-digests "$OUT/image-digests.json" \
   --out "$MANIFEST" \
-  --repo-root "$ROOT"
+  --repo-root "$ROOT" \
+  --metadata-json "$OUT/build-metadata.json"
 
 echo "release $VERSION complete: $OUT ($(wc -l < "$OUT/asset-hashes.json") asset lines)"

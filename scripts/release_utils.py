@@ -115,13 +115,15 @@ def build_manifest(
     asset_hashes: Mapping[str, str],
     image_digests: Mapping[str, str],
     repo_root: Path,
+    metadata: Mapping[str, object] | None = None,
 ) -> dict:
     """Compose the release manifest. Build time is intentionally the only
     field that changes between two clean builds of the same source."""
     return {
-        "schema_version": 1,
+        "schema_version": 2,
         "version": version,
         "built_at": datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z"),
+        "build": dict(metadata or {}),
         "content_hash_algorithm": CONTENT_HASH,
         "git_shas": {
             "repository": repo_sha,
@@ -173,6 +175,7 @@ def main(argv: list[str] | None = None) -> int:
     manifest.add_argument("--image-digests", required=True, type=Path)
     manifest.add_argument("--out", required=True, type=Path)
     manifest.add_argument("--repo-root", required=True, type=Path)
+    manifest.add_argument("--metadata-json", type=Path)
 
     args = parser.parse_args(argv)
     if args.command == "manifest":
@@ -185,6 +188,7 @@ def main(argv: list[str] | None = None) -> int:
             asset_hashes=load_json(args.asset_hashes),
             image_digests=load_json(args.image_digests),
             repo_root=args.repo_root,
+            metadata=load_json(args.metadata_json) if args.metadata_json else None,
         )
         changed = atomic_write_text(
             args.out, json.dumps(result, indent=2, sort_keys=True) + "\n"
