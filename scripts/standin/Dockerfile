@@ -20,7 +20,7 @@ RUN useradd -u 1000 -m frappe \
              /etc/nginx/conf.d /templates/nginx \
  && ln -s "$(command -v python)" /home/frappe/frappe-bench/env/bin/python \
  && ln -s "$(command -v pip)" /home/frappe/frappe-bench/env/bin/pip \
- && printf 'server { listen 80; }\n' > /etc/nginx/conf.d/frappe.conf \
+ && printf 'server { listen 80;\n location /assets { try_files $uri =404; }\n}\n' > /etc/nginx/conf.d/frappe.conf \
  && printf '<html>stand-in Teams page</html>\n' > /home/frappe/frappe-bench/apps/gameplan/gameplan/www/g.html \
  && chown -R frappe:0 /home/frappe/frappe-bench
 
