@@ -700,11 +700,16 @@ jobs:
           test "$(echo "$release" | jq -r .tag_name)" = "$OC_REF"
           test "$(echo "$release" | jq -r .draft)" = "false"
           # The fork must descend from the release commit, never diverge from it.
-          git -C opencalendar-src fetch --quiet origin "refs/tags/$OC_REF:refs/tags/$OC_REF" || true
-          if ! git -C opencalendar-src merge-base --is-ancestor "$OC_REF" HEAD; then
-            echo "::error::$OC_SRC_REPO/$OC_SRC_REF does not descend from $OC_REF"
-            exit 1
-          fi
+          # The compare API is used because the CI checkout is shallow (no history
+          # to answer an ancestry question locally).
+          compare=$(curl -fsSL -H 'Accept: application/vnd.github+json' \
+            -H "Authorization: Bearer ${{ github.token }}" \
+            "https://api.github.com/repos/$OC_SRC_REPO/compare/$OC_REF...$OC_SRC_REF")
+          status=$(echo "$compare" | jq -r .status)
+          behind=$(echo "$compare" | jq -r .behind_by)
+          echo "fork compare: $OC_REF...$OC_SRC_REF status=$status behind_by=$behind"
+          test "$behind" = "0"
+          test "$status" = "ahead" -o "$status" = "identical"
           echo "provenance OK: $source $OC_REF $OC_DIGEST"
 
       - name: Runtime config strings inside the image
@@ -738,6 +743,33 @@ jobs:
         shell: bash
         working-directory: opencalendar-src
         run: npm run test:integration 2>&1 | tail -120
+
+      # The audit claim is about what ships: list the production packages
+      # inside the image itself, not just what the lockfile says.
+      - name: Build the fork image and list its production packages
+        shell: bash
+        working-directory: opencalendar-src
+        run: |
+          set -euo pipefail
+          docker build -t oc-fork-eval .
+          echo "== production packages inside the image =="
+          docker run --rm --entrypoint sh oc-fork-eval -c 'ls /app/node_modules | sort' | tee /tmp/image-packages.txt
+          for pkg in shadcn ts-morph cross-spawn; do
+            if docker run --rm --entrypoint sh oc-fork-eval -c "test -d /app/node_modules/$pkg"; then
+              echo "::error::$pkg ships in the production image"
+              exit 1
+            fi
+          done
+          if docker run --rm --entrypoint sh oc-fork-eval -c 'test -d /app/node_modules/@ts-morph/common'; then
+            echo "::error::@ts-morph/common ships in the production image"
+            exit 1
+          fi
+          mm=$(docker run --rm --entrypoint sh oc-fork-eval -c \
+            'node -p "require(\"/app/node_modules/minimatch/package.json\").version" 2>/dev/null || true')
+          echo "minimatch in image: ${mm:-absent}"
+          if [ -n "$mm" ]; then
+            node -e "const v='$mm'.split('.').map(Number); if (v[0] < 11 || (v[0] === 11 && v[1] === 0 && v[2] < 8)) { console.error('vulnerable minimatch', '$mm'); process.exit(1) }"
+          fi
 
       - name: Dependency audit (production)
         shell: bash
@@ -921,6 +953,78 @@ jobs:
           test "$code" -ge 400
           bench --site "$SITE" set-config ho_tenant_agent_secret "$AGENT_SECRET"
           bench --site "$SITE" clear-cache
+
+      # Track B: the CalDAV credential endpoint must require the user's own
+      # access token, hand out one credential per user, and really revoke it.
+      - name: CalDAV credential API (token, scope, revoke)
+        working-directory: frappe-bench
+        shell: bash
+        run: |
+          set -euo pipefail
+          # User Settings + app password stand in for the mail app, which is
+          # not part of this scratch bench; the bearer tokens are Frappe's own
+          # OAuth Bearer Token rows.
+          env/bin/python - <<'PY'
+          import frappe
+
+          frappe.init(site="t0test.internal", sites_path="sites")
+          frappe.connect()
+          if not frappe.db.exists("DocType", "User Settings"):
+              frappe.get_doc({
+                  "doctype": "DocType", "name": "User Settings", "module": "Core", "custom": 1,
+                  "autoname": "field:user",
+                  "fields": [
+                      {"fieldname": "user", "fieldtype": "Link", "options": "User", "unique": 1, "reqd": 1},
+                      {"fieldname": "app_password", "fieldtype": "Password", "label": "App Password"},
+                  ],
+                  "permissions": [{"role": "System Manager", "read": 1, "write": 1, "create": 1}],
+              }).insert(ignore_permissions=True)
+          for email in ("caldav-a@example.com", "caldav-b@example.com"):
+              if not frappe.db.exists("User", email):
+                  frappe.get_doc({
+                      "doctype": "User", "email": email, "first_name": email.split("@")[0],
+                      "send_welcome_email": 0,
+                  }).insert(ignore_permissions=True)
+              if not frappe.db.exists("User Settings", {"user": email}):
+                  frappe.get_doc({
+                      "doctype": "User Settings", "user": email, "app_password": f"initial-{email}",
+                  }).insert(ignore_permissions=True)
+              token = "t0-token-" + email.split("@")[0]
+              if not frappe.db.exists("OAuth Bearer Token", token):
+                  frappe.get_doc({
+                      "doctype": "OAuth Bearer Token", "access_token": token, "user": email,
+                      "status": "Active", "scopes": "all",
+                      "expiration_time": frappe.utils.add_to_date(frappe.utils.now_datetime(), hours=1),
+                  }).insert(ignore_permissions=True)
+          frappe.db.commit()
+          PY
+          base="http://127.0.0.1:8000/api/method/ho_tenant.calendar"
+          header="X-Frappe-Site-Name: $SITE"
+          code=$(curl -s -o /dev/null -w '%{http_code}' -H "$header" "$base.issue_calendar_credential")
+          echo "anonymous HTTP $code"; test "$code" = "403"
+          curl -sf -H "$header" -H 'Authorization: Bearer t0-token-caldav-a' \
+            "$base.issue_calendar_credential" -o /tmp/cred-a.json
+          curl -sf -H "$header" -H 'Authorization: Bearer t0-token-caldav-b' \
+            "$base.issue_calendar_credential" -o /tmp/cred-b.json
+          python3 - <<'PY'
+          import json
+          a = json.load(open("/tmp/cred-a.json"))["message"]
+          b = json.load(open("/tmp/cred-b.json"))["message"]
+          print("A user:", a["username"], "B user:", b["username"])
+          assert a["username"] == "caldav-a@example.com"
+          assert b["username"] == "caldav-b@example.com"
+          assert a["password"] != b["password"], "one credential per user"
+          assert len(a["password"]) >= 32
+          PY
+          curl -sf -H "$header" -H 'Authorization: Bearer t0-token-caldav-a' \
+            "$base.revoke_calendar_credential" >/dev/null
+          code=$(curl -s -o /dev/null -w '%{http_code}' -H "$header" \
+            -H 'Authorization: Bearer t0-token-caldav-a' "$base.issue_calendar_credential")
+          echo "revoked A HTTP $code"; test "$code" = "403"
+          # B is untouched by A's revocation.
+          curl -sf -H "$header" -H 'Authorization: Bearer t0-token-caldav-b' \
+            "$base.issue_calendar_credential" >/dev/null
+          echo "caldav credential API OK"
 
       # Branding must appear after a reload with NO rebuild: the same built
       # SPA bundle is served, only the site's stored config changes.
