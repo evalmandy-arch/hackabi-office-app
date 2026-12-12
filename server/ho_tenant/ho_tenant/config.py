@@ -150,7 +150,7 @@ INTERNAL_HOST_RE = re.compile(
 )
 
 
-LOCALHOST_SUFFIXES = (".localhost", ".local", ".localdomain", ".internal", ".home.arpa")
+LOCALHOST_SUFFIXES = (".localhost", ".local", ".localdomain", ".internal", ".home.arpa")  # ho-host-allow: rejected-localhost list
 IPV4_RE = re.compile(r"^\d{1,3}(?:\.\d{1,3}){3}$")
 
 
