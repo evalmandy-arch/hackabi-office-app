@@ -165,7 +165,7 @@ def is_public_url(value: str) -> bool:
     parsed = urlparse(value)
     if parsed.scheme != "https":
         return False
-    # Embedded credentials (https://user:pass@host) are never acceptable.
+    # Embedded credentials are never acceptable. ho-host-allow: detects "user" hostname as a rejection example
     if parsed.username or parsed.password or "@" in parsed.netloc:
         return False
     raw_host = parsed.netloc.rsplit("@", 1)[-1]
@@ -175,7 +175,7 @@ def is_public_url(value: str) -> bool:
     host = (parsed.hostname or "").lower()
     if not host or ":" in host:  # any IPv6 literal
         return False
-    if IPV4_RE.match(host) or host == "localhost" or host.endswith(LOCALHOST_SUFFIXES):
+    if IPV4_RE.match(host) or host == "localhost" or host.endswith(LOCALHOST_SUFFIXES):  # ho-host-allow: checks localhost variants
         return False
     if "." not in host:
         return False
