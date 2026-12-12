@@ -40,15 +40,28 @@ function applyBranding(branding: Record<string, string>) {
   }
 }
 
-export async function loadTenantConfig(): Promise<PublicTenantConfig> {
+/** Never hold the first paint for more than this long. */
+export const CONFIG_TIMEOUT_MS = 2_000
+
+export async function loadTenantConfig(
+  fetcher: typeof fetch = fetch,
+  timeoutMs = CONFIG_TIMEOUT_MS,
+): Promise<PublicTenantConfig> {
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), timeoutMs)
   try {
-    const response = await fetch('/api/method/ho_tenant.api.public_config', {
+    const response = await fetcher('/api/method/ho_tenant.api.public_config', {
       credentials: 'same-origin',
       headers: { Accept: 'application/json' },
+      signal: controller.signal,
     })
     if (!response.ok) return {}
     const config: PublicTenantConfig = (await response.json())?.message ?? {}
-    enabledApps.value = Array.isArray(config.enabled_apps) ? config.enabled_apps : null
+    // An empty list means "every app": a tenant with no entitlement list yet
+    // must not be locked out, and an empty app_urls map keeps same-origin.
+    enabledApps.value = Array.isArray(config.enabled_apps) && config.enabled_apps.length
+      ? config.enabled_apps
+      : null
     applyBranding(config.branding || {})
     window.__HO_RUNTIME__ = {
       ...(window.__HO_RUNTIME__ || {}),
@@ -58,6 +71,9 @@ export async function loadTenantConfig(): Promise<PublicTenantConfig> {
     }
     return config
   } catch {
+    // Timeout, offline or endpoint missing: keep the safe defaults.
     return {}
+  } finally {
+    clearTimeout(timer)
   }
 }
