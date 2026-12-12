@@ -92,8 +92,12 @@ def main() -> int:
     checks.append(("valid apply after all rejections (200)", still_valid == 200))
 
     code, response_headers = status(f"{BASE}/api/method/ho_tenant.api.public_config")
-    etag = response_headers.get("ETag") or response_headers.get("etag")
+    # HTTP header names are case-insensitive; urllib keeps the case the server sent.
+    folded = {key.lower(): value for key, value in response_headers.items()}
+    etag = folded.get("etag", "")
     checks.append(("public_config 200 with ETag", code == 200 and bool(etag)))
+    if code != 200 or not etag:
+        print(f"  public_config diagnostics: status={code} headers={dict(response_headers)}")
     not_modified, _ = status(
         f"{BASE}/api/method/ho_tenant.api.public_config", extra={"If-None-Match": etag or ""}
     )
