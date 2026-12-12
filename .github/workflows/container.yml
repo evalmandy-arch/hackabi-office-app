@@ -708,7 +708,9 @@ jobs:
         run: |
           set -euo pipefail
           cp -r ../server/ho_tenant apps/ho_tenant
-          grep -qx ho_tenant sites/apps.txt || echo ho_tenant >> sites/apps.txt
+          # Ensure a leading newline: bench's apps.txt may not end with one,
+          # and appending would produce "frappeho_tenant" (import failure).
+          grep -qx ho_tenant sites/apps.txt || printf '\nho_tenant\n' >> sites/apps.txt
           SP=$(env/bin/python -c 'import site; print(site.getsitepackages()[0])')
           echo "$PWD/apps/ho_tenant" > "$SP/ho_tenant.pth"
           bench --site "$SITE" install-app ho_tenant
