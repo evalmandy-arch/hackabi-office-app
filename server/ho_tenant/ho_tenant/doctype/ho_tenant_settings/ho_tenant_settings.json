@@ -1,0 +1,43 @@
+{
+ "actions": [],
+ "allow_rename": 1,
+ "creation": "2026-12-12 00:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "tenant_id", "tenant_name", "primary_domain", "tenant_domains", "plan",
+  "enabled_apps", "app_urls", "native_app_hosts", "feature_flags", "branding",
+  "quotas", "release_channel", "config_version", "synced_at"
+ ],
+ "fields": [
+  {"fieldname": "tenant_id", "fieldtype": "Data", "label": "Tenant ID", "unique": 1, "read_only": 1},
+  {"fieldname": "tenant_name", "fieldtype": "Data", "label": "Tenant Name"},
+  {"fieldname": "primary_domain", "fieldtype": "Data", "label": "Primary Domain"},
+  {"fieldname": "tenant_domains", "fieldtype": "Data", "label": "All Domains (comma separated)"},
+  {"fieldname": "plan", "fieldtype": "Data", "label": "Plan"},
+  {"fieldname": "enabled_apps", "fieldtype": "Code", "label": "Enabled Apps (JSON)", "options": "JSON"},
+  {"fieldname": "app_urls", "fieldtype": "Code", "label": "App URLs (JSON)", "options": "JSON"},
+  {"fieldname": "native_app_hosts", "fieldtype": "Data", "label": "Native App Hosts (comma separated)"},
+  {"fieldname": "feature_flags", "fieldtype": "Code", "label": "Feature Flags (JSON)", "options": "JSON"},
+  {"fieldname": "branding", "fieldtype": "Code", "label": "Branding (JSON)", "options": "JSON"},
+  {"fieldname": "quotas", "fieldtype": "Code", "label": "Quotas (JSON)", "options": "JSON"},
+  {"fieldname": "release_channel", "fieldtype": "Data", "label": "Release Channel"},
+  {"fieldname": "config_version", "fieldtype": "Int", "label": "Config Version", "default": "0", "read_only": 1},
+  {"fieldname": "synced_at", "fieldtype": "Datetime", "label": "Synced At", "read_only": 1}
+ ],
+ "index_web_pages_for_search": 0,
+ "issingle": 1,
+ "links": [],
+ "modified": "2026-12-12 00:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Home Office Tenant",
+ "name": "HO Tenant Settings",
+ "owner": "Administrator",
+ "permissions": [
+  {"role": "System Manager", "read": 1, "write": 1, "create": 1, "delete": 1},
+  {"role": "Platform Admin", "read": 1, "write": 1}
+ ],
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": []
+}

@@ -87,6 +87,15 @@ RUN mkdir -p /home/frappe/frappe-bench/apps/unified_office/unified_office/public
  && ln -sfn /home/frappe/frappe-bench/apps/unified_office/unified_office/public /home/frappe/frappe-bench/assets/unified_office \
  && /home/frappe/frappe-bench/env/bin/python -c "import unified_office; print('unified_office', unified_office.__version__)"
 
+# Tenant runtime app (T0.3): HO Tenant Settings, public/private config and the
+# signed apply_config endpoint. Same .pth install as unified_office above; it is
+# installed onto a site by adoption (T1.8), not by this image.
+COPY --chown=frappe:0 ho_tenant/ /home/frappe/frappe-bench/apps/ho_tenant/
+RUN SP=$(/home/frappe/frappe-bench/env/bin/python -c "import site; print(site.getsitepackages()[0])") \
+ && echo /home/frappe/frappe-bench/apps/ho_tenant > "$SP/ho_tenant.pth" \
+ && chown -R frappe:0 "$SP/ho_tenant.pth" \
+ && /home/frappe/frappe-bench/env/bin/python -c "import ho_tenant; print('ho_tenant', ho_tenant.__version__)"
+
 # Image-level branding and serving fixes: immutable caching for the hashed
 # bundles (the frontend container serves /assets itself) and the suite
 # stylesheet on the Teams SPA page. See image_setup.py.
