@@ -19,10 +19,14 @@ from ho_tenant.config import (  # noqa: E402
     PRIVATE_FIELDS,
     PUBLIC_FIELDS,
     etag,
+    if_none_match,
     is_fresh,
     private_payload,
     public_payload,
     sign,
+    tenant_secret,
+    timestamp_is_fresh,
+    validate_config,
     verify_signature,
 )
 
@@ -87,6 +91,66 @@ class VersionAndSignatureTest(unittest.TestCase):
     def test_etag_is_the_config_version(self):
         self.assertEqual(etag({"config_version": 7}), '"7"')
         self.assertEqual(etag({}), '"0"')
+
+
+class ValidationRejectionTest(unittest.TestCase):
+    def test_valid_payload(self):
+        payload = {
+            "tenant_id": "t_abc123def456",
+            "tenant_name": "Acme",
+            "branding": {"primary": "#123456", "logo": "/files/logo.png"},
+            "app_urls": {"tymeslot": "https://booking.localtest.me/auth"},
+            "enabled_apps": ["drive", "sheets"],
+        }
+        self.assertEqual(validate_config(payload), [])
+
+    def test_rejects_bad_colour(self):
+        errors = validate_config({"branding": {"primary": "red; background:url(javascript:1)"}})
+        self.assertTrue(any("invalid colour" in error for error in errors))
+
+    def test_rejects_internal_or_insecure_urls(self):
+        for url in ("http://a.localtest.me/x", "https://backend/x", "https://suite-ai-1:3000",
+                    "https://127.0.0.1/x", "javascript:alert(1)", "//evil.example"):
+            errors = validate_config({"branding": {"logo": url}, "app_urls": {"drive": url}})
+            self.assertTrue(errors, f"accepted {url}")
+
+    def test_rejects_unknown_branding_key_and_bad_text(self):
+        self.assertTrue(validate_config({"branding": {"evil": "#fff"}}))
+        self.assertTrue(validate_config({"tenant_name": "x" * 500}))
+        self.assertTrue(validate_config({"tenant_name": "bad\x00name"}))
+
+    def test_rejects_bad_app_ids_and_enabled_apps(self):
+        self.assertTrue(validate_config({"app_urls": {"Bad App": "/x"}}))
+        self.assertTrue(validate_config({"enabled_apps": "drive"}))
+
+    def test_public_payload_drops_internal_urls(self):
+        payload = public_payload({
+            "app_urls": json.dumps({"good": "https://app.localtest.me", "bad": "https://backend:8000"}),
+            "branding": json.dumps({"logo": "https://suite-ai-1/logo.png", "primary": "#123"}),
+            "tenant_domains": "a.localtest.me, backend, 10.0.0.1",
+        })
+        self.assertEqual(list(payload["app_urls"]), ["good"])
+        self.assertNotIn("logo", payload["branding"])
+        self.assertEqual(payload["tenant_domains"], ["a.localtest.me"])
+
+
+class HardeningTest(unittest.TestCase):
+    def test_timestamp_window(self):
+        self.assertTrue(timestamp_is_fresh(1_000, 1_000))
+        self.assertTrue(timestamp_is_fresh(1_000, 1_250))
+        self.assertFalse(timestamp_is_fresh(1_000, 1_400))
+        self.assertFalse(timestamp_is_fresh(None, 1_000))
+
+    def test_secret_is_per_tenant(self):
+        self.assertNotEqual(tenant_secret("base", "t_a"), tenant_secret("base", "t_b"))
+        self.assertEqual(tenant_secret("base", "t_a"), tenant_secret("base", "t_a"))
+
+    def test_if_none_match(self):
+        self.assertTrue(if_none_match('"7"', '"7"'))
+        self.assertTrue(if_none_match('W/"6", "7"', '"7"'))
+        self.assertTrue(if_none_match("*", '"7"'))
+        self.assertFalse(if_none_match('"6"', '"7"'))
+        self.assertFalse(if_none_match("", '"7"'))
 
 
 if __name__ == "__main__":
