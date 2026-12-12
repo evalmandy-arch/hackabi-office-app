@@ -633,7 +633,7 @@ jobs:
 
   # Track B: read-only evaluation of the candidate Booking replacement. The
   # published image is pulled by tag, its digest recorded and re-pulled by
-  # digest; the pinned source is used for the test suite and audit because the
+  # digest; the fork's source is used for the test suite and audit because the
   # production image deliberately removes npm. Nothing is deployed.
   opencalendar-verify:
     if: github.event_name == 'workflow_dispatch' && inputs.target == 'opencalendar'
@@ -646,6 +646,8 @@ jobs:
       OC_TAG: ghcr.io/kudretyilmazz/opencalendar:1
       OC_DIGEST: ghcr.io/kudretyilmazz/opencalendar@sha256:fb05d3d86220e537304f60e767841125b22e3a2b630fb1b4508e95335d865cd8
       OC_REF: v1.3.1
+      OC_SRC_REPO: evalmandy-arch/opencalendar
+      OC_SRC_REF: track-b/suite-integration
 
     steps:
       - uses: actions/checkout@v4
@@ -658,7 +660,13 @@ jobs:
           echo "RESOLVED_DIGEST=$OC_DIGEST"
           docker pull "$OC_TAG"
           tag_digest=$(docker image inspect "$OC_TAG" --format '{{index .RepoDigests 0}}')
-          echo "TAG_DIGEST=$tag_digest (informational; the evaluation uses OC_DIGEST)"
+          echo "TAG_DIGEST=$tag_digest"
+          # A moved tag means a new release: re-evaluate it and update OC_DIGEST
+          # rather than silently testing a different image than documented.
+          test "$tag_digest" = "$OC_DIGEST" || {
+            echo "::error::$OC_TAG no longer resolves to the pinned digest; re-evaluate the new release"
+            exit 1
+          }
 
       - name: Image inventory (labels, env, entrypoint)
         shell: bash
@@ -666,6 +674,38 @@ jobs:
           set -euo pipefail
           docker image inspect "$OC_DIGEST" --format \
             '{{json .Config.Labels}}{{"\n"}}{{json .Config.Env}}{{"\n"}}{{json .Config.Entrypoint}}{{"\n"}}{{json .Config.Cmd}}'
+
+      - name: Check out the fork's source
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ env.OC_SRC_REPO }}
+          ref: ${{ env.OC_SRC_REF }}
+          path: opencalendar-src
+
+      # Provenance: the image must describe the release it claims to be, and
+      # the source we test must be that release plus our fork's commits.
+      - name: Verify image provenance against the release
+        shell: bash
+        run: |
+          set -euo pipefail
+          labels=$(docker image inspect "$OC_DIGEST" --format '{{json .Config.Labels}}')
+          source=$(echo "$labels" | jq -r '."org.opencontainers.image.source"')
+          version=$(echo "$labels" | jq -r '."org.opencontainers.image.version"')
+          echo "source=$source version=$version digest=$OC_DIGEST"
+          test "$source" = "https://github.com/kudretyilmazz/opencalendar"
+          test "$version" = "$OC_REF"
+          release=$(curl -fsSL -H 'Accept: application/vnd.github+json' \
+            -H "Authorization: Bearer ${{ github.token }}" \
+            "https://api.github.com/repos/kudretyilmazz/opencalendar/releases/tags/$OC_REF")
+          test "$(echo "$release" | jq -r .tag_name)" = "$OC_REF"
+          test "$(echo "$release" | jq -r .draft)" = "false"
+          # The fork must descend from the release commit, never diverge from it.
+          git -C opencalendar-src fetch --quiet origin "refs/tags/$OC_REF:refs/tags/$OC_REF" || true
+          if ! git -C opencalendar-src merge-base --is-ancestor "$OC_REF" HEAD; then
+            echo "::error::$OC_SRC_REPO/$OC_SRC_REF does not descend from $OC_REF"
+            exit 1
+          fi
+          echo "provenance OK: $source $OC_REF $OC_DIGEST"
 
       - name: Runtime config strings inside the image
         shell: bash
@@ -675,13 +715,6 @@ jobs:
             'echo "== /app =="; ls -la /app | head -30; \
              echo "== env keys =="; env | cut -d= -f1 | sort | grep -iE "BASE|PATH|ORIGIN|URL|APP_|NEXT_PUBLIC" || true; \
              echo "== config strings =="; grep -rlaE "BASE_PATH|better-auth|genericOAuth|caldav|tsdav|ical" /app/server.js /app/.next/standalone 2>/dev/null | head -20 || true'
-
-      - name: Check out the pinned source
-        uses: actions/checkout@v4
-        with:
-          repository: kudretyilmazz/opencalendar
-          ref: ${{ env.OC_REF }}
-          path: opencalendar-src
 
       - uses: actions/setup-node@v4
         with:
@@ -698,6 +731,13 @@ jobs:
         shell: bash
         working-directory: opencalendar-src
         run: npm run test:unit 2>&1 | tail -80
+
+      # The suite SSO prototype is proved here: real Postgres (Testcontainers)
+      # and a mock Frappe provider, not mocks of Better Auth itself.
+      - name: Run the integration test suite
+        shell: bash
+        working-directory: opencalendar-src
+        run: npm run test:integration 2>&1 | tail -120
 
       - name: Dependency audit (production)
         shell: bash

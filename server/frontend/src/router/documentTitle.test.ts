@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { RouteLocationNormalizedLoaded } from 'vue-router'
 
+import { tenantBranding } from '@/boot/tenantConfig'
 import { setDocumentTitle } from './index'
 
 const HOME = { name: 'slides-home' }
@@ -44,5 +45,17 @@ describe('setDocumentTitle', () => {
   it('leaves the title alone when the route carries none', () => {
     setDocumentTitle(at(HOME, ''), at(EDITOR))
     expect(document.title).toBe('Presentation - Frappe Slides')
+  })
+
+  it('puts the tenant product name where the default one would be', () => {
+    tenantBranding.product_name = 'Brand A'
+    try {
+      setDocumentTitle(at(HOME, 'Home Office'), at(EDITOR))
+      expect(document.title).toBe('Brand A')
+      setDocumentTitle(at(HOME, 'Set up Home Office'), at(EDITOR))
+      expect(document.title).toBe('Set up Brand A')
+    } finally {
+      delete tenantBranding.product_name
+    }
   })
 })
