@@ -563,21 +563,27 @@ jobs:
 
           # Backend tenant claims, on two different site configs of the SAME
           # site (the helper reads frappe.conf per request, so two configs
-          # prove there is no cached/global value).
-          docker exec ho-verify-site bench --site t0verify.internal set-config tenant_domains "alpha.localtest.me"
-          alpha=$(docker exec ho-verify-site bench --site t0verify.internal execute suite.suite_core.tenant_context.allowed_origins)
+          # prove there is no cached/global value). The helper's output is
+          # echoed before any grep: capturing it into a variable under
+          # `set -e` would hide the error that made the command exit non-zero.
+          run_bench() { docker exec ho-verify-site bench --site t0verify.internal "$@"; }
+          run_bench set-config tenant_domains "alpha.localtest.me"
+          alpha=$(run_bench execute suite.suite_core.tenant_context.allowed_origins 2>&1) || {
+            echo "allowed_origins (alpha) failed:"; echo "$alpha"; exit 1; }
           echo "origins alpha: $alpha"
           echo "$alpha" | grep -q 'alpha.localtest.me'
-          docker exec ho-verify-site bench --site t0verify.internal set-config tenant_domains "beta.localtest.me"
-          beta=$(docker exec ho-verify-site bench --site t0verify.internal execute suite.suite_core.tenant_context.allowed_origins)
+          run_bench set-config tenant_domains "beta.localtest.me"
+          beta=$(run_bench execute suite.suite_core.tenant_context.allowed_origins 2>&1) || {
+            echo "allowed_origins (beta) failed:"; echo "$beta"; exit 1; }
           echo "origins beta: $beta"
           echo "$beta" | grep -q 'beta.localtest.me'
           if echo "$beta" | grep -q 'alpha.localtest.me'; then exit 1; fi
 
           # Email links use the primary domain, not a baked host.
           docker exec ho-verify-site bench --site t0verify.internal set-config suite_primary_domain "primary.localtest.me"
-          mail=$(docker exec ho-verify-site bench --site t0verify.internal execute suite.suite_core.desk_admin._welcome_parts \
-                   --kwargs '{"full_name": "T", "email": "t@localtest.me", "password": "x"}')
+          mail=$(run_bench execute suite.suite_core.desk_admin._welcome_parts \
+                   --kwargs '{"full_name": "T", "email": "t@localtest.me", "password": "x"}' 2>&1) || {
+            echo "_welcome_parts failed:"; echo "$mail"; exit 1; }
           echo "$mail" | grep -q 'primary.localtest.me'
           if echo "$mail" | grep -q 'hackabi.com'; then echo 'email carries a legacy host'; exit 1; fi
 
