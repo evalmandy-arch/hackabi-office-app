@@ -713,15 +713,15 @@ jobs:
         working-directory: opencalendar-src
         run: |
           set -euo pipefail
-          echo "== better-auth config =="; grep -rInE "betterAuth|genericOAuth|socialProviders|oidcConfig" --exclude-dir=node_modules --exclude-dir=.git src | head -40 || true
-          echo "== auth files =="; find src -iname '*auth*' -not -path '*/node_modules/*' | head -20 || true
+          echo "== better-auth config =="; grep -rInE "betterAuth|genericOAuth|socialProviders|oidcConfig" --exclude-dir=node_modules --exclude-dir=.git lib app features | head -40 || true
+          echo "== auth files =="; find lib app features -iname '*auth*' -not -path '*/node_modules/*' | head -20 || true
 
       - name: Calendar sync options
         shell: bash
         working-directory: opencalendar-src
         run: |
           set -euo pipefail
-          grep -rInE "caldav|tsdav|google|microsoft|ical|ICS" --exclude-dir=node_modules --exclude-dir=.git src | head -60 || true
+          grep -rInE "caldav|tsdav|google|microsoft|ical|ICS" --exclude-dir=node_modules --exclude-dir=.git lib app features | head -60 || true
 
   tenant-verify:
     if: github.event_name == 'workflow_dispatch' && inputs.target == 'tenant'
