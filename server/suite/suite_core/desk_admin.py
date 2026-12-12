@@ -781,7 +781,7 @@ APP_SERVICES = [
 		"name": "Booking",
 		"path": "/tymeslot",
 		"description": "Meeting scheduling with two-way calendar sync",
-		"url_key": "suite_tymeslot_url",
+		"url_key": "suite_booking_url",
 		"default_url": "http://office-tymeslot-1:4000",
 	},
 ]
