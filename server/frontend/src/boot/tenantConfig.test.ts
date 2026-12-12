@@ -27,14 +27,14 @@ describe('tenant app entitlements', () => {
 
   it('keeps same-origin defaults when app_urls is empty', async () => {
     await loadTenantConfig(async () => response({ app_urls: {} }))
-    expect(appUrl('tymeslot', '/tymeslot/auth/oauth')).toBe('/tymeslot/auth/oauth')
+    expect(appUrl('booking', appUrl('tymeslot', '/tymeslot/auth/oauth'))).toBe('/tymeslot/auth/oauth')
   })
 
   it('uses the tenant app URL when public_config supplies one', async () => {
     await loadTenantConfig(async () =>
-      response({ app_urls: { tymeslot: 'https://booking.localtest.me/auth/oauth' } }),
+      response({ app_urls: { booking: 'https://booking.localtest.me/auth/oauth' } }),
     )
-    expect(appUrl('tymeslot', '/tymeslot/auth/oauth')).toBe(
+    expect(appUrl('booking', appUrl('tymeslot', '/tymeslot/auth/oauth'))).toBe(
       'https://booking.localtest.me/auth/oauth',
     )
   })
