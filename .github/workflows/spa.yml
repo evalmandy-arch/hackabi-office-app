@@ -115,6 +115,7 @@ jobs:
           src/router/staticRoutes.test.ts
           src/apps/writer/pages/OpenDocDocumentOffice.test.ts
           src/apps/slides/service-worker.test.ts
+          src/boot/tenantConfig.test.ts
 
       # `yarn build` here is `vite build && vite build --config vite.sw.config.ts`:
       # the app shell, then the mail/FCM service worker. Both are served from
