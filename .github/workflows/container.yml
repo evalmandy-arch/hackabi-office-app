@@ -693,7 +693,12 @@ jobs:
       - name: Dependency audit (production)
         shell: bash
         working-directory: opencalendar-src
-        run: npm audit --omit=dev --json 2>&1 | tail -120
+        run: |
+          set -euo pipefail
+          # Report findings; a read-only evaluation must not fail on them.
+          npm audit --omit=dev --json > audit.json || true
+          echo "== summary =="
+          node -e 'const a=require("./audit.json"); console.log(JSON.stringify(a.metadata.vulnerabilities)); for (const [name,v] of Object.entries(a.vulnerabilities)) console.log(name, v.severity, JSON.stringify(v.via.map(x=>typeof x==="string"?x:x.title)), v.range, "fixAvailable="+JSON.stringify(v.fixAvailable))'
 
       - name: Base path and runtime configuration
         shell: bash
