@@ -815,7 +815,7 @@ jobs:
           echo "$PWD/apps/ho_tenant" > "$SP/ho_tenant.pth"
           bench --site "$SITE" install-app ho_tenant
           bench --site "$SITE" set-config ho_tenant_agent_secret "$AGENT_SECRET"
-          bench --site "$SITE" execute ho_tenant.config.__name__ || true
+          env/bin/python -c 'import ho_tenant.api, ho_tenant.config'
           env/bin/python - <<'PY'
           import frappe
           frappe.init(site="t0test.internal", sites_path="sites")
