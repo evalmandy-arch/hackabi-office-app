@@ -29,9 +29,9 @@ on:
         required: false
         default: '0.1.0'
       target:
-        description: 'release = reproducible release gate, tenant = ho_tenant HTTP/branding gate'
+        description: 'Gate to run: release, tenant or opencalendar'
         type: choice
-        options: [release, tenant]
+        options: [release, tenant, opencalendar]
         default: release
 
 permissions:
@@ -272,7 +272,7 @@ jobs:
   # measured under identical source and environment conditions. Never runs on
   # a push: it builds two full images and boots a throwaway site.
   release-verify:
-    if: github.event_name == 'workflow_dispatch' && inputs.target != 'tenant'
+    if: github.event_name == 'workflow_dispatch' && inputs.target == 'release'
     runs-on: ubuntu-latest
     timeout-minutes: 180
 
@@ -624,7 +624,69 @@ jobs:
           '
           docker rm -f ho-verify-site >/dev/null
 
+  # Track B: read-only evaluation of the candidate Booking replacement. Pulls
+  # a pinned image digest, runs its own tests and a dependency audit, and
+  # inspects its base-path/auth/calendar configuration. Nothing is deployed.
+  opencalendar-verify:
+    if: github.event_name == 'workflow_dispatch' && inputs.target == 'opencalendar'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+
+    env:
+      OC_IMAGE: freed0m13/opencalendar@sha256:5e983ad29aab3e8abd21259f6e71dc1de765bb1be4cc48f792b625251f748df5
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Pull the pinned image by digest
+        shell: bash
+        run: docker pull "$OC_IMAGE"
+
+      - name: Image inventory (labels and config)
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker image inspect "$OC_IMAGE" --format \
+            '{{json .Config.Labels}}{{"\n"}}{{json .Config.Env}}{{"\n"}}{{json .Config.Entrypoint}}{{"\n"}}{{json .Config.Cmd}}'
+
+      - name: Run the tests shipped in the image
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker run --rm --entrypoint sh "$OC_IMAGE" -c \
+            'pwd; ls -la | head -30; if [ -f package.json ]; then (npm test -- --runInBand 2>&1 || npm test 2>&1) | tail -80; else echo "no package.json at /"; fi'
+
+      - name: Dependency audit
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker run --rm --entrypoint sh "$OC_IMAGE" -c \
+            'if [ -f package-lock.json ]; then npm audit --omit=dev --json 2>&1 | tail -120; elif [ -f package.json ]; then echo "package.json but no lockfile"; cat package.json; else echo "no npm manifest in image"; fi'
+
+      - name: Base path and runtime config
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker run --rm --entrypoint sh "$OC_IMAGE" -c \
+            'echo "== env keys =="; env | cut -d= -f1 | sort | grep -iE "BASE|PATH|ORIGIN|URL|NEXT_PUBLIC|VITE" || true; \
+             echo "== base-path literals =="; grep -rIlE "APP_BASE_PATH|BASE_PATH|basePath|NEXT_PUBLIC_BASE_PATH" /app /usr/src /opt 2>/dev/null | head -20 || true'
+
+      - name: Auth provider seam (Better Auth / OIDC)
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker run --rm --entrypoint sh "$OC_IMAGE" -c \
+            'grep -rIlE "better-auth|betterAuth|oidc|oauth" /app /usr/src /opt 2>/dev/null | head -30 || true'
+
+      - name: Calendar sync options
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker run --rm --entrypoint sh "$OC_IMAGE" -c \
+            'grep -rIlE "caldav|google.calendar|microsoft|outlook|ical" /app /usr/src /opt 2>/dev/null | head -30 || true'
+
   tenant-verify:
+    if: github.event_name == 'workflow_dispatch' && inputs.target == 'tenant'
     runs-on: ubuntu-latest
     timeout-minutes: 120
 
