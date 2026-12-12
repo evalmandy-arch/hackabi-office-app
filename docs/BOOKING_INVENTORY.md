@@ -67,12 +67,9 @@ you are about to send** — no live query was run, and none is implied.
 
 ## Production data (counts only)
 
-**Not queried.** Rule 13 forbids touching the live site during Phase 0/1; no
-read-only query was run either, and the counts require access to the Booking
-Postgres container. Fields to fill when that access is authorised: Booking
-users, meeting types, events/bookings, calendar integrations, video
-integrations, and enabled OAuth clients — counts only, no identifiers or
-personal data.
+**Not needed.** The owner confirmed on 2026-12-12 that there are no active
+bookings, so no production counts are required and none were queried. Rule 13
+still forbids touching the live site or its database during Phase 0/1.
 
 ## Is swapping the service routing/config only?
 
@@ -152,4 +149,3 @@ OpenCalendar.
 
 - Upstream repository URL and licence.
 - Whether the image digest `2dd724c…` corresponds to a published release.
-- Production counts (see above).
