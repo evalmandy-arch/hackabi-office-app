@@ -39,7 +39,8 @@ permissions:
   packages: write
 
 concurrency:
-  group: container-${{ github.ref }}
+  # Separate gates must not cancel each other when dispatched together.
+  group: container-${{ github.ref }}-${{ inputs.target }}
   cancel-in-progress: true
 
 env:
