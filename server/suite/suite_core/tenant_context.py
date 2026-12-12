@@ -50,11 +50,13 @@ def allowed_origins() -> list[str]:
 
 def runtime_config_json() -> str:
     """JSON for window.__HO_RUNTIME__, injected by the suite shell at boot."""
-    tymeslot_url = frappe.conf.get("suite_tymeslot_url") or ""
+    # Neutral key: `booking`. The old key remains readable for existing sites
+    # until adoption (T1.8) migrates it; it is never written back.
+    booking_url = frappe.conf.get("suite_booking_url") or frappe.conf.get("suite_tymeslot_url") or ""
     native_hosts = _hosts(frappe.conf.get("suite_native_app_hosts"))
     return json.dumps(
         {
-            "appUrls": {"tymeslot": tymeslot_url},
+            "appUrls": {"booking": booking_url},
             "nativeAppHosts": sorted(native_hosts),
             "tenantDomains": tenant_domains(),
             "primaryDomain": primary_domain(),
