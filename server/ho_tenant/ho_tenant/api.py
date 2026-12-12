@@ -11,21 +11,33 @@ No hostname is hardcoded: domains come from the request site's config.
 from __future__ import annotations
 
 import json
+import time
 
 import frappe
 from frappe.utils import now_datetime
 
 from ho_tenant.config import (
     etag,
+    if_none_match,
     is_fresh,
     private_payload,
     public_payload,
+    tenant_secret,
+    timestamp_is_fresh,
+    validate_config,
     verify_signature,
 )
 
 SETTINGS_DOCTYPE = "HO Tenant Settings"
-CACHE_KEY = "ho_tenant:public_config"
 CACHE_SECONDS = 60
+SIGNATURE_WINDOW_SECONDS = 300
+APPLY_LIMIT_PER_MINUTE = 10
+
+
+def _cache_key() -> str:
+    # Frappe's cache is already namespaced per site; the site name is included
+    # explicitly so a shared Redis can never serve one tenant's config to another.
+    return f"ho_tenant:public_config:{frappe.local.site}"
 
 
 def _settings() -> dict:
@@ -43,13 +55,17 @@ def _headers(tag: str) -> None:
 @frappe.whitelist(allow_guest=True)
 def public_config():
     """Guest: only PUBLIC_FIELDS. Cached 60 s, ETag from config_version."""
-    cached = frappe.cache().get_value(CACHE_KEY)
+    cached = frappe.cache().get_value(_cache_key())
     if cached:
         payload = json.loads(cached)
     else:
         payload = public_payload(_settings())
-        frappe.cache().set_value(CACHE_KEY, json.dumps(payload), expires_in_sec=CACHE_SECONDS)
-    _headers(etag(payload))
+        frappe.cache().set_value(_cache_key(), json.dumps(payload), expires_in_sec=CACHE_SECONDS)
+    tag = etag(payload)
+    _headers(tag)
+    if if_none_match(frappe.get_request_header("If-None-Match") or "", tag):
+        frappe.local.response["http_status_code"] = 304
+        return None
     return payload
 
 
@@ -63,26 +79,56 @@ def private_config():
     return payload
 
 
+def _rate_limit(tenant_id: str) -> None:
+    key = f"ho_tenant:apply:{tenant_id}"
+    count = int(frappe.cache().get_value(key) or 0)
+    if count >= APPLY_LIMIT_PER_MINUTE:
+        frappe.throw("Too many config updates", frappe.RateLimitExceededError)
+    frappe.cache().set_value(key, count + 1, expires_in_sec=60)
+
+
 @frappe.whitelist(allow_guest=True, methods=["POST"])
 def apply_config():
-    """Signed push from the cell agent. Rejects stale config_version."""
-    body = frappe.request.get_data()
+    """Signed push from the cell agent. Fails closed on every check."""
+    doc = frappe.get_doc(SETTINGS_DOCTYPE)
+    base_secret = frappe.conf.get("ho_tenant_agent_secret") or ""
+    if not base_secret:
+        # No secret configured: refuse rather than accept unsigned config.
+        frappe.throw("apply_config is not configured on this site", frappe.PermissionError)
+    if not doc.tenant_id:
+        frappe.throw("site has no tenant id", frappe.PermissionError)
+
+    _rate_limit(doc.tenant_id)
+
+    body = frappe.request.get_data() or b""
     signature = frappe.get_request_header("X-HO-Signature") or ""
-    secret = frappe.conf.get("ho_tenant_agent_secret") or ""
-    if not verify_signature(body, signature, secret):
+    if not verify_signature(body, signature, tenant_secret(base_secret, doc.tenant_id)):
         frappe.throw("Invalid signature", frappe.PermissionError)
 
-    incoming = json.loads(body or b"{}")
-    doc = frappe.get_doc(SETTINGS_DOCTYPE)
+    try:
+        incoming = json.loads(body or b"{}")
+    except ValueError:
+        frappe.throw("Malformed payload", frappe.ValidationError)
+    if not isinstance(incoming, dict):
+        frappe.throw("Payload must be an object", frappe.ValidationError)
+    if incoming.get("tenant_id") != doc.tenant_id:
+        frappe.throw("Payload tenant_id does not match this site", frappe.PermissionError)
+    if not timestamp_is_fresh(incoming.get("timestamp"), int(time.time()), SIGNATURE_WINDOW_SECONDS):
+        frappe.throw("Payload timestamp missing or outside the allowed window", frappe.PermissionError)
+
+    errors = validate_config(incoming)
+    if errors:
+        frappe.throw("; ".join(errors), frappe.ValidationError)
     if not is_fresh(incoming.get("config_version"), doc.config_version):
         frappe.throw(
             f"Stale config_version {incoming.get('config_version')} <= {doc.config_version}",
             frappe.ValidationError,
         )
+
     for field, value in incoming.items():
         if doc.meta.has_field(field):
             doc.set(field, json.dumps(value) if isinstance(value, (dict, list)) else value)
     doc.synced_at = now_datetime()
     doc.save(ignore_permissions=True)
-    frappe.cache().delete_value(CACHE_KEY)
+    frappe.cache().delete_value(_cache_key())
     return {"ok": True, "config_version": doc.config_version}
