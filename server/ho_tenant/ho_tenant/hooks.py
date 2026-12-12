@@ -1,0 +1,6 @@
+app_name = "ho_tenant"
+app_title = "Home Office Tenant"
+app_publisher = "Hackabi"
+app_description = "Tenant runtime configuration, entitlements and quota hooks."
+app_email = ""
+app_license = "proprietary"

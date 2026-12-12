@@ -7,12 +7,17 @@ import { spritePlugin } from 'frappe-ui/experimental'
 import App from '@/App.vue'
 import router from '@/router'
 import { configureFrappeUI } from '@/boot/config'
+import { loadTenantConfig } from '@/boot/tenantConfig'
 import { translationPlugin } from '@/boot/translation'
 import { userResource, getSessionUser } from '@/boot/session'
 import { initSentry } from '@/boot/sentry'
 import { initNativeApp } from '@/utils/native'
 import { startQueueFlush } from '@/utils/offline'
 import { warmEngines } from '@/utils/engineWarmup'
+
+// Tenant branding, enabled apps and app URLs before anything renders. A
+// failure keeps the same-origin defaults, never a hardcoded host.
+await loadTenantConfig()
 
 // One frappe-ui resource/session configuration for the whole suite.
 configureFrappeUI()
