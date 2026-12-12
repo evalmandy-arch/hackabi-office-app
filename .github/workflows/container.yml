@@ -656,10 +656,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # Frappe 16.64.0 requires >=3.14,<3.15 (same as production 3.14.10).
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
-          python-version: '3.12'
+          python-version: '3.14'
 
       # Stock Frappe at the SHA recorded in apps.json: no private base image,
       # no QEMU, nothing from the production bench.
