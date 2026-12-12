@@ -1,31 +1,39 @@
-"""Per-user CalDAV credentials (Track B).
+"""Calendar integration for Booking (Track B).
 
-A user signs in to Booking with the suite's OAuth provider and calls these
-endpoints with the resulting **access token**. The credential is the mailbox
-app password that the mail service (``User Settings.app_password``) uses for
-``/dav/cal/``:
+The mail service's ``User Settings.app_password`` is the **mailbox** password
+(JMAP/IMAP/SMTP and DAV all authenticate with it), so Booking must never
+receive or rotate it: that would break the user's mail clients. See
+``docs/DECISIONS.md`` and the design note in the fork.
 
-- ``issue_calendar_credential`` rotates that app password and returns it once
-  over HTTPS. Rotating means every older copy stops working immediately.
-- ``revoke_calendar_credential`` rotates it again and marks the user's record
-  revoked, so a leaked credential is dead at the mail server, not just hidden.
+Instead, the suite offers:
 
-Only the hash of the issued value is stored, and the record is keyed by user:
-one credential per user, never shared. The plaintext password is never written
-to the database, logs or the public config.
+- a read side: the user's Calendar ICS feed URL (site config
+  ``suite_calendar_ics_url``), which Booking can poll for busy times;
+- a write side: a per-user **webhook secret** (this app owns it), which Booking
+  uses to post signed booking events back here. The secret is stored in a
+  Password field, is revocable, and has nothing to do with mailbox access.
+
+Endpoints:
+
+- ``calendar_access`` (whitelisted, not guest): called by Booking with the
+  user's OAuth access token; returns the ICS URL and the webhook secret.
+- ``revoke_calendar_access`` (whitelisted, not guest): invalidates the secret.
+- ``booking_webhook`` (guest): Booking posts a signed booking event; the
+  signature is HMAC-SHA256 over the raw body with that user's secret.
 """
 
 from __future__ import annotations
 
 import hashlib
+import hmac
+import json
 import secrets
 
 import frappe
-from frappe.utils import now_datetime
+from frappe.utils import cstr, now_datetime
 
-CREDENTIAL_DOCTYPE = "HO Calendar Credential"
-MAIL_SETTINGS_DOCTYPE = "User Settings"
-APP_PASSWORD_FIELD = "app_password"
+ACCESS_DOCTYPE = "HO Calendar Credential"
+ICS_URL_CONFIG = "suite_calendar_ics_url"
 
 
 def _current_user() -> str:
@@ -35,61 +43,96 @@ def _current_user() -> str:
     return user
 
 
-def _mailbox_settings(user: str):
-    name = frappe.db.get_value(MAIL_SETTINGS_DOCTYPE, {"user": user}, "name")
-    if not name:
-        return None
-    settings = frappe.get_doc(MAIL_SETTINGS_DOCTYPE, name, ignore_permissions=True)
-    return settings if settings.meta.has_field(APP_PASSWORD_FIELD) else None
-
-
 def _record(user: str):
-    if frappe.db.exists(CREDENTIAL_DOCTYPE, user):
-        return frappe.get_doc(CREDENTIAL_DOCTYPE, user)
-    return frappe.get_doc({"doctype": CREDENTIAL_DOCTYPE, "user": user})
+    if frappe.db.exists(ACCESS_DOCTYPE, user):
+        return frappe.get_doc(ACCESS_DOCTYPE, user)
+    return frappe.get_doc({"doctype": ACCESS_DOCTYPE, "user": user})
 
 
-def _rotate(settings, user: str) -> str:
-    # A new random app password invalidates every credential issued before it.
-    password = secrets.token_urlsafe(32)
-    settings.set(APP_PASSWORD_FIELD, password)
-    settings.save(ignore_permissions=True)
+def _active_record(user: str):
     record = _record(user)
-    record.credential_hash = hashlib.sha256(password.encode()).hexdigest()
-    record.issued_at = now_datetime()
-    record.revoked_at = None
-    record.save(ignore_permissions=True)
-    return password
+    if record.revoked_at:
+        frappe.throw("Access revoked; an administrator must re-enable it", frappe.PermissionError)
+    return record
 
 
 @frappe.whitelist()
-def issue_calendar_credential():
-    """Return this user's CalDAV credential once; callers must store it."""
+def calendar_access():
+    """This user's ICS feed URL and webhook secret (one per user)."""
     user = _current_user()
     if not frappe.db.get_value("User", user, "enabled"):
         frappe.throw("Account disabled", frappe.PermissionError)
-    if frappe.db.exists(CREDENTIAL_DOCTYPE, user) and frappe.db.get_value(CREDENTIAL_DOCTYPE, user, "revoked_at"):
-        frappe.throw("Credential revoked; an administrator must re-enable it", frappe.PermissionError)
-    settings = _mailbox_settings(user)
-    if settings is None:
-        frappe.throw("This site has no mailbox app-password store", frappe.ValidationError)
-    password = _rotate(settings, user)
+    record = _active_record(user)
+    secret = record.get_password("secret", raise_exception=False)
+    if not secret:
+        secret = secrets.token_urlsafe(32)
+        record.secret = secret
+        record.issued_at = now_datetime()
+        record.save(ignore_permissions=True)
     return {
-        "server_url": frappe.conf.get("suite_caldav_url") or "",
-        "username": user,
-        "password": password,
+        "mode": "ics_webhooks",
+        "ics_url": cstr(frappe.conf.get(ICS_URL_CONFIG)),
+        "webhook_secret": secret,
     }
 
 
 @frappe.whitelist()
-def revoke_calendar_credential():
-    """Invalidate the user's CalDAV credential at the mail server."""
+def revoke_calendar_access():
+    """Invalidate this user's webhook secret immediately."""
     user = _current_user()
-    settings = _mailbox_settings(user)
-    if settings is not None:
-        _rotate(settings, user)
     record = _record(user)
+    record.secret = ""
     record.revoked_at = now_datetime()
-    record.credential_hash = ""
     record.save(ignore_permissions=True)
     return {"revoked": True}
+
+
+def _signature_ok(secret: str, body: bytes, signature: str) -> bool:
+    expected = hmac.new(secret.encode(), body, hashlib.sha256).hexdigest()
+    return hmac.compare_digest(expected, signature or "")
+
+
+@frappe.whitelist(allow_guest=True)
+def booking_webhook():
+    """Create a Calendar event from a signed Booking event.
+
+    Payload: ``{"user", "title", "starts_on", "ends_on", "description"?,
+    "booking_uid"?}``. Idempotent per (user, starts_on, title).
+    """
+    body = frappe.request.get_data()
+    signature = frappe.get_request_header("X-HO-Signature") or ""
+    try:
+        payload = json.loads(body)
+    except ValueError:
+        frappe.throw("Invalid payload", frappe.ValidationError)
+    user = cstr(payload.get("user"))
+    record = _record(user) if user else None
+    if not record or record.revoked_at:
+        frappe.throw("Not permitted", frappe.PermissionError)
+    secret = record.get_password("secret", raise_exception=False)
+    if not secret or not _signature_ok(secret, body, signature):
+        frappe.throw("Invalid signature", frappe.PermissionError)
+    if not frappe.db.get_value("User", user, "enabled"):
+        frappe.throw("Not permitted", frappe.PermissionError)
+
+    title = cstr(payload.get("title"))[:140] or "Booking"
+    starts_on = cstr(payload.get("starts_on"))
+    ends_on = cstr(payload.get("ends_on"))
+    if not starts_on or not ends_on:
+        frappe.throw("starts_on and ends_on are required", frappe.ValidationError)
+    if frappe.db.exists("Event", {"starts_on": starts_on, "subject": title}):
+        return {"created": False, "reason": "already exists"}
+
+    event = frappe.get_doc(
+        {
+            "doctype": "Event",
+            "subject": title,
+            "starts_on": starts_on,
+            "ends_on": ends_on,
+            "event_type": "Private",
+            "description": cstr(payload.get("description")),
+        }
+    )
+    event.append("event_participants", {"reference_doctype": "User", "reference_docname": user})
+    event.insert(ignore_permissions=True)
+    return {"created": True, "event": event.name}

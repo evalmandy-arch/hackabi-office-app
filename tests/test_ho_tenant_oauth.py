@@ -72,13 +72,34 @@ class UserInfoClaimsTest(unittest.TestCase):
         self.oauth.openid_profile()
         return self.frappe.local.response
 
-    def test_enabled_user_gets_stable_sub_and_verified_email(self):
-        response = self.run_claims({"ada@example.com": {"name": "ada@example.com", "enabled": 1}})
+    def user(self, **overrides):
+        return {
+            "name": "ada@example.com",
+            "enabled": 1,
+            "user_type": "System User",
+            "reset_password_key": None,
+            **overrides,
+        }
+
+    def test_admin_created_user_gets_stable_sub_and_verified_email(self):
+        response = self.run_claims({"ada@example.com": self.user()})
         self.assertEqual(response["sub"], "ada@example.com")
         self.assertIs(response["email_verified"], True)
 
+    def test_self_signed_up_user_with_pending_verification_is_unverified(self):
+        response = self.run_claims(
+            {"ada@example.com": self.user(user_type="Website User", reset_password_key="abc")}
+        )
+        self.assertIs(response["email_verified"], False)
+
+    def test_self_signed_up_user_who_completed_verification_is_verified(self):
+        response = self.run_claims(
+            {"ada@example.com": self.user(user_type="Website User", reset_password_key=None)}
+        )
+        self.assertIs(response["email_verified"], True)
+
     def test_disabled_user_is_explicitly_unverified(self):
-        response = self.run_claims({"ada@example.com": {"name": "ada@example.com", "enabled": 0}})
+        response = self.run_claims({"ada@example.com": self.user(enabled=0)})
         self.assertEqual(response["sub"], "ada@example.com")
         self.assertIs(response["email_verified"], False)
 
