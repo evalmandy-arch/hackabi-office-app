@@ -655,6 +655,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # bench_helper imports "<app>.commands" for every name in apps.txt, and
+      # concatenates with the app path from apps.txt; a bare "ho_tenant" becomes
+      # "frappeho_tenant". Frappe needs a modules.txt listing "Home Office Tenant".
+      - name: Add the ho_tenant module list
+        run: printf 'Home Office Tenant\n' > server/ho_tenant/ho_tenant/modules.txt
+
       # Frappe 16.64.0 requires >=3.14,<3.15 (same as production 3.14.10).
       - name: Set up Python
         uses: actions/setup-python@v5
