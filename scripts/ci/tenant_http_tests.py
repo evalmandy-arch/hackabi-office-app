@@ -64,7 +64,7 @@ def main() -> int:
         "config_version": 2,
         "enabled_apps": ["drive", "sheets"],
         "branding": {"primary": "#123456", "product_name": "Tenant Verify"},
-        "app_urls": {"tymeslot": "https://booking.localtest.me/auth/oauth"},
+        "app_urls": {"booking": "https://booking.localtest.me/auth/oauth"},
     })
     checks.append(("valid apply after 20 bad requests (200)", valid == 200))
 

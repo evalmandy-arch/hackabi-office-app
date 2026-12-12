@@ -107,7 +107,7 @@ export const SUITE_EXTERNAL_APPS: SuiteApp[] = [
     id: 'tymeslot',
     name: 'Booking',
     prefix: '/tymeslot',
-    href: appUrl('tymeslot', '/tymeslot/auth/oauth'),
+    href: appUrl('booking', appUrl('tymeslot', '/tymeslot/auth/oauth')),
     logo: bookingLogo,
   },
     // Pinned upstream service, served by Traefik under a path on this site.
