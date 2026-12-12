@@ -55,6 +55,10 @@ def main() -> int:
     base = {"tenant_id": TENANT_ID, "timestamp": int(time.time())}
     checks: list[tuple[str, bool]] = []
 
+    # A flood of rejected attempts must never throttle the next valid request.
+    flood_codes = [post_apply({**base, "config_version": 999}, signature="00" * 32) for _ in range(20)]
+    checks.append(("20 bad requests all rejected", all(code >= 400 for code in flood_codes)))
+
     valid = post_apply({
         **base,
         "config_version": 2,
@@ -62,7 +66,7 @@ def main() -> int:
         "branding": {"primary": "#123456", "product_name": "Tenant Verify"},
         "app_urls": {"tymeslot": "https://booking.localtest.me/auth/oauth"},
     })
-    checks.append(("valid apply (200)", valid == 200))
+    checks.append(("valid apply after 20 bad requests (200)", valid == 200))
 
     stale = post_apply({**base, "config_version": 1})
     checks.append(("stale version rejected (>=400)", stale >= 400))
@@ -82,6 +86,10 @@ def main() -> int:
         "app_urls": {"drive": "https://backend:8000"},
     })
     checks.append(("invalid branding/app_url rejected (>=400)", invalid_brand >= 400))
+
+    # After every rejection above, one more valid request must still succeed.
+    still_valid = post_apply({**base, "config_version": 7, "enabled_apps": ["drive"]})
+    checks.append(("valid apply after all rejections (200)", still_valid == 200))
 
     code, response_headers = status(f"{BASE}/api/method/ho_tenant.api.public_config")
     etag = response_headers.get("ETag") or response_headers.get("etag")
