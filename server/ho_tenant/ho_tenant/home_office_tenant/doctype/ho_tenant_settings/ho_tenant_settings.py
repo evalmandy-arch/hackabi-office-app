@@ -1,5 +1,5 @@
 from frappe.model.document import Document
 
 
-class HOSettings(Document):
+class HOTenantSettings(Document):
     pass
