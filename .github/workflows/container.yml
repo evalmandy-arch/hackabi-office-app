@@ -14,12 +14,10 @@ name: Build container image
 # would burn ~15 Actions minutes per build) and on demand.
 
 on:
+  # No publish on a push to main until the T0.7 gate: the digest-pinned image
+  # is only published from a release tag (or manually).
   push:
-    branches: [ main ]
-    paths:
-      - 'server/**'
-      - '!server/**/*.md'
-      - '.github/workflows/container.yml'
+    tags: [ 'v*' ]
   pull_request:
     paths:
       - 'server/**'
@@ -147,7 +145,8 @@ jobs:
             server/unified_office/unified_office/public/frontend
 
   build:
-    if: github.event_name != 'workflow_dispatch'
+    # Publish only from a release tag; PRs and dispatch never push an image.
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     needs: frontend
     runs-on: ubuntu-latest
     timeout-minutes: 60
