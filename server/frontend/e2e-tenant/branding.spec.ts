@@ -46,6 +46,28 @@ async function applyBranding(branding: Record<string, string>): Promise<void> {
 test('a branding change shows after reload with no rebuild', async ({ browser }) => {
   const context = await browser.newContext()
   const page = await context.newPage()
+  // Diagnostics: a blank title means the SPA never booted, so keep the reason.
+  const events: string[] = []
+  page.on('console', (message) => events.push(`console.${message.type()}: ${message.text()}`))
+  page.on('pageerror', (error) => events.push(`pageerror: ${error.message}`))
+  page.on('requestfailed', (request) =>
+    events.push(`requestfailed: ${request.url()} ${request.failure()?.errorText ?? ''}`),
+  )
+  async function titleWithDiagnostics(expected: string) {
+    try {
+      await expect.poll(() => page.title(), { timeout: 30_000 }).toBe(expected)
+    } catch (error) {
+      const shell = await (await fetch(`${SPA_ORIGIN}/suite`)).text()
+      const entry = shell.match(/src="([^"]+index-[A-Za-z0-9_-]+\.js)"/)?.[1]
+      const entryStatus = entry ? (await fetch(`${SPA_ORIGIN}${entry}`)).status : 'no entry'
+      console.log(`--- title diagnostics (expected ${expected}) ---`)
+      console.log(`actual title: ${JSON.stringify(await page.title())}`)
+      console.log(`shell head: ${shell.slice(0, 800)}`)
+      console.log(`entry ${entry}: HTTP ${entryStatus}`)
+      console.log(events.join('\n'))
+      throw error
+    }
+  }
   // The SPA calls its own origin; proxy that call to the real bench (Node
   // fetch avoids browser CORS rules).
   await page.route('**/api/method/ho_tenant.api.public_config*', async (route) => {
@@ -60,13 +82,19 @@ test('a branding change shows after reload with no rebuild', async ({ browser })
   })
 
   await applyBranding({ product_name: 'Brand A', primary: '#112233' })
+  // The shell must carry a title before any JS runs; an empty one would make
+  // the poll below ambiguous between "not booted" and "branding not applied".
+  const shellTitle = (await (await fetch(`${SPA_ORIGIN}/suite`)).text()).match(
+    /<title>([^<]*)<\/title>/,
+  )?.[1]
+  expect(shellTitle, 'served shell has a <title>').toBeTruthy()
   const before = await entryChunk()
   await page.goto(`${SPA_ORIGIN}/suite`, { waitUntil: 'domcontentloaded' })
-  await expect.poll(() => page.title(), { timeout: 30_000 }).toBe('Brand A')
+  await titleWithDiagnostics('Brand A')
 
   await applyBranding({ product_name: 'Brand B', primary: '#445566' })
   await page.reload({ waitUntil: 'domcontentloaded' })
-  await expect.poll(() => page.title(), { timeout: 30_000 }).toBe('Brand B')
+  await titleWithDiagnostics('Brand B')
 
   // No rebuild: the served bundle hash is unchanged by the config change.
   const after = await entryChunk()
