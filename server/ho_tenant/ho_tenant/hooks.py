@@ -10,3 +10,6 @@ app_license = "proprietary"
 override_whitelisted_methods = {
     "frappe.integrations.oauth2.openid_profile": "ho_tenant.oauth.openid_profile",
 }
+
+# Provisioning defaults: public self-signup off for business tenants.
+after_install = "ho_tenant.setup.after_install"
