@@ -624,66 +624,98 @@ jobs:
           '
           docker rm -f ho-verify-site >/dev/null
 
-  # Track B: read-only evaluation of the candidate Booking replacement. Pulls
-  # a pinned image digest, runs its own tests and a dependency audit, and
-  # inspects its base-path/auth/calendar configuration. Nothing is deployed.
+  # Track B: read-only evaluation of the candidate Booking replacement. The
+  # published image is pulled by tag, its digest recorded and re-pulled by
+  # digest; the pinned source is used for the test suite and audit because the
+  # production image deliberately removes npm. Nothing is deployed.
   opencalendar-verify:
     if: github.event_name == 'workflow_dispatch' && inputs.target == 'opencalendar'
     runs-on: ubuntu-latest
     timeout-minutes: 60
 
     env:
-      OC_IMAGE: freed0m13/opencalendar@sha256:5e983ad29aab3e8abd21259f6e71dc1de765bb1be4cc48f792b625251f748df5
+      OC_TAG: ghcr.io/kudretyilmazz/opencalendar:1
+      OC_REF: v1.3.1
 
     steps:
       - uses: actions/checkout@v4
 
-      - name: Pull the pinned image by digest
-        shell: bash
-        run: docker pull "$OC_IMAGE"
-
-      - name: Image inventory (labels and config)
+      - name: Pull the image and pin its digest
         shell: bash
         run: |
           set -euo pipefail
-          docker image inspect "$OC_IMAGE" --format \
+          docker pull "$OC_TAG"
+          digest=$(docker image inspect "$OC_TAG" --format '{{index .RepoDigests 0}}')
+          echo "RESOLVED_DIGEST=$digest"
+          echo "OC_DIGEST=$digest" >> "$GITHUB_ENV"
+          docker pull "$digest"
+
+      - name: Image inventory (labels, env, entrypoint)
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker image inspect "$OC_DIGEST" --format \
             '{{json .Config.Labels}}{{"\n"}}{{json .Config.Env}}{{"\n"}}{{json .Config.Entrypoint}}{{"\n"}}{{json .Config.Cmd}}'
 
-      - name: Run the tests shipped in the image
+      - name: Runtime config strings inside the image
         shell: bash
         run: |
           set -euo pipefail
-          docker run --rm --entrypoint sh "$OC_IMAGE" -c \
-            'pwd; ls -la | head -30; if [ -f package.json ]; then (npm test -- --runInBand 2>&1 || npm test 2>&1) | tail -80; else echo "no package.json at /"; fi'
+          docker run --rm --entrypoint sh "$OC_DIGEST" -c \
+            'echo "== /app =="; ls -la /app | head -30; \
+             echo "== env keys =="; env | cut -d= -f1 | sort | grep -iE "BASE|PATH|ORIGIN|URL|APP_|NEXT_PUBLIC" || true; \
+             echo "== config strings =="; grep -rlaE "BASE_PATH|better-auth|genericOAuth|caldav|tsdav|ical" /app/server.js /app/.next/standalone 2>/dev/null | head -20 || true'
 
-      - name: Dependency audit
-        shell: bash
-        run: |
-          set -euo pipefail
-          docker run --rm --entrypoint sh "$OC_IMAGE" -c \
-            'if [ -f package-lock.json ]; then npm audit --omit=dev --json 2>&1 | tail -120; elif [ -f package.json ]; then echo "package.json but no lockfile"; cat package.json; else echo "no npm manifest in image"; fi'
+      - name: Check out the pinned source
+        uses: actions/checkout@v4
+        with:
+          repository: kudretyilmazz/opencalendar
+          ref: ${{ env.OC_REF }}
+          path: opencalendar-src
 
-      - name: Base path and runtime config
-        shell: bash
-        run: |
-          set -euo pipefail
-          docker run --rm --entrypoint sh "$OC_IMAGE" -c \
-            'echo "== env keys =="; env | cut -d= -f1 | sort | grep -iE "BASE|PATH|ORIGIN|URL|NEXT_PUBLIC|VITE" || true; \
-             echo "== base-path literals =="; grep -rIlE "APP_BASE_PATH|BASE_PATH|basePath|NEXT_PUBLIC_BASE_PATH" /app /usr/src /opt 2>/dev/null | head -20 || true'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: opencalendar-src/package-lock.json
 
-      - name: Auth provider seam (Better Auth / OIDC)
+      - name: Install pinned dependencies
         shell: bash
+        working-directory: opencalendar-src
+        run: npm ci --no-audit --no-fund
+
+      - name: Run the unit test suite
+        shell: bash
+        working-directory: opencalendar-src
+        run: npm run test:unit 2>&1 | tail -80
+
+      - name: Dependency audit (production)
+        shell: bash
+        working-directory: opencalendar-src
+        run: npm audit --omit=dev --json 2>&1 | tail -120
+
+      - name: Base path and runtime configuration
+        shell: bash
+        working-directory: opencalendar-src
         run: |
           set -euo pipefail
-          docker run --rm --entrypoint sh "$OC_IMAGE" -c \
-            'grep -rIlE "better-auth|betterAuth|oidc|oauth" /app /usr/src /opt 2>/dev/null | head -30 || true'
+          echo "== .env.example =="; cat .env.example
+          echo "== base-path references =="; grep -rInE "BASE_PATH|NEXT_PUBLIC|basePath" --exclude-dir=node_modules --exclude-dir=.git . | head -40 || true
+
+      - name: Auth provider seam (Better Auth / generic OAuth)
+        shell: bash
+        working-directory: opencalendar-src
+        run: |
+          set -euo pipefail
+          echo "== better-auth config =="; grep -rInE "betterAuth|genericOAuth|socialProviders|oidcConfig" --exclude-dir=node_modules --exclude-dir=.git src | head -40 || true
+          echo "== auth files =="; find src -iname '*auth*' -not -path '*/node_modules/*' | head -20 || true
 
       - name: Calendar sync options
         shell: bash
+        working-directory: opencalendar-src
         run: |
           set -euo pipefail
-          docker run --rm --entrypoint sh "$OC_IMAGE" -c \
-            'grep -rIlE "caldav|google.calendar|microsoft|outlook|ical" /app /usr/src /opt 2>/dev/null | head -30 || true'
+          grep -rInE "caldav|tsdav|google|microsoft|ical|ICS" --exclude-dir=node_modules --exclude-dir=.git src | head -60 || true
 
   tenant-verify:
     if: github.event_name == 'workflow_dispatch' && inputs.target == 'tenant'
