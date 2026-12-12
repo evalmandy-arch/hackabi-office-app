@@ -23,7 +23,6 @@ from ho_tenant.config import (
     private_payload,
     public_payload,
     should_throttle,
-    tenant_secret,
     timestamp_is_fresh,
     validate_config,
     verify_signature,
@@ -101,8 +100,9 @@ def _throttle_or_record_failure(tenant_id: str) -> None:
 def apply_config():
     """Signed push from the cell agent. Fails closed on every check."""
     doc = frappe.get_doc(SETTINGS_DOCTYPE)
-    base_secret = frappe.conf.get("ho_tenant_agent_secret") or ""
-    if not base_secret:
+    # This site's own random secret (SecretStore ref written at provisioning).
+    site_secret = frappe.conf.get("ho_tenant_agent_secret") or ""
+    if not site_secret:
         # No secret configured: refuse rather than accept unsigned config.
         frappe.throw("apply_config is not configured on this site", frappe.PermissionError)
     if not doc.tenant_id:
@@ -110,7 +110,9 @@ def apply_config():
 
     body = frappe.request.get_data() or b""
     signature = frappe.get_request_header("X-HO-Signature") or ""
-    if not verify_signature(body, signature, tenant_secret(base_secret, doc.tenant_id)):
+    # The site holds its own random per-tenant secret and verifies directly;
+    # no master secret exists anywhere.
+    if not verify_signature(body, signature, site_secret):
         # Rejected already: this is the only place the limiter applies.
         _throttle_or_record_failure(doc.tenant_id)
         frappe.throw("Invalid signature", frappe.PermissionError)
