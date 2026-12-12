@@ -1,0 +1,185 @@
+name: Verify tenant runtime config
+
+# T0.3 gate: a stock Frappe bench at the pinned SHA (amd64, no QEMU), with
+# ho_tenant installed on a throwaway site, exercised over real HTTP.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  tenant-verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+
+    services:
+      mariadb:
+        image: mariadb:11.8
+        env:
+          MARIADB_ROOT_PASSWORD: t0-verify
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=10s --health-timeout=5s --health-retries=10
+      redis:
+        image: redis:8.6-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd="redis-cli ping" --health-interval=5s
+          --health-timeout=3s --health-retries=10
+
+    env:
+      FRAPPE_SHA: d55593311f2767abf58c3ed588f69f0a24b249d8
+      SITE: t0test.internal
+      TENANT_ID: t_test12345678
+      AGENT_SECRET: t0-verify-secret
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      # Stock Frappe at the SHA recorded in apps.json: no private base image,
+      # no QEMU, nothing from the production bench.
+      - name: Install stock Frappe at the pinned SHA
+        shell: bash
+        run: |
+          set -euo pipefail
+          git clone --quiet https://github.com/frappe/frappe /tmp/frappe
+          git -C /tmp/frappe checkout --quiet "$FRAPPE_SHA"
+          test "$(git -C /tmp/frappe rev-parse HEAD)" = "$FRAPPE_SHA"
+          echo "frappe $(git -C /tmp/frappe describe --tags --always)"
+          python -m pip install --upgrade pip
+          pip install frappe-bench
+          bench init --skip-assets --skip-redis-config-generation \
+            --frappe-path /tmp/frappe --python "$(command -v python)" frappe-bench
+
+      - name: Configure the bench for the service containers
+        working-directory: frappe-bench
+        shell: bash
+        run: |
+          set -euo pipefail
+          bench set-config -g db_host 127.0.0.1
+          bench set-config -gp db_port 3306
+          bench set-config -g redis_cache redis://127.0.0.1:6379
+          bench set-config -g redis_queue redis://127.0.0.1:6379
+          bench set-config -g redis_socketio redis://127.0.0.1:6379
+          bench set-config -gp socketio_port 9000
+
+      - name: Create the throwaway site
+        working-directory: frappe-bench
+        shell: bash
+        run: |
+          set -euo pipefail
+          bench new-site "$SITE" --db-root-password t0-verify \
+            --admin-password t0-verify --no-mariadb-socket
+
+      - name: Install ho_tenant from this repository
+        working-directory: frappe-bench
+        shell: bash
+        run: |
+          set -euo pipefail
+          cp -r ../server/ho_tenant apps/ho_tenant
+          SP=$(env/bin/python -c 'import site; print(site.getsitepackages()[0])')
+          echo "$PWD/apps/ho_tenant" > "$SP/ho_tenant.pth"
+          bench --site "$SITE" install-app ho_tenant
+          bench --site "$SITE" set-config ho_tenant_agent_secret "$AGENT_SECRET"
+          bench --site "$SITE" execute ho_tenant.config.__name__ || true
+          env/bin/python - <<'PY'
+          import frappe
+          frappe.init(site="t0test.internal", sites_path="sites")
+          frappe.connect()
+          doc = frappe.get_doc("HO Tenant Settings")
+          doc.tenant_id = "t_test12345678"
+          doc.tenant_name = "Tenant Verify"
+          doc.config_version = 1
+          doc.save(ignore_permissions=True)
+          frappe.db.commit()
+          print("tenant settings initialised")
+          PY
+
+      - name: Start the site
+        working-directory: frappe-bench
+        shell: bash
+        run: |
+          set -euo pipefail
+          nohup bench serve --port 8000 --noreload > /tmp/serve.log 2>&1 &
+          for attempt in $(seq 1 60); do
+            if curl -sf -H "X-Frappe-Site-Name: $SITE" http://127.0.0.1:8000/api/method/ping; then break; fi
+            sleep 2
+          done
+          curl -sf -H "X-Frappe-Site-Name: $SITE" http://127.0.0.1:8000/api/method/ping || { cat /tmp/serve.log; exit 1; }
+
+      - name: apply_config and ETag over HTTP
+        shell: bash
+        env:
+          HO_BASE: http://127.0.0.1:8000
+          HO_SITE: ${{ env.SITE }}
+          HO_TENANT_ID: ${{ env.TENANT_ID }}
+          HO_SECRET: ${{ env.AGENT_SECRET }}
+        run: |
+          set -euo pipefail
+          # Compute the per-tenant secret exactly as the app does.
+          HO_SECRET=$(python - <<'PY'
+          import hashlib, hmac, os
+          print(hmac.new(os.environ["AGENT_SECRET"].encode(), os.environ["TENANT_ID"].encode(), hashlib.sha256).hexdigest())
+          PY
+          )
+          export HO_SECRET
+          python scripts/ci/tenant_http_tests.py
+
+      - name: Missing secret fails closed
+        working-directory: frappe-bench
+        shell: bash
+        env:
+          HO_BASE: http://127.0.0.1:8000
+          HO_SITE: ${{ env.SITE }}
+        run: |
+          set -euo pipefail
+          bench --site "$SITE" set-config ho_tenant_agent_secret ""
+          bench --site "$SITE" clear-cache
+          code=$(curl -s -o /dev/null -w '%{http_code}' -H "X-Frappe-Site-Name: $SITE" \
+            -H 'Content-Type: application/json' -H 'X-HO-Signature: whatever' \
+            -d '{"tenant_id":"t_test12345678","timestamp":1,"config_version":9}' \
+            http://127.0.0.1:8000/api/method/ho_tenant.api.apply_config)
+          echo "missing-secret HTTP $code"
+          test "$code" -ge 400
+          bench --site "$SITE" set-config ho_tenant_agent_secret "$AGENT_SECRET"
+          bench --site "$SITE" clear-cache
+
+      # Branding must appear after a reload with NO rebuild: the same built
+      # SPA bundle is served, only the site's stored config changes.
+      - name: Build the SPA
+        working-directory: server
+        shell: bash
+        run: |
+          set -euo pipefail
+          yarn install --frozen-lockfile
+          yarn build
+
+      - name: Point the tenant host at the runner
+        run: echo "127.0.0.1 a.localtest.me" | sudo tee -a /etc/hosts
+
+      - name: Branding appears after reload (Playwright)
+        working-directory: server/frontend
+        shell: bash
+        env:
+          HO_API_BASE: http://127.0.0.1:8000
+          HO_SITE: ${{ env.SITE }}
+          HO_TENANT_ID: ${{ env.TENANT_ID }}
+          HO_SECRET: ${{ env.AGENT_SECRET }}
+        run: |
+          set -euo pipefail
+          npm install --no-save @playwright/test
+          npx playwright install chromium
+          npx playwright test --config playwright.tenant.config.ts
+
+      - name: On failure show the server log
+        if: failure()
+        run: tail -n 80 /tmp/serve.log || true
