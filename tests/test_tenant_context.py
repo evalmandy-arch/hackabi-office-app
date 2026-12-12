@@ -22,7 +22,7 @@ SITE_A = {
     "config": {
         "tenant_domains": "a.localtest.me, a-alt.localtest.me",
         "suite_primary_domain": "a.localtest.me",
-        "suite_tymeslot_url": "https://booking-a.localtest.me/auth/oauth",
+        "suite_booking_url": "https://booking-a.localtest.me/auth/oauth",
         "suite_native_app_hosts": "booking-a.localtest.me",
     },
 }
@@ -32,7 +32,9 @@ SITE_B = {
     "config": {
         "tenant_domains": "b.localtest.me",
         "suite_primary_domain": "b.localtest.me",
-        "suite_tymeslot_url": "https://booking-b.localtest.me/auth/oauth",
+        "suite_booking_url": "https://booking-b.localtest.me/auth/oauth",
+        # A legacy site may still have the old key: read but never rewrite it.
+        "suite_tymeslot_url": "https://legacy.localtest.me/auth/oauth",
     },
 }
 
@@ -91,12 +93,28 @@ class TenantContextTest(unittest.TestCase):
         from suite.suite_core.tenant_context import runtime_config_json as runtime_b
 
         payload_b = json.loads(runtime_b())
-        self.assertEqual(payload_a["appUrls"]["tymeslot"], SITE_A["config"]["suite_tymeslot_url"])
-        self.assertEqual(payload_b["appUrls"]["tymeslot"], SITE_B["config"]["suite_tymeslot_url"])
+        self.assertEqual(payload_a["appUrls"]["booking"], SITE_A["config"]["suite_booking_url"])
+        self.assertEqual(payload_b["appUrls"]["booking"], SITE_B["config"]["suite_booking_url"])
+        self.assertNotIn("tymeslot", payload_a["appUrls"])
+        self.assertNotIn("tymeslot", payload_b["appUrls"])
         self.assertEqual(payload_a["nativeAppHosts"], ["booking-a.localtest.me"])
         self.assertEqual(payload_b["nativeAppHosts"], [])
         self.assertEqual(payload_a["primaryDomain"], "a.localtest.me")
         self.assertEqual(payload_b["primaryDomain"], "b.localtest.me")
+
+    def test_legacy_booking_key_is_a_read_only_fallback(self):
+        # A site with only the old key still gets a booking URL, but the old key
+        # is never emitted into public_config.
+        install_site({
+            "site": "legacy.localtest.me",
+            "url": "https://legacy.localtest.me",
+            "config": {"suite_tymeslot_url": "https://booking.legacy.localtest.me/auth"},
+        })
+        from suite.suite_core.tenant_context import runtime_config_json
+
+        payload = json.loads(runtime_config_json())
+        self.assertEqual(payload["appUrls"]["booking"], "https://booking.legacy.localtest.me/auth")
+        self.assertNotIn("tymeslot", payload["appUrls"])
 
     def test_no_host_literal_in_the_module(self):
         # The helpers themselves must not contain a production hostname.
