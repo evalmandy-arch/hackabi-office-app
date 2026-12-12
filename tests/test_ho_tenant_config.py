@@ -38,7 +38,7 @@ SETTINGS = {
     "tenant_domains": "acme.localtest.me, acme2.localtest.me",
     "plan": "business",
     "enabled_apps": json.dumps(["drive", "writer", "sheets"]),
-    "app_urls": json.dumps({"tymeslot": "https://booking.acme.localtest.me/auth/oauth"}),
+    "app_urls": json.dumps({"booking": "https://booking.acme.localtest.me/auth/oauth"}),
     "native_app_hosts": "booking.acme.localtest.me",
     "feature_flags": json.dumps({"new_ui": True}),
     "branding": json.dumps({"product_name": "Acme Office", "primary": "#123456"}),
@@ -100,7 +100,7 @@ class ValidationRejectionTest(unittest.TestCase):
             "tenant_id": "t_abc123def456",
             "tenant_name": "Acme",
             "branding": {"primary": "#123456", "logo": "/files/logo.png"},
-            "app_urls": {"tymeslot": "https://booking.localtest.me/auth"},
+            "app_urls": {"booking": "https://booking.localtest.me/auth"},
             "enabled_apps": ["drive", "sheets"],
         }
         self.assertEqual(validate_config(payload), [])
