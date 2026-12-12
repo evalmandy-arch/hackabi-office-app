@@ -23,6 +23,7 @@ from ho_tenant.config import (  # noqa: E402
     is_fresh,
     private_payload,
     public_payload,
+    should_throttle,
     sign,
     tenant_secret,
     timestamp_is_fresh,
@@ -151,6 +152,48 @@ class HardeningTest(unittest.TestCase):
         self.assertTrue(if_none_match("*", '"7"'))
         self.assertFalse(if_none_match('"6"', '"7"'))
         self.assertFalse(if_none_match("", '"7"'))
+
+    def test_limiter_applies_to_failures_only(self):
+        self.assertFalse(should_throttle(0, 10))
+        self.assertFalse(should_throttle(9, 10))
+        self.assertTrue(should_throttle(10, 10))
+        # 20 rejected attempts do not change whether a VALID request is allowed:
+        # the limiter is only consulted after a request is already rejected.
+        self.assertFalse(should_throttle(None, 10))
+
+
+class UrlHardeningTest(unittest.TestCase):
+    def test_rejects_embedded_credentials(self):
+        for url in (
+            "https://user:pass@app.localtest.me/x",
+            "https://user@app.localtest.me/x",
+        ):
+            self.assertTrue(validate_config({"app_urls": {"drive": url}}), url)
+
+    def test_rejects_ipv6_literals(self):
+        for url in ("https://[::1]/x", "https://[fd00::1]:8000/x", "https://[::ffff:127.0.0.1]/x"):
+            self.assertTrue(validate_config({"app_urls": {"drive": url}}), url)
+
+    def test_rejects_localhost_variants(self):
+        for url in (
+            "https://localhost/x",
+            "https://app.localhost/x",
+            "https://localhost.localdomain/x",
+            "https://service.local/x",
+            "https://0.0.0.0/x",
+            "https://192.168.1.10/x",
+            "https://10.1.2.3/x",
+            "https://172.16.0.5/x",
+        ):
+            self.assertTrue(validate_config({"app_urls": {"drive": url}}), url)
+
+    def test_accepts_real_public_urls(self):
+        for url in (
+            "https://app.acme.example/x",
+            "https://booking.localtest.me/auth",
+            "/files/logo.png",
+        ):
+            self.assertEqual(validate_config({"app_urls": {"drive": url}}), [], url)
 
 
 if __name__ == "__main__":
