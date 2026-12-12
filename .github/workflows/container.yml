@@ -635,21 +635,24 @@ jobs:
     timeout-minutes: 60
 
     env:
+      # Immutable digest resolved from :1 on 2026-12-12; :1 is kept only to
+      # detect drift, the evaluation itself always pulls the digest.
       OC_TAG: ghcr.io/kudretyilmazz/opencalendar:1
+      OC_DIGEST: ghcr.io/kudretyilmazz/opencalendar@sha256:fb05d3d86220e537304f60e767841125b22e3a2b630fb1b4508e95335d865cd8
       OC_REF: v1.3.1
 
     steps:
       - uses: actions/checkout@v4
 
-      - name: Pull the image and pin its digest
+      - name: Pull the digest-pinned image
         shell: bash
         run: |
           set -euo pipefail
+          docker pull "$OC_DIGEST"
+          echo "RESOLVED_DIGEST=$OC_DIGEST"
           docker pull "$OC_TAG"
-          digest=$(docker image inspect "$OC_TAG" --format '{{index .RepoDigests 0}}')
-          echo "RESOLVED_DIGEST=$digest"
-          echo "OC_DIGEST=$digest" >> "$GITHUB_ENV"
-          docker pull "$digest"
+          tag_digest=$(docker image inspect "$OC_TAG" --format '{{index .RepoDigests 0}}')
+          echo "TAG_DIGEST=$tag_digest (informational; the evaluation uses OC_DIGEST)"
 
       - name: Image inventory (labels, env, entrypoint)
         shell: bash
