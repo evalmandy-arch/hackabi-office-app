@@ -64,9 +64,20 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
 USER frappe
 # Pin the app by commit SHA, not just a mutable branch name (apps.json is the
 # source of truth; keep this line in sync with it).
-RUN bench get-app https://github.com/frappe/raven --branch v3.2.0 --skip-assets \
+# Network flake guard (T0.3): the registry can time out mid-install. A long
+# yarn timeout plus bounded retries keeps one bad connection from failing the
+# whole image build.
+RUN yarn config set network-timeout 600000 -g \
+ && for attempt in 1 2 3; do \
+      if bench get-app https://github.com/frappe/raven --branch v3.2.0 --skip-assets; then break; fi; \
+      echo "raven get-app failed (attempt $attempt), retrying"; sleep 15; \
+    done \
+ && test -d /home/frappe/frappe-bench/apps/raven \
  && git -C /home/frappe/frappe-bench/apps/raven checkout 5a5e4c48e477831d82943ba241e20cc9fb6ce578 \
- && bench build --app raven \
+ && for attempt in 1 2 3; do \
+      if bench build --app raven; then break; fi; \
+      echo "raven build failed (attempt $attempt), retrying"; sleep 15; \
+    done \
  && rm -rf /home/frappe/.cache/pip
 USER root
 RUN ln -sfn /home/frappe/frappe-bench/apps/raven/raven/public /home/frappe/frappe-bench/assets/raven
