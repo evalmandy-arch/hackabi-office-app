@@ -67,7 +67,42 @@ you are about to send** — no live query was run, and none is implied.
 
 ## Production data (counts only)
 
-**Pending** the repo details you are about to send. No live query was run.
-The fields to fill are: number of Booking users, meeting types, events/bookings,
-calendar integrations, video integrations, and enabled OAuth clients — counts
-only, no identifiers or personal data.
+**Not queried.** Rule 13 forbids touching the live site during Phase 0/1; no
+read-only query was run either, and the counts require access to the Booking
+Postgres container. Fields to fill when that access is authorised: Booking
+users, meeting types, events/bookings, calendar integrations, video
+integrations, and enabled OAuth clients — counts only, no identifiers or
+personal data.
+
+## Is swapping the service routing/config only?
+
+**No — a suite code change is required.** Evidence:
+
+- The launcher has a hard-coded app id/prefix mapping: `id: 'tymeslot'`,
+  `prefix: '/tymeslot'`, name `Booking` (`server/frontend/src/apps/registry.ts:107-110`).
+  Even with `appUrls.booking` supplied by `public_config`, the SPA still knows
+  the id `tymeslot` and the fallback path `/tymeslot`; a replacement service
+  reached at a different path or with a different app id needs a registry edit.
+- The Admin app-status card uses `id: "tymeslot"`, `path: "/tymeslot"`,
+  `url_key: "suite_booking_url"` and a hard-coded default URL
+  (`server/suite/suite_core/desk_admin.py:780-785`).
+- The service's auth is OIDC-only with explicit endpoints and a callback
+  `https://<booking-host>/auth/oauth/callback` (`scripts/bench/.env.tymeslot.example:10-20`);
+  a replacement with a different auth flow needs the Suite's OAuth client and
+  the launcher entry changed.
+- Calendar sync is a **Tymeslot-specific provisioning script**
+  (`scripts/bench/provision_tymeslot_caldav.py`), which writes directly to
+  Tymeslot's Postgres schema (`calendar_integrations`, `meeting_types`, etc.).
+  A replacement would need its own provisioning path or a generic Suite-side
+  integration.
+
+Routing (`Traefik Host(...)`, `scripts/bench/tymeslot-compose.yml:46-54`), the
+booking URL (site config `suite_booking_url`) and the OAuth client registration
+are configuration. The launcher id/prefix, Admin status card, auth wiring and
+calendar provisioning are code; all four must change for a swap.
+
+## Open items awaiting your repo details
+
+- Upstream repository URL and licence.
+- Whether the image digest `2dd724c…` corresponds to a published release.
+- Production counts (see above).
