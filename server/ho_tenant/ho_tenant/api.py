@@ -46,10 +46,11 @@ def _settings() -> dict:
 
 
 def _headers(tag: str) -> None:
-    headers = {"ETag": tag, "Cache-Control": f"private, max-age={CACHE_SECONDS}"}
-    response = getattr(frappe.local, "response", None)
-    if isinstance(response, dict):
-        response.setdefault("headers", {}).update(headers)
+    # Frappe copies frappe.local.response_headers onto the final Response in
+    # app.process_response(); writing to local.response["headers"] is ignored.
+    headers = frappe.local.response_headers
+    headers["ETag"] = tag
+    headers["Cache-Control"] = f"private, max-age={CACHE_SECONDS}"
 
 
 @frappe.whitelist(allow_guest=True)
