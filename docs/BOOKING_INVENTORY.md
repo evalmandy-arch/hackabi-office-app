@@ -101,6 +101,53 @@ booking URL (site config `suite_booking_url`) and the OAuth client registration
 are configuration. The launcher id/prefix, Admin status card, auth wiring and
 calendar provisioning are code; all four must change for a swap.
 
+## Candidate replacement: OpenCalendar (Track B, evaluated read-only)
+
+Verified from the pinned source `kudretyilmazz/opencalendar` v1.3.1 and the
+published image `ghcr.io/kudretyilmazz/opencalendar:1`, resolved in CI to
+`sha256:fb05d3d86220e537304f60e767841125b22e3a2b630fb1b4508e95335d865cd8`.
+
+| Field | Value | Evidence |
+| --- | --- | --- |
+| Repository | `https://github.com/kudretyilmazz/opencalendar` | GitHub API |
+| Licence | AGPL-3.0 | `LICENSE`, repo metadata |
+| Version | v1.3.1 (2026-11-04) | release `v1.3.1` |
+| Stack | Next.js 16, React 19, PostgreSQL 16 + Drizzle, Better Auth, pg-boss | `README.md`, `package.json` |
+| Tests | 73 files, 658 unit tests passed (14 s) | CI run `48940810582` |
+| Production dependency audit | 5 advisories: 1 critical (`cross-spawn` command injection, Windows), 4 moderate (`minimatch` DoS/escape, `shadcn` → `ts-morph` → `@ts-morph/common` → `minimatch`); all have fixes available | CI run `48940810582` |
+
+**Name collision to be aware of:** the Docker Hub image
+`freed0m13/opencalendar` is a different project (a DFINITY
+Internet-Identity calendar app). Only the GHCR image above belongs to this
+OpenCalendar.
+
+### Answers to the B.1 questions
+
+- **Base path runtime-configurable?** No subpath support was found. All
+  deployment values are runtime env vars (`APP_URL`, `AUTH_SECRET`,
+  `ENCRYPTION_KEY`, SMTP, provider keys; `lib/env.ts`, `.env.example`,
+  `docs/03-architecture/self-hosting.md`) and the app serves at the origin root
+  (`APP_URL=https://cal.example.com`, reverse proxy to `127.0.0.1:3000`). A
+  grep of the app code for `BASE_PATH`/`basePath`/`NEXT_PUBLIC_*` found none
+  outside documentation. Like Booking today it would need its own hostname, or
+  a code change to live under a subpath.
+- **Pointing Better Auth at Frappe's OAuth provider?** Config plus a plugin,
+  not a supported path today: `betterAuth()` in `lib/auth/auth.ts` currently
+  configures `socialProviders` (Google/Microsoft) only, and ADR-0004 plans SSO
+  via the Better Auth SSO plugin "in M6" (OIDC first). Frappe exposes a
+  standard OIDC/OAuth2 authorize/token/userinfo triple (already used by
+  Booking), so it fits Better Auth's generic OAuth / SSO plugin, but the plugin
+  must be added and the provider configured in code/env.
+- **Calendar sync options for the suite Calendar?** OpenCalendar already
+  supports CalDAV (`tsdav`), read-only ICS feeds, Google Calendar and
+  Microsoft 365 (`lib/integrations/caldav.ts`, `registry.ts`,
+  `docs/03-architecture/integrations.md`). For the suite, the plausible
+  options are: two-way sync over CalDAV if the suite calendar exposes a
+  CalDAV endpoint (the suite already runs Frappe Mail's CalDAV at
+  `${HO_MAIL_HOST}/dav/cal/`), one-way sync via an ICS feed, or OAuth to an
+  external Google/Microsoft calendar. Which of these the suite Calendar can
+  serve still needs to be checked against its actual endpoints.
+
 ## Open items awaiting your repo details
 
 - Upstream repository URL and licence.
