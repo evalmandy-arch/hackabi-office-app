@@ -19,13 +19,13 @@ from ho_tenant.config import (  # noqa: E402
     PRIVATE_FIELDS,
     PUBLIC_FIELDS,
     etag,
+    generate_agent_secret,
     if_none_match,
     is_fresh,
     private_payload,
     public_payload,
     should_throttle,
     sign,
-    tenant_secret,
     timestamp_is_fresh,
     validate_config,
     verify_signature,
@@ -142,9 +142,12 @@ class HardeningTest(unittest.TestCase):
         self.assertFalse(timestamp_is_fresh(1_000, 1_400))
         self.assertFalse(timestamp_is_fresh(None, 1_000))
 
-    def test_secret_is_per_tenant(self):
-        self.assertNotEqual(tenant_secret("base", "t_a"), tenant_secret("base", "t_b"))
-        self.assertEqual(tenant_secret("base", "t_a"), tenant_secret("base", "t_a"))
+    def test_provisioned_secret_is_random_per_tenant(self):
+        # No shared master: each site gets its own random secret at provisioning.
+        first = generate_agent_secret()
+        second = generate_agent_secret()
+        self.assertNotEqual(first, second)
+        self.assertGreaterEqual(len(first), 40)
 
     def test_if_none_match(self):
         self.assertTrue(if_none_match('"7"', '"7"'))
