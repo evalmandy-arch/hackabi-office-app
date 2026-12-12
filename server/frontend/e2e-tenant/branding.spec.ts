@@ -12,6 +12,16 @@ const HOST = 'a.localtest.me'
 
 let version = Math.floor(Date.now() / 1000)
 
+const SPA_ORIGIN = `http://${HOST}:4173`
+
+/** The hashed entry chunk the served bundle references. */
+async function entryChunk(): Promise<string> {
+  const html = await (await fetch(`${SPA_ORIGIN}/suite`)).text()
+  const entry = html.match(/index-[A-Za-z0-9_-]+\.js/)?.[0]
+  if (!entry) throw new Error('no entry chunk in the served shell')
+  return entry
+}
+
 function tenantSecret(): string {
   return createHmac('sha256', BASE_SECRET).update(TENANT).digest('hex')
 }
@@ -54,12 +64,17 @@ test('a branding change shows after reload with no rebuild', async ({ browser })
   })
 
   await applyBranding({ product_name: 'Brand A', primary: '#112233' })
-  await page.goto(`http://${HOST}:4173/suite`, { waitUntil: 'domcontentloaded' })
+  const before = await entryChunk()
+  await page.goto(`${SPA_ORIGIN}/suite`, { waitUntil: 'domcontentloaded' })
   await expect.poll(() => page.title(), { timeout: 30_000 }).toBe('Brand A')
 
   await applyBranding({ product_name: 'Brand B', primary: '#445566' })
   await page.reload({ waitUntil: 'domcontentloaded' })
   await expect.poll(() => page.title(), { timeout: 30_000 }).toBe('Brand B')
+
+  // No rebuild: the served bundle hash is unchanged by the config change.
+  const after = await entryChunk()
+  expect(after).toBe(before)
   const primary = await page.evaluate(() =>
     document.documentElement.style.getPropertyValue('--ho-brand-primary'),
   )

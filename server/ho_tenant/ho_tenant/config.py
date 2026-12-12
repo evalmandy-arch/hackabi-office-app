@@ -149,6 +149,10 @@ INTERNAL_HOST_RE = re.compile(
 )
 
 
+LOCALHOST_SUFFIXES = (".localhost", ".local", ".localdomain", ".internal", ".home.arpa")
+IPV4_RE = re.compile(r"^\d{1,3}(?:\.\d{1,3}){3}$")
+
+
 def is_public_url(value: str) -> bool:
     """Same-origin path, or an https URL that is not an internal service."""
     if not isinstance(value, str) or not value or len(value) > 500:
@@ -158,8 +162,21 @@ def is_public_url(value: str) -> bool:
     if value.startswith("/") and not value.startswith("//"):
         return True
     parsed = urlparse(value)
+    if parsed.scheme != "https":
+        return False
+    # Embedded credentials (https://user:pass@host) are never acceptable.
+    if parsed.username or parsed.password or "@" in parsed.netloc:
+        return False
+    raw_host = parsed.netloc.rsplit("@", 1)[-1]
+    # IPv6 literals arrive bracketed ([::1], [fd00::1]), possibly with a port.
+    if raw_host.startswith("["):
+        return False
     host = (parsed.hostname or "").lower()
-    if parsed.scheme != "https" or not host or "." not in host:
+    if not host or ":" in host:  # any IPv6 literal
+        return False
+    if IPV4_RE.match(host) or host == "localhost" or host.endswith(LOCALHOST_SUFFIXES):
+        return False
+    if "." not in host:
         return False
     return host not in INTERNAL_NAMES and not INTERNAL_HOST_RE.search(host)
 
@@ -210,6 +227,14 @@ def validate_config(payload: Mapping[str, Any]) -> list[str]:
         if not isinstance(enabled, list) or not all(APP_ID_RE.match(str(item)) for item in enabled):
             errors.append("enabled_apps: must be a list of app ids")
     return errors
+
+
+def should_throttle(failures: int, limit: int) -> bool:
+    """The limiter applies to rejected attempts only, never to a valid request."""
+    try:
+        return int(failures) >= int(limit)
+    except (TypeError, ValueError):
+        return False
 
 
 def timestamp_is_fresh(timestamp: Any, now: int, window: int = 300) -> bool:
