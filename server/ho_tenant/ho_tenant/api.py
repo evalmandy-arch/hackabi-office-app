@@ -22,6 +22,7 @@ from ho_tenant.config import (
     is_fresh,
     private_payload,
     public_payload,
+    should_throttle,
     tenant_secret,
     timestamp_is_fresh,
     validate_config,
@@ -79,12 +80,21 @@ def private_config():
     return payload
 
 
-def _rate_limit(tenant_id: str) -> None:
-    key = f"ho_tenant:apply:{tenant_id}"
-    count = int(frappe.cache().get_value(key) or 0)
-    if count >= APPLY_LIMIT_PER_MINUTE:
-        frappe.throw("Too many config updates", frappe.RateLimitExceededError)
-    frappe.cache().set_value(key, count + 1, expires_in_sec=60)
+def _rate_key(tenant_id: str) -> str:
+    return f"ho_tenant:apply_failed:{tenant_id}"
+
+
+def _throttle_or_record_failure(tenant_id: str) -> None:
+    """Called only after a request is already rejected.
+
+    The counter never gates a validly signed request: it is consulted after the
+    signature check fails, so a flood of bad requests cannot block the next
+    valid one.
+    """
+    if should_throttle(int(frappe.cache().get_value(_rate_key(tenant_id)) or 0), APPLY_LIMIT_PER_MINUTE):
+        frappe.throw("Too many rejected config updates", frappe.RateLimitExceededError)
+    count = int(frappe.cache().get_value(_rate_key(tenant_id)) or 0)
+    frappe.cache().set_value(_rate_key(tenant_id), count + 1, expires_in_sec=60)
 
 
 @frappe.whitelist(allow_guest=True, methods=["POST"])
@@ -98,13 +108,23 @@ def apply_config():
     if not doc.tenant_id:
         frappe.throw("site has no tenant id", frappe.PermissionError)
 
-    _rate_limit(doc.tenant_id)
-
     body = frappe.request.get_data() or b""
     signature = frappe.get_request_header("X-HO-Signature") or ""
     if not verify_signature(body, signature, tenant_secret(base_secret, doc.tenant_id)):
+        # Rejected already: this is the only place the limiter applies.
+        _throttle_or_record_failure(doc.tenant_id)
         frappe.throw("Invalid signature", frappe.PermissionError)
 
+    # A validly signed request is never throttled; a failure past this point is
+    # still counted so abuse cannot continue unnoticed.
+    try:
+        return _apply_signed(doc, body)
+    except Exception:
+        _throttle_or_record_failure(doc.tenant_id)
+        raise
+
+
+def _apply_signed(doc, body: bytes) -> dict:
     try:
         incoming = json.loads(body or b"{}")
     except ValueError:
