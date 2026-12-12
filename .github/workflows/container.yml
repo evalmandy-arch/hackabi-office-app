@@ -755,11 +755,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # bench_helper imports "<app>.commands" for every name in apps.txt, and
-      # concatenates with the app path from apps.txt; a bare "ho_tenant" becomes
-      # "frappeho_tenant". Frappe needs a modules.txt listing "Home Office Tenant".
-      - name: Add the ho_tenant module list
-        run: printf 'home_office_tenant\n' > server/ho_tenant/ho_tenant/modules.txt
+      # modules.txt is committed with the app (it names the Python module folder
+      # Frappe imports). The old generated copy could point at a folder that did
+      # not exist; assert the real one here instead of writing it.
+      - name: Check the ho_tenant module list
+        run: test "$(cat server/ho_tenant/ho_tenant/modules.txt)" = home_office_tenant
 
       # Frappe 16.64.0 requires >=3.14,<3.15 (same as production 3.14.10).
       - name: Set up Python
