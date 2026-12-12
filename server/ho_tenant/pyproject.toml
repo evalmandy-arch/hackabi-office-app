@@ -6,3 +6,6 @@ dependencies = ["frappe>=16,<18"]
 
 [tool.bench.frappe-dependencies]
 frappe = ">=16,<18"
+
+[tool.bench.modules]
+"Home Office Tenant" = "home_office_tenant"
