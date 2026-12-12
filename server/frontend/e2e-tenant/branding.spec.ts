@@ -22,10 +22,6 @@ async function entryChunk(): Promise<string> {
   return entry
 }
 
-function tenantSecret(): string {
-  return createHmac('sha256', BASE_SECRET).update(TENANT).digest('hex')
-}
-
 async function applyBranding(branding: Record<string, string>): Promise<void> {
   version += 1
   const body = JSON.stringify({
@@ -34,7 +30,7 @@ async function applyBranding(branding: Record<string, string>): Promise<void> {
     config_version: version,
     branding,
   })
-  const signature = createHmac('sha256', tenantSecret()).update(body).digest('hex')
+  const signature = createHmac('sha256', BASE_SECRET).update(body).digest('hex')
   const response = await fetch(`${API}/api/method/ho_tenant.api.apply_config`, {
     method: 'POST',
     headers: {

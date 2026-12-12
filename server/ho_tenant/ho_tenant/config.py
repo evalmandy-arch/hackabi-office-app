@@ -11,6 +11,7 @@ import hashlib
 import hmac
 import json
 import re
+import secrets
 from typing import Any, Mapping
 from urllib.parse import urlparse
 
@@ -245,10 +246,14 @@ def timestamp_is_fresh(timestamp: Any, now: int, window: int = 300) -> bool:
         return False
 
 
-def tenant_secret(base_secret: str, tenant_id: str) -> str:
-    """A per-tenant key derived from the site secret: one tenant's signature
-    can never validate for another."""
-    return hmac.new(base_secret.encode("utf-8"), tenant_id.encode("utf-8"), hashlib.sha256).hexdigest()
+def generate_agent_secret() -> str:
+    """A random per-tenant secret, generated at provisioning (T1.8).
+
+    It is stored in the SecretStore and only this site's value is written to
+    that site's config; there is no shared master secret. The site verifies
+    signatures with its own value directly.
+    """
+    return secrets.token_urlsafe(32)
 
 
 def is_public_host(host: str) -> bool:
