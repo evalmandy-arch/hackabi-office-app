@@ -29,9 +29,9 @@ on:
         required: false
         default: '0.1.0'
       target:
-        description: 'Gate to run: release, tenant or opencalendar'
+        description: 'Gate to run: release, tenant, booking or opencalendar'
         type: choice
-        options: [release, tenant, opencalendar]
+        options: [release, tenant, booking, opencalendar]
         default: release
 
 permissions:
@@ -394,6 +394,8 @@ jobs:
       # Yarn/workspace and BuildKit caches from the cold build. Both include
       # dependency install, SPA build, asset hashing and the image build.
       - name: Build release COLD
+        id: rel_cold
+        continue-on-error: true
         id: cold
         shell: bash
         run: |
@@ -416,6 +418,8 @@ jobs:
           cp dist/release-$VERSION/service-worker.js "$CACHE_DIR/cold-service-worker.js"
 
       - name: Build release WARM (same sources, cache present)
+        id: rel_warm
+        continue-on-error: true
         id: warm
         shell: bash
         run: |
@@ -436,6 +440,8 @@ jobs:
       # be byte-identical, otherwise the image context differs and no layer
       # after COPY can ever be reused.
       - name: Compare cold and warm SPA outputs
+        id: rel_compare
+        continue-on-error: true
         shell: bash
         run: |
           set -euo pipefail
@@ -445,6 +451,8 @@ jobs:
           echo "SPA output identical between the cold and warm builds"
 
       - name: Timing summary and 30% gate
+        id: rel_timing
+        continue-on-error: true
         shell: bash
         run: |
           set -euo pipefail
@@ -463,6 +471,8 @@ jobs:
       # The image half: two builds from the same digest, no source change,
       # fixed SOURCE_DATE_EPOCH, full file-tree hashes compared byte for byte.
       - name: Build backend image twice and compare file trees
+        id: rel_tree
+        continue-on-error: true
         shell: bash
         run: |
           set -euo pipefail
@@ -488,6 +498,8 @@ jobs:
       # Hash the exact files inside the image and compare them with the
       # manifest produced by `make release`, path for path.
       - name: Assert image SPA assets match the manifest
+        id: rel_manifest
+        continue-on-error: true
         shell: bash
         run: |
           set -euo pipefail
@@ -524,6 +536,8 @@ jobs:
       # QEMU); the timing steps above use the stand-in only because they must
       # measure the Dockerfile pipeline repeatably.
       - name: Build the real image for the site smoke (same job)
+        id: rel_image
+        continue-on-error: true
         shell: bash
         run: |
           set -euo pipefail
@@ -536,6 +550,8 @@ jobs:
           docker run --rm --platform linux/arm64 --entrypoint bench ho-real:smoke version
 
       - name: Create and start throwaway site (image built in this job)
+        id: rel_site
+        continue-on-error: true
         shell: bash
         run: |
           set -euo pipefail
@@ -634,6 +650,29 @@ jobs:
           '
           docker rm -f ho-verify-site >/dev/null
 
+      - name: release-verify summary
+        if: always()
+        shell: bash
+        run: |
+          {
+            echo "### release-verify"
+            echo ""
+            echo "| check | result |"
+            echo "| --- | --- |"
+            echo "| Build release COLD | ${{ steps.rel_cold.outcome }} |"
+            echo "| Build release WARM (same sources, cache present) | ${{ steps.rel_warm.outcome }} |"
+            echo "| Compare cold and warm SPA outputs | ${{ steps.rel_compare.outcome }} |"
+            echo "| Timing summary and 30% gate | ${{ steps.rel_timing.outcome }} |"
+            echo "| Build backend image twice and compare file trees | ${{ steps.rel_tree.outcome }} |"
+            echo "| Assert image SPA assets match the manifest | ${{ steps.rel_manifest.outcome }} |"
+            echo "| Build the real image for the site smoke (same job) | ${{ steps.rel_image.outcome }} |"
+            echo "| Create and start throwaway site (image built in this job) | ${{ steps.rel_site.outcome }} |"
+          } >> "$GITHUB_STEP_SUMMARY"
+          result=0
+          for outcome in "${{ steps.rel_cold.outcome }}" "${{ steps.rel_warm.outcome }}" "${{ steps.rel_compare.outcome }}" "${{ steps.rel_timing.outcome }}" "${{ steps.rel_tree.outcome }}" "${{ steps.rel_manifest.outcome }}" "${{ steps.rel_image.outcome }}" "${{ steps.rel_site.outcome }}"; do
+            [ "$outcome" = success ] || result=1
+          done
+          exit $result
   # Track B: read-only evaluation of the candidate Booking replacement. The
   # published image is pulled by tag, its digest recorded and re-pulled by
   # digest; the fork's source is used for the test suite and audit because the
@@ -688,6 +727,8 @@ jobs:
       # Provenance: the image must describe the release it claims to be, and
       # the source we test must be that release plus our fork's commits.
       - name: Verify image provenance against the release
+        id: oc_provenance
+        continue-on-error: true
         shell: bash
         run: |
           set -euo pipefail
@@ -736,6 +777,8 @@ jobs:
         run: npm ci --no-audit --no-fund
 
       - name: Run the unit test suite
+        id: oc_unit
+        continue-on-error: true
         shell: bash
         working-directory: opencalendar-src
         run: npm run test:unit 2>&1 | tail -80
@@ -743,6 +786,8 @@ jobs:
       # The suite SSO prototype is proved here: real Postgres (Testcontainers)
       # and a mock Frappe provider, not mocks of Better Auth itself.
       - name: Run the integration test suite
+        id: oc_integration
+        continue-on-error: true
         shell: bash
         working-directory: opencalendar-src
         run: npm run test:integration 2>&1 | tail -120
@@ -750,6 +795,8 @@ jobs:
       # The audit claim is about what ships: list the production packages
       # inside the image itself, not just what the lockfile says.
       - name: Build the fork image and list its production packages
+        id: oc_image
+        continue-on-error: true
         shell: bash
         working-directory: opencalendar-src
         run: |
@@ -775,6 +822,8 @@ jobs:
           fi
 
       - name: Dependency audit (production)
+        id: oc_audit
+        continue-on-error: true
         shell: bash
         working-directory: opencalendar-src
         run: |
@@ -785,6 +834,8 @@ jobs:
           node -e 'const a=require("./audit.json"); console.log(JSON.stringify(a.metadata.vulnerabilities)); for (const [name,v] of Object.entries(a.vulnerabilities)) console.log(name, v.severity, JSON.stringify(v.via.map(x=>typeof x==="string"?x:x.title)), v.range, "fixAvailable="+JSON.stringify(v.fixAvailable))'
 
       - name: Base path and runtime configuration
+        id: oc_basepath
+        continue-on-error: true
         shell: bash
         working-directory: opencalendar-src
         run: |
@@ -793,6 +844,8 @@ jobs:
           echo "== base-path references =="; grep -rInE "BASE_PATH|NEXT_PUBLIC|basePath" --exclude-dir=node_modules --exclude-dir=.git . | head -40 || true
 
       - name: Auth provider seam (Better Auth / generic OAuth)
+        id: oc_auth
+        continue-on-error: true
         shell: bash
         working-directory: opencalendar-src
         run: |
@@ -801,12 +854,37 @@ jobs:
           echo "== auth files =="; find lib app features -iname '*auth*' -not -path '*/node_modules/*' | head -20 || true
 
       - name: Calendar sync options
+        id: oc_calendar
+        continue-on-error: true
         shell: bash
         working-directory: opencalendar-src
         run: |
           set -euo pipefail
           grep -rInE "caldav|tsdav|google|microsoft|ical|ICS" --exclude-dir=node_modules --exclude-dir=.git lib app features | head -60 || true
 
+      - name: opencalendar-verify summary
+        if: always()
+        shell: bash
+        run: |
+          {
+            echo "### opencalendar-verify"
+            echo ""
+            echo "| check | result |"
+            echo "| --- | --- |"
+            echo "| Verify image provenance against the release | ${{ steps.oc_provenance.outcome }} |"
+            echo "| Run the unit test suite | ${{ steps.oc_unit.outcome }} |"
+            echo "| Run the integration test suite | ${{ steps.oc_integration.outcome }} |"
+            echo "| Build the fork image and list its production packages | ${{ steps.oc_image.outcome }} |"
+            echo "| Dependency audit (production) | ${{ steps.oc_audit.outcome }} |"
+            echo "| Base path and runtime configuration | ${{ steps.oc_basepath.outcome }} |"
+            echo "| Auth provider seam (Better Auth / generic OAuth) | ${{ steps.oc_auth.outcome }} |"
+            echo "| Calendar sync options | ${{ steps.oc_calendar.outcome }} |"
+          } >> "$GITHUB_STEP_SUMMARY"
+          result=0
+          for outcome in "${{ steps.oc_provenance.outcome }}" "${{ steps.oc_unit.outcome }}" "${{ steps.oc_integration.outcome }}" "${{ steps.oc_image.outcome }}" "${{ steps.oc_audit.outcome }}" "${{ steps.oc_basepath.outcome }}" "${{ steps.oc_auth.outcome }}" "${{ steps.oc_calendar.outcome }}"; do
+            [ "$outcome" = success ] || result=1
+          done
+          exit $result
   tenant-verify:
     if: github.event_name == 'workflow_dispatch' && inputs.target == 'tenant'
     runs-on: ubuntu-latest
@@ -926,6 +1004,8 @@ jobs:
           curl -sf -H "X-Frappe-Site-Name: $SITE" http://127.0.0.1:8000/api/method/ping || { cat /tmp/serve.log; exit 1; }
 
       - name: apply_config and ETag over HTTP
+        id: t03_http
+        continue-on-error: true
         shell: bash
         env:
           HO_BASE: http://127.0.0.1:8000
@@ -939,6 +1019,8 @@ jobs:
           python scripts/ci/tenant_http_tests.py
 
       - name: Missing secret fails closed
+        id: t03_secret
+        continue-on-error: true
         working-directory: frappe-bench
         shell: bash
         env:
@@ -956,75 +1038,6 @@ jobs:
           test "$code" -ge 400
           bench --site "$SITE" set-config ho_tenant_agent_secret "$AGENT_SECRET"
           bench --site "$SITE" clear-cache
-
-      # Track B: the calendar integration is ICS + signed webhooks, not the
-      # mailbox password. The endpoint must need the user's own access token,
-      # scope access per user, and really revoke it.
-      - name: Calendar access API (token, scope, signed webhook, revoke)
-        working-directory: frappe-bench
-        shell: bash
-        run: |
-          set -euo pipefail
-          # The bearer tokens are Frappe's own OAuth Bearer Token rows.
-          env/bin/python - <<'PY'
-          import frappe
-
-          frappe.init(site="t0test.internal", sites_path="sites")
-          frappe.connect()
-          for email in ("cal-a@example.com", "cal-b@example.com"):
-              if not frappe.db.exists("User", email):
-                  frappe.get_doc({
-                      "doctype": "User", "email": email, "first_name": email.split("@")[0],
-                      "send_welcome_email": 0,
-                  }).insert(ignore_permissions=True)
-              token = "t0-token-" + email.split("@")[0]
-              if not frappe.db.exists("OAuth Bearer Token", token):
-                  frappe.get_doc({
-                      "doctype": "OAuth Bearer Token", "access_token": token, "user": email,
-                      "status": "Active", "scopes": "all",
-                      "expiration_time": frappe.utils.add_to_date(frappe.utils.now_datetime(), hours=1),
-                  }).insert(ignore_permissions=True)
-          frappe.db.commit()
-          PY
-          base="http://127.0.0.1:8000/api/method/ho_tenant.calendar"
-          header="X-Frappe-Site-Name: $SITE"
-          code=$(curl -s -o /dev/null -w '%{http_code}' -H "$header" "$base.calendar_access")
-          echo "anonymous HTTP $code"; test "$code" = "403"
-          curl -sf -H "$header" -H 'Authorization: Bearer t0-token-cal-a' "$base.calendar_access" -o /tmp/access-a.json
-          curl -sf -H "$header" -H 'Authorization: Bearer t0-token-cal-b' "$base.calendar_access" -o /tmp/access-b.json
-          secret=$(python3 -c 'import json; print(json.load(open("/tmp/access-a.json"))["message"]["webhook_secret"])')
-          python3 - <<'PY'
-          import json
-          a = json.load(open("/tmp/access-a.json"))["message"]
-          b = json.load(open("/tmp/access-b.json"))["message"]
-          assert a["mode"] == "ics_webhooks"
-          assert a["webhook_secret"] != b["webhook_secret"], "one secret per user"
-          assert len(a["webhook_secret"]) >= 32
-          PY
-          body='{"user":"cal-a@example.com","title":"Track B booking","starts_on":"2026-12-12 10:00:00","ends_on":"2026-12-12 11:00:00"}'
-          sig=$(python3 -c 'import hashlib,hmac,sys; print(hmac.new(sys.argv[1].encode(), sys.argv[2].encode(), hashlib.sha256).hexdigest())' "$secret" "$body")
-          code=$(curl -s -o /tmp/hook.json -w '%{http_code}' -H "$header" -H "X-HO-Signature: $sig" \
-            -H 'Content-Type: application/json' -d "$body" "$base.booking_webhook")
-          echo "signed webhook HTTP $code: $(cat /tmp/hook.json)"; test "$code" = "200"
-          grep -q '"created": *true' /tmp/hook.json
-          code=$(curl -s -o /dev/null -w '%{http_code}' -H "$header" -H 'X-HO-Signature: bad' \
-            -H 'Content-Type: application/json' -d "$body" "$base.booking_webhook")
-          echo "bad signature HTTP $code"; test "$code" = "403"
-          env/bin/python - <<'PY'
-          import frappe
-
-          frappe.init(site="t0test.internal", sites_path="sites")
-          frappe.connect()
-          assert frappe.db.exists("Event", {"subject": "Track B booking"}), "event not created"
-          print("event created for the booking user")
-          PY
-          curl -sf -H "$header" -H 'Authorization: Bearer t0-token-cal-a' "$base.revoke_calendar_access" >/dev/null
-          code=$(curl -s -o /dev/null -w '%{http_code}' -H "$header" -H "X-HO-Signature: $sig" \
-            -H 'Content-Type: application/json' -d "$body" "$base.booking_webhook")
-          echo "webhook after revoke HTTP $code"; test "$code" = "403"
-          # B is untouched by A's revocation.
-          curl -sf -H "$header" -H 'Authorization: Bearer t0-token-cal-b' "$base.calendar_access" >/dev/null
-          echo "calendar access API OK"
 
       # Branding must appear after a reload with NO rebuild: the same built
       # SPA bundle is served, only the site's stored config changes.
@@ -1044,6 +1057,8 @@ jobs:
         run: echo "127.0.0.1 a.localtest.me" | sudo tee -a /etc/hosts
 
       - name: Branding appears after reload (Playwright)
+        id: t03_branding
+        continue-on-error: true
         working-directory: server/frontend
         shell: bash
         env:
@@ -1057,6 +1072,259 @@ jobs:
           npx playwright install chromium
           npx playwright test --config playwright.tenant.config.ts
 
+      - name: T0.3 summary
+        if: always()
+        shell: bash
+        run: |
+          {
+            echo "### tenant-verify (T0.3)"
+            echo ""
+            echo "| check | result |"
+            echo "| --- | --- |"
+            echo "| signed apply, rejections, ETag/304 | ${{ steps.t03_http.outcome }} |"
+            echo "| missing secret fails closed | ${{ steps.t03_secret.outcome }} |"
+            echo "| branding reload, identical bundle | ${{ steps.t03_branding.outcome }} |"
+          } >> "$GITHUB_STEP_SUMMARY"
+          result=0
+          for outcome in "${{ steps.t03_http.outcome }}" "${{ steps.t03_secret.outcome }}" "${{ steps.t03_branding.outcome }}"; do
+            [ "$outcome" = success ] || result=1
+          done
+          exit $result
+
       - name: On failure show the server log
         if: failure()
         run: tail -n 80 /tmp/serve.log || true
+
+  # Track B only: calendar access and the booking webhook. Kept out of
+  # tenant-verify so T0.3 acceptance is about tenant config alone.
+  booking-verify:
+    if: github.event_name == 'workflow_dispatch' && inputs.target == 'booking'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+
+    services:
+      mariadb:
+        image: mariadb:11.8
+        env:
+          MARIADB_ROOT_PASSWORD: t0-verify
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=10s --health-timeout=5s --health-retries=10
+      redis:
+        image: redis:8.6-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd="redis-cli ping" --health-interval=5s
+          --health-timeout=3s --health-retries=10
+
+    env:
+      FRAPPE_SHA: d55593311f2767abf58c3ed588f69f0a24b249d8
+      SITE: t0test.internal
+      TENANT_ID: t_test12345678
+      AGENT_SECRET: t0-verify-secret
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.14'
+
+      - name: Install stock Frappe at the pinned SHA
+        shell: bash
+        run: |
+          set -euo pipefail
+          git clone --quiet https://github.com/frappe/frappe /tmp/frappe
+          git -C /tmp/frappe checkout --quiet "$FRAPPE_SHA"
+          test "$(git -C /tmp/frappe rev-parse HEAD)" = "$FRAPPE_SHA"
+          python -m pip install --upgrade pip
+          pip install frappe-bench
+          bench init --skip-assets --skip-redis-config-generation \
+            --frappe-path /tmp/frappe --python "$(command -v python)" frappe-bench
+
+      - name: Configure the bench for the service containers
+        working-directory: frappe-bench
+        shell: bash
+        run: |
+          set -euo pipefail
+          bench set-config -g db_host 127.0.0.1
+          bench set-config -gp db_port 3306
+          bench set-config -g redis_cache redis://127.0.0.1:6379
+          bench set-config -g redis_queue redis://127.0.0.1:6379
+          bench set-config -g redis_socketio redis://127.0.0.1:6379
+          bench set-config -gp socketio_port 9000
+
+      - name: Create the throwaway site and install ho_tenant
+        working-directory: frappe-bench
+        shell: bash
+        run: |
+          set -euo pipefail
+          bench new-site "$SITE" --db-root-password t0-verify \
+            --admin-password t0-verify --no-mariadb-socket
+          cp -r ../server/ho_tenant apps/ho_tenant
+          grep -qx ho_tenant sites/apps.txt || printf '\nho_tenant\n' >> sites/apps.txt
+          SP=$(env/bin/python -c 'import site; print(site.getsitepackages()[0])')
+          echo "$PWD/apps/ho_tenant" > "$SP/ho_tenant.pth"
+          bench --site "$SITE" install-app ho_tenant
+
+      - name: Start the site
+        working-directory: frappe-bench
+        shell: bash
+        run: |
+          set -euo pipefail
+          nohup bench serve --port 8000 --noreload > /tmp/serve.log 2>&1 &
+          for attempt in $(seq 1 60); do
+            if curl -sf -H "X-Frappe-Site-Name: $SITE" http://127.0.0.1:8000/api/method/ping; then break; fi
+            sleep 2
+          done
+          curl -sf -H "X-Frappe-Site-Name: $SITE" http://127.0.0.1:8000/api/method/ping || { cat /tmp/serve.log; exit 1; }
+
+      # Every check records its result and the step continues, so one failure
+      # does not hide the rest; the summary at the end fails the job.
+      - name: Calendar access API (token, scope, ICS, signed webhook, revoke)
+        id: booking_checks
+        continue-on-error: true
+        working-directory: frappe-bench
+        shell: bash
+        run: |
+          set -uo pipefail
+          failures=0
+          check() { if [ "$2" = 0 ]; then echo "PASS $1"; else echo "FAIL $1"; failures=$((failures+1)); fi }
+          code() { curl -s -o "$2" -w '%{http_code}' "${@:3}"; }
+
+          env/bin/python - <<'PY'
+          import frappe
+
+          frappe.init(site="t0test.internal", sites_path="sites")
+          frappe.connect()
+          client = frappe.get_doc({
+              "doctype": "OAuth Client", "app_name": "Track B scratch", "scopes": "all",
+              "default_redirect_uri": "http://127.0.0.1:8000/api/method/ho_tenant.calendar",
+              "grant_type": "Authorization Code", "response_type": "Code",
+          }).insert(ignore_permissions=True)
+          for email in ("cal-a@example.com", "cal-b@example.com"):
+              if not frappe.db.exists("User", email):
+                  frappe.get_doc({
+                      "doctype": "User", "email": email, "first_name": email.split("@")[0],
+                      "send_welcome_email": 0,
+                  }).insert(ignore_permissions=True)
+              token = "t0-token-" + email.split("@")[0]
+              if not frappe.db.exists("OAuth Bearer Token", token):
+                  frappe.get_doc({
+                      "doctype": "OAuth Bearer Token", "access_token": token, "user": email,
+                      "client": client.name, "status": "Active", "scopes": "all",
+                      "expiration_time": frappe.utils.add_to_date(frappe.utils.now_datetime(), hours=1),
+                  }).insert(ignore_permissions=True)
+          frappe.db.commit()
+          PY
+
+          base="http://127.0.0.1:8000/api/method/ho_tenant.calendar"
+          header="X-Frappe-Site-Name: $SITE"
+          anon=$(curl -s -o /dev/null -w '%{http_code}' -H "$header" "$base.calendar_access")
+          [ "$anon" = 403 ]; check "anonymous access is refused (403)" $?
+          hdr_a="Authorization: Bearer t0-token-cal-a"
+          hdr_b="Authorization: Bearer t0-token-cal-b"
+          code_a=$(curl -s -o /tmp/access-a.json -w '%{http_code}' -H "$header" -H "$hdr_a" "$base.calendar_access")
+          cat /tmp/access-a.json; echo
+          [ "$code_a" = 200 ]; check "token A gets its access (200)" $?
+          code_b=$(curl -s -o /tmp/access-b.json -w '%{http_code}' -H "$header" -H "$hdr_b" "$base.calendar_access")
+          [ "$code_b" = 200 ]; check "token B gets its access (200)" $?
+          python3 - <<'PY'
+          import json
+          a = json.load(open("/tmp/access-a.json"))["message"]
+          b = json.load(open("/tmp/access-b.json"))["message"]
+          assert a["mode"] == "ics_webhooks" and b["mode"] == "ics_webhooks"
+          assert a["webhook_secret"] != b["webhook_secret"], "one secret per user"
+          assert len(a["webhook_secret"]) >= 32
+          assert "token=" in a["ics_url"] and a["ics_url"] != b["ics_url"]
+          PY
+          check "per-user secrets and ICS URLs" $?
+          secret=$(python3 -c 'import json; print(json.load(open("/tmp/access-a.json"))["message"]["webhook_secret"])')
+          ics_url=$(python3 -c 'import json; print(json.load(open("/tmp/access-a.json"))["message"]["ics_url"])')
+
+          # A wrong token is refused and the response never echoes it.
+          bad_url=$(echo "$ics_url" | sed 's/token=[^&]*/token=wrong-token-value/')
+          curl -s -o /tmp/bad-feed.txt -w '%{http_code}' "$bad_url" > /tmp/bad-feed.code
+          [ "$(cat /tmp/bad-feed.code)" = 403 ]; check "wrong ICS token refused (403)" $?
+          ! grep -q 'wrong-token-value' /tmp/bad-feed.txt; check "token is not echoed in the response" $?
+
+          # A suite event created just before the fetch must appear: the feed
+          # cache is invalidated by the Event hook, not only by its 5 min TTL.
+          env/bin/python - <<'PY'
+          import frappe
+
+          frappe.init(site="t0test.internal", sites_path="sites")
+          frappe.connect()
+          frappe.get_doc({
+              "doctype": "Event", "subject": "Fresh suite event",
+              "starts_on": "2026-12-13 09:00:00", "ends_on": "2026-12-13 10:00:00",
+              "event_type": "Private",
+              "event_participants": [{"reference_doctype": "User", "reference_docname": "cal-a@example.com"}],
+          }).insert(ignore_permissions=True)
+          frappe.db.commit()
+          PY
+          curl -s -o /tmp/feed.ics "$ics_url"
+          grep -q 'BEGIN:VCALENDAR' /tmp/feed.ics; check "ICS feed is served" $?
+          grep -q 'DTSTART:20261213T090000Z' /tmp/feed.ics; check "event created just before the fetch is seen" $?
+          ! grep -q 'Fresh suite event' /tmp/feed.ics; check "feed is free/busy only (no titles)" $?
+
+          # Signed webhook: timestamp is part of the signature.
+          post_hook() { # $1 body, $2 timestamp, $3 secret, $4 out
+            local sig
+            sig=$(python3 -c 'import hashlib,hmac,sys; print(hmac.new(sys.argv[3].encode(), (sys.argv[2]+"."+sys.argv[1]).encode(), hashlib.sha256).hexdigest())' "$1" "$2" "$3")
+            curl -s -o "$4" -w '%{http_code}' -H "$header" -H "X-HO-Timestamp: $2" -H "X-HO-Signature: $sig" \
+              -H 'Content-Type: application/json' -d "$1" "$base.booking_webhook"
+          }
+          now=$(date +%s)
+          body='{"user":"cal-a@example.com","booking_uid":"uid-1","action":"create","title":"Track B booking","starts_on":"2026-12-12 10:00:00","ends_on":"2026-12-12 11:00:00"}'
+          [ "$(post_hook "$body" "$now" "$secret" /tmp/hook1.json)" = 200 ]; check "signed create accepted" $?
+          [ "$(post_hook "$body" "$now" "$secret" /tmp/hook2.json)" = 200 ]; check "duplicate create is idempotent" $?
+          grep -q '"reason": *"already exists"' /tmp/hook2.json; check "duplicate create reported as existing" $?
+          old=$((now-3600))
+          [ "$(post_hook "$body" "$old" "$secret" /tmp/hook3.json)" = 403 ]; check "stale timestamp rejected" $?
+          [ "$(post_hook "$body" "$now" "wrong-secret" /tmp/hook4.json)" = 403 ]; check "bad signature rejected" $?
+          big=$(python3 -c 'print("{\"user\":\"cal-a@example.com\",\"booking_uid\":\"uid-big\",\"action\":\"create\",\"description\":\"" + "x"*20000 + "\"}")')
+          [ "$(post_hook "$big" "$now" "$secret" /tmp/hook5.json)" = 400 ]; check "oversized payload rejected" $?
+          resched='{"user":"cal-a@example.com","booking_uid":"uid-1","action":"reschedule","title":"Track B moved","starts_on":"2026-12-12 12:00:00","ends_on":"2026-12-12 13:00:00"}'
+          [ "$(post_hook "$resched" "$now" "$secret" /tmp/hook6.json)" = 200 ]; check "reschedule accepted" $?
+          cancel='{"user":"cal-a@example.com","booking_uid":"uid-1","action":"cancel"}'
+          [ "$(post_hook "$cancel" "$now" "$secret" /tmp/hook7.json)" = 200 ]; check "cancel accepted" $?
+          grep -q '"cancelled": *true' /tmp/hook7.json; check "cancel removed the event" $?
+          env/bin/python - <<'PY'
+          import frappe
+
+          frappe.init(site="t0test.internal", sites_path="sites")
+          frappe.connect()
+          assert not frappe.db.exists("Event", {"subject": "Track B moved"}), "cancel left the event"
+          assert not frappe.db.exists("HO Booking Link", "uid-1")
+          PY
+          check "event and booking link are gone after cancel" $?
+
+          curl -s -o /dev/null -H "$header" -H "$hdr_a" "$base.revoke_calendar_access"
+          curl -s -o /tmp/revoked-feed.txt -w '%{http_code}' "$ics_url" > /tmp/revoked-feed.code
+          [ "$(cat /tmp/revoked-feed.code)" = 403 ]; check "revoked ICS token refused (403)" $?
+          [ "$(post_hook "$body" "$now" "$secret" /tmp/hook8.json)" = 403 ]; check "revoked webhook secret refused (403)" $?
+
+          echo "failures: $failures"
+          exit $((failures > 0))
+
+      - name: Booking summary
+        if: always()
+        shell: bash
+        run: |
+          {
+            echo "### booking-verify"
+            echo ""
+            echo "| check | result |"
+            echo "| --- | --- |"
+            echo "| calendar access, ICS feed, webhook lifecycle, revoke | ${{ steps.booking_checks.outcome }} |"
+          } >> "$GITHUB_STEP_SUMMARY"
+          test "${{ steps.booking_checks.outcome }}" = success
+
+      - name: On failure show the server log
+        if: failure()
+        run: tail -n 120 /tmp/serve.log || true
