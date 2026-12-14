@@ -394,7 +394,6 @@ jobs:
       # Yarn/workspace and BuildKit caches from the cold build. Both include
       # dependency install, SPA build, asset hashing and the image build.
       - name: Build release COLD
-        id: rel_cold
         continue-on-error: true
         id: cold
         shell: bash
@@ -418,7 +417,6 @@ jobs:
           cp dist/release-$VERSION/service-worker.js "$CACHE_DIR/cold-service-worker.js"
 
       - name: Build release WARM (same sources, cache present)
-        id: rel_warm
         continue-on-error: true
         id: warm
         shell: bash
@@ -659,8 +657,8 @@ jobs:
             echo ""
             echo "| check | result |"
             echo "| --- | --- |"
-            echo "| Build release COLD | ${{ steps.rel_cold.outcome }} |"
-            echo "| Build release WARM (same sources, cache present) | ${{ steps.rel_warm.outcome }} |"
+            echo "| Build release COLD | ${{ steps.cold.outcome }} |"
+            echo "| Build release WARM (same sources, cache present) | ${{ steps.warm.outcome }} |"
             echo "| Compare cold and warm SPA outputs | ${{ steps.rel_compare.outcome }} |"
             echo "| Timing summary and 30% gate | ${{ steps.rel_timing.outcome }} |"
             echo "| Build backend image twice and compare file trees | ${{ steps.rel_tree.outcome }} |"
@@ -669,7 +667,7 @@ jobs:
             echo "| Create and start throwaway site (image built in this job) | ${{ steps.rel_site.outcome }} |"
           } >> "$GITHUB_STEP_SUMMARY"
           result=0
-          for outcome in "${{ steps.rel_cold.outcome }}" "${{ steps.rel_warm.outcome }}" "${{ steps.rel_compare.outcome }}" "${{ steps.rel_timing.outcome }}" "${{ steps.rel_tree.outcome }}" "${{ steps.rel_manifest.outcome }}" "${{ steps.rel_image.outcome }}" "${{ steps.rel_site.outcome }}"; do
+          for outcome in "${{ steps.cold.outcome }}" "${{ steps.warm.outcome }}" "${{ steps.rel_compare.outcome }}" "${{ steps.rel_timing.outcome }}" "${{ steps.rel_tree.outcome }}" "${{ steps.rel_manifest.outcome }}" "${{ steps.rel_image.outcome }}" "${{ steps.rel_site.outcome }}"; do
             [ "$outcome" = success ] || result=1
           done
           exit $result
