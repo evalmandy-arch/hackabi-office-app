@@ -67,7 +67,8 @@ USER frappe
 # Network flake guard (T0.3): the registry can time out mid-install. A long
 # yarn timeout plus bounded retries keeps one bad connection from failing the
 # whole image build.
-RUN yarn config set network-timeout 600000 -g \
+# `yarn` is not on PATH in this stage; yarn reads the timeout from the env.
+RUN YARN_NETWORK_TIMEOUT=600000 \
  && for attempt in 1 2 3; do \
       if bench get-app https://github.com/frappe/raven --branch v3.2.0 --skip-assets; then break; fi; \
       echo "raven get-app failed (attempt $attempt), retrying"; sleep 15; \
