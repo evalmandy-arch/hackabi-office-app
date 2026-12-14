@@ -1,0 +1,26 @@
+{
+ "actions": [],
+ "autoname": "field:booking_uid",
+ "creation": "2026-12-12 00:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": ["booking_uid", "user", "event"],
+ "fields": [
+  {"fieldname": "booking_uid", "fieldtype": "Data", "label": "Booking UID", "reqd": 1, "unique": 1, "in_list_view": 1},
+  {"fieldname": "user", "fieldtype": "Link", "label": "User", "options": "User", "reqd": 1, "in_list_view": 1},
+  {"fieldname": "event", "fieldtype": "Link", "label": "Event", "options": "Event", "in_list_view": 1}
+ ],
+ "index_web_pages_for_search": 0,
+ "links": [],
+ "modified": "2026-12-12 00:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Home Office Tenant",
+ "name": "HO Booking Link",
+ "owner": "Administrator",
+ "permissions": [
+  {"role": "System Manager", "read": 1, "write": 1, "create": 1, "delete": 1}
+ ],
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": []
+}

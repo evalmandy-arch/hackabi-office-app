@@ -13,3 +13,13 @@ override_whitelisted_methods = {
 
 # Provisioning defaults: public self-signup off for business tenants.
 after_install = "ho_tenant.setup.after_install"
+
+# The free/busy feed is cached for at most five minutes, but a just-created
+# event must be visible immediately: invalidate the participant's cache.
+doc_events = {
+    "Event": {
+        "after_insert": "ho_tenant.calendar.on_event_change",
+        "on_update": "ho_tenant.calendar.on_event_change",
+        "on_trash": "ho_tenant.calendar.on_event_change",
+    },
+}
