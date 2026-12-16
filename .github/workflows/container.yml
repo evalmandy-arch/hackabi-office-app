@@ -1153,35 +1153,6 @@ jobs:
           echo "failures: $failures"
           exit $((failures > 0))
 
-      # The service behind /collab/rooms/<id>/grant is share/app.mjs; it must
-      # ask the suite (with the user's own Frappe session) and refuse a user
-      # the Drive File permission check does not admit.
-      - name: Relay grant endpoint refuses a user without document access
-        working-directory: frappe-bench
-        shell: bash
-        run: |
-          set -euo pipefail
-          grep -q 'ho_tenant.collab.issue_grant' ../server/unified_office/share/app.mjs
-          nohup env PORT=8100 ROOMS_DIR=/tmp/relay-rooms TENANT_ID="$TENANT_ID" \
-            SITE_URL=http://127.0.0.1:8000 SITE_NAME="$SITE" FRAPPE_BASE=http://127.0.0.1:8000 \
-            PUBLIC_BASE=http://127.0.0.1:8100 RELAY_BIN=/bin/true \
-            node ../server/unified_office/share/app.mjs > /tmp/relay.log 2>&1 &
-          for attempt in $(seq 1 30); do
-            if curl -sf http://127.0.0.1:8100/healthz >/dev/null; then break; fi
-            sleep 1
-          done
-          curl -sf http://127.0.0.1:8100/healthz >/dev/null || { cat /tmp/relay.log; exit 1; }
-          sid=$(curl -s -D - -o /dev/null -H "X-Frappe-Site-Name: $SITE" \
-            -d 'usr=cal-a@example.com' --data-urlencode 'pwd=cal-pass-123456' \
-            http://127.0.0.1:8000/api/method/login |
-            sed -n 's/^set-cookie: sid=\([^;]*\).*/\1/ip' | head -1)
-          test -n "$sid"
-          code=$(curl -s -o /tmp/grant.out -w '%{http_code}' -X POST -H "X-Frappe-Site-Name: $SITE" \
-            -H "Cookie: sid=$sid" http://127.0.0.1:8100/rooms/room-1/grant)
-          echo "grant HTTP $code: $(cat /tmp/grant.out)"
-          test "$code" = "403"
-          pkill -f "share/app.mjs" || true
-
       - name: Booking summary
         if: always()
         shell: bash
@@ -1199,12 +1170,37 @@ jobs:
         if: failure()
         run: tail -n 120 /tmp/serve.log || true
 
-  # T0.4: collaboration grants, the relay's tenant resolution and the retirement
-  # of the T0.4 allowlist entries. No services are needed.
+  # T0.4: collaboration grants, the relay's tenant resolution, the grant
+  # endpoint against a stock-Frappe site, and the retirement of the T0.4
+  # allowlist entries.
   collab-verify:
     if: github.event_name == 'workflow_dispatch' && inputs.target == 'collab'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 120
+
+    services:
+      mariadb:
+        image: mariadb:11.8
+        env:
+          MARIADB_ROOT_PASSWORD: t0-verify
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=10s --health-timeout=5s --health-retries=10
+      redis:
+        image: redis:8.6-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd="redis-cli ping" --health-interval=5s
+          --health-timeout=3s --health-retries=10
+
+    env:
+      FRAPPE_SHA: d55593311f2767abf58c3ed588f69f0a24b249d8
+      SITE: t0test.internal
+      TENANT_ID: t_test12345678
+      AGENT_SECRET: t0-verify-secret
 
     steps:
       - uses: actions/checkout@v4
@@ -1222,3 +1218,18 @@ jobs:
 
       - name: Collaboration gate (scripts/ci/collab_verify.sh)
         run: bash scripts/ci/collab_verify.sh
+
+      # The Node relay service against a stock-Frappe site: a user without
+      # document access must get 403 from /collab/rooms/<id>/grant.
+      - name: Grant endpoint against a stock-Frappe site
+        shell: bash
+        env:
+          VERIFY_SERVICES: external
+          GATE: relay-grant
+          BENCH_DIR: ${{ github.workspace }}/frappe-bench
+          PYTHON: python
+          SITE: ${{ env.SITE }}
+          TENANT_ID: ${{ env.TENANT_ID }}
+          AGENT_SECRET: ${{ env.AGENT_SECRET }}
+          FRAPPE_SHA: ${{ env.FRAPPE_SHA }}
+        run: bash scripts/ci/tenant_verify.sh
