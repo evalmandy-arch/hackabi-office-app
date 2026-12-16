@@ -15,7 +15,7 @@ cd "$ROOT" || exit 1
 print_commit
 
 relay_tests() {
-  ( cd server/unified_office/services/opendoc-share && node --test test/*.test.mjs )
+  ( cd server/unified_office/share && node --test test/*.test.mjs )
 }
 
 suite_tests() {
@@ -26,35 +26,21 @@ lint() {
   python3 scripts/check_no_hardcoded_hosts.py
 }
 
-# Two copies of the relay exist: `share/` is the one the README and
-# scripts/bench/recreate-opendoc-share.sh deploy; `services/opendoc-share/` is
-# the copy the tests run. Keep their tenant configuration in step.
-relay_copy_parity() {
-  local file pattern
-  for file in server/unified_office/share/app.mjs server/unified_office/services/opendoc-share/app.mjs; do
-    if grep -qE 'office\.hackabi\.com|http://backend:8000' "$file"; then  # ho-host-allow: checks such hosts are absent
-      echo "$file still contains a fixed host"
-      return 1
-    fi
-  done
-  for pattern in 'process\.env\.TENANT_ID' 'process\.env\.SITE_URL' 'process\.env\.SITE_NAME'; do
-    grep -qE "$pattern" server/unified_office/share/app.mjs || {
-      echo "share/app.mjs lacks $pattern"
-      return 1
-    }
-  done
-  for pattern in 'relayConfig\(' 'CONFIG\.tenantId'; do
-    grep -qE "$pattern" server/unified_office/services/opendoc-share/app.mjs || {
-      echo "services/opendoc-share/app.mjs lacks $pattern"
-      return 1
-    }
-  done
-  echo "both relay copies are tenant-configured"
+# One relay implementation: share/ is the copy the README deploys. The
+# duplicate under services/ was removed, and this fails if it comes back.
+single_relay_copy() {
+  test -f server/unified_office/share/app.mjs || { echo "share/app.mjs is missing"; return 1; }
+  test -f server/unified_office/share/lib/grant.mjs || { echo "grant verifier is missing"; return 1; }
+  if [ -e server/unified_office/services/opendoc-share/app.mjs ]; then
+    echo "a second relay copy exists under services/opendoc-share"
+    return 1
+  fi
+  echo "one relay implementation: server/unified_office/share"
 }
 
 step relay_grant_config_room_session relay_tests
 step suite_grant_issuer suite_tests
-step relay_copy_parity relay_copy_parity
+step single_relay_copy single_relay_copy
 step host_lint_no_t0_4_allowlist lint
 
 summary
