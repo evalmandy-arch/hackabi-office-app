@@ -41,6 +41,7 @@ single_relay_copy() {
 step relay_grant_config_room_session relay_tests
 step suite_grant_issuer suite_tests
 step single_relay_copy single_relay_copy
+step relay_image_ships_tested_code bash "$HERE/relay_image_proof.sh"
 step host_lint_no_t0_4_allowlist lint
 
 summary
