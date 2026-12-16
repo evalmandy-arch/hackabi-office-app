@@ -20,6 +20,7 @@ import crypto from "node:crypto";
 import { execFileSync, spawn } from "node:child_process";
 import { createReadStream, mkdirSync, readFileSync, existsSync, rmSync, readdirSync, readFileSync as readFileSyncOnce } from "node:fs";
 import { atomicWrite } from "./atomic.mjs";
+import { redactError, redactGrant } from "./lib/redact.mjs";
 import http from "node:http";
 import net from "node:net";
 import { resolve } from "node:path";
@@ -272,8 +273,8 @@ async function ensureRelay(roomId) {
 		? ["serve", journalPath(roomId), `127.0.0.1:${port}`, "editor"] // ho-host-allow: loopback to the local relay child
 		: ["serve", journalPath(roomId), `127.0.0.1:${port}`, "granted", publicKeyB64Url, `${PUBLIC_BASE}${COLLAB_PREFIX}/rooms/${roomId}`]; // ho-host-allow: loopback to the local relay child
 	const child = spawn(bin, spawnArgs, { stdio: ["ignore", "pipe", "pipe"] });
-	child.stdout.on("data", (data) => process.stdout.write(`relay[${roomId}] ${data}`));
-	child.stderr.on("data", (data) => process.stderr.write(`relay[${roomId}] ${data}`));
+	child.stdout.on("data", (data) => process.stdout.write(`relay[${roomId}] ${redactGrant(data)}`));
+	child.stderr.on("data", (data) => process.stderr.write(`relay[${roomId}] ${redactGrant(data)}`));
 	relayChildren.set(roomId, { child, port });
 	child.on("exit", () => relayChildren.delete(roomId));
 	await new Promise((done, reject) => {
@@ -507,7 +508,7 @@ async function startServer() {
 
 			sendJson(response, 404, { error: "not found" });
 		} catch (err) {
-			console.error("share error:", err);
+			console.error("share error:", redactError(err));
 			sendJson(response, 500, { error: "internal error" });
 		}
 	});
