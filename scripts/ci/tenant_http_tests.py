@@ -43,6 +43,15 @@ def status(url: str, data: bytes | None = None, extra: dict | None = None) -> tu
         return error.code, dict(error.headers)
 
 
+def get_json(url: str) -> tuple[int, dict]:
+    request = urllib.request.Request(url, headers=headers())
+    try:
+        with urllib.request.urlopen(request, timeout=30) as response:
+            return response.status, json.loads(response.read() or b"{}")
+    except urllib.error.HTTPError as error:
+        return error.code, {}
+
+
 def post_apply(payload: dict, signature: str | None = None) -> int:
     body = json.dumps(payload).encode()
     if signature is None:
@@ -54,6 +63,12 @@ def post_apply(payload: dict, signature: str | None = None) -> int:
 def main() -> int:
     base = {"tenant_id": TENANT_ID, "timestamp": int(time.time())}
     checks: list[tuple[str, bool]] = []
+
+    # Fresh site, before any apply: no entitlement list means every app is
+    # enabled (the safe default; an empty list must never lock users out).
+    fresh_code, fresh_body = get_json(f"{BASE}/api/method/ho_tenant.api.public_config")
+    fresh_apps = (fresh_body.get("message") or {}).get("enabled_apps")
+    checks.append(("fresh site enables every app by default", fresh_code == 200 and not fresh_apps))
 
     # A flood of rejected attempts must never throttle the next valid request.
     flood_codes = [post_apply({**base, "config_version": 999}, signature="00" * 32) for _ in range(20)]
