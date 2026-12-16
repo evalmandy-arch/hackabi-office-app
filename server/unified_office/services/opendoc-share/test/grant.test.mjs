@@ -94,6 +94,20 @@ describe("grant verification", () => {
 	});
 });
 
+describe("reconnect", () => {
+	it("must present a new grant: the same token is single-use", async () => {
+		const cache = new GrantReplayCache({ now: () => now });
+		const token = signGrant(keyA.privateKey, claims());
+		const first = await verify(token);
+		assert.equal(cache.claim(first.jti, first.exp), true);
+		// A reconnect inside the 90 s lifetime with the same token is a replay;
+		// the client re-requests a grant for every connection (share-provider
+		// credentialsFor never caches).
+		const second = await verify(token);
+		assert.equal(cache.claim(second.jti, second.exp), false);
+	});
+});
+
 describe("replay cache", () => {
 	it("accepts a jti once and forgets it after expiry", () => {
 		let current = now;

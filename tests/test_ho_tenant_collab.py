@@ -144,6 +144,69 @@ class CollabGrantTest(unittest.TestCase):
         claims = self.verify(self.collab.issue_grant("Drive File", "file-1", "read"), kid="k2")
         self.assertEqual(claims["kid"], "k2")
 
+    def test_public_keys_expose_no_private_material(self):
+        keys = self.collab.public_keys()
+        private_material = [self.der, self.der2]
+        for _tid, kids in keys.items():
+            for _kid, value in kids.items():
+                self.assertNotIn(value, private_material)
+                self.assertNotIn("PRIVATE", value)
+                raw = base64.urlsafe_b64decode(value + "==")
+                loaded = serialization.load_der_public_key(raw)  # raises if not public
+                self.assertNotIsInstance(loaded, Ed25519PrivateKey)
+
+    def test_cross_language_python_issues_node_verifies(self):
+        import shutil
+        import subprocess
+
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("node is not available")
+
+        token = self.collab.issue_grant("Drive File", "file-1", "read")
+        header, payload, signature = token.split(".")
+        claims = json.loads(base64.urlsafe_b64decode(payload + "=="))
+        public = b64url(
+            self.private.public_key().public_bytes(
+                encoding=serialization.Encoding.DER,
+                format=serialization.PublicFormat.SubjectPublicKeyInfo,
+            )
+        )
+        other = b64url(
+            key()[0]
+            .public_key()
+            .public_bytes(
+                encoding=serialization.Encoding.DER,
+                format=serialization.PublicFormat.SubjectPublicKeyInfo,
+            )
+        )
+
+        def run(token, tenant="t_tenant_a", public_key=public):
+            payload = json.dumps(
+                {
+                    "token": token,
+                    "tenantId": tenant,
+                    "publicKeys": {"t_tenant_a": {"k1": public_key}},
+                    "now": claims["iat"] + 10,
+                }
+            )
+            return subprocess.run(
+                [node, str(REPO / "scripts" / "ci" / "verify_grant_cli.mjs"), payload],
+                capture_output=True,
+                text=True,
+            )
+
+        accepted = run(token)
+        self.assertEqual(accepted.returncode, 0, accepted.stdout + accepted.stderr)
+        self.assertIn("ACCEPTED", accepted.stdout)
+
+        tampered_claims = dict(claims, sub="mallory@example.com")
+        tampered = f"{header}.{b64url(json.dumps(tampered_claims).encode())}.{signature}"
+        self.assertIn("bad_signature", run(tampered).stdout)
+
+        self.assertIn("tenant_mismatch", run(token, tenant="t_tenant_b").stdout)
+        self.assertIn("bad_signature", run(token, public_key=other).stdout)
+
 
 if __name__ == "__main__":
     unittest.main()
