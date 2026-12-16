@@ -13,6 +13,7 @@ export function assertComponent(label, value) {
 	if (
 		typeof value !== "string" ||
 		!COMPONENT.test(value) ||
+		value !== value.trim() ||
 		value.includes("..") ||
 		value.includes("/") ||
 		value.includes("\\")
