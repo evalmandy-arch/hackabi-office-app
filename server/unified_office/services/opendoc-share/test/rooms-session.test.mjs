@@ -8,12 +8,12 @@ describe("relay config", () => {
 	it("uses per-instance values and defaults FRAPPE_BASE to the site URL", () => {
 		const config = relayConfig({
 			TENANT_ID: "t_tenant_a",
-			SITE_URL: "https://a.example/",
+			SITE_URL: "https://a.localtest.me/",
 			SITE_NAME: "a.example",
 		});
 		assert.equal(config.tenantId, "t_tenant_a");
-		assert.equal(config.siteUrl, "https://a.example");
-		assert.equal(config.frappeBase, "https://a.example");
+		assert.equal(config.siteUrl, "https://a.localtest.me");
+		assert.equal(config.frappeBase, "https://a.localtest.me");
 		assert.equal(config.grantMaxLifetimeSeconds, 120);
 		assert.equal(config.sessionWindowSeconds, 900);
 	});
