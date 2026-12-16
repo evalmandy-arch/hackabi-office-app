@@ -18,7 +18,66 @@ Rules:
 
 from __future__ import annotations
 
+import base64
+import hashlib
+import hmac
+import json
+import secrets
+import time
+
 import frappe
+
+from ho_tenant.secrets import secret_source
+
+STATE_TTL_SECONDS = 600
+STATE_SECRET_NAME = "oauth_state_secret"
+
+
+def _b64url(raw: bytes) -> str:
+    return base64.urlsafe_b64encode(raw).rstrip(b"=").decode()
+
+
+def _state_secret() -> str:
+    value = secret_source().get(STATE_SECRET_NAME)
+    if not value:
+        frappe.throw("OAuth state secret is not configured", frappe.ValidationError)
+    return value
+
+
+def oauth_state(domain: str, nonce: str | None = None, now: int | None = None) -> str:
+    """Signed state that names the domain the OAuth flow started on.
+
+    A flow started on tenant A carries A in the state; it cannot be completed
+    on tenant B even if B receives the callback with A's code.
+    """
+    issued = int(time.time()) if now is None else int(now)
+    payload = {
+        "domain": domain,
+        "nonce": nonce or secrets.token_urlsafe(12),
+        "iat": issued,
+        "exp": issued + STATE_TTL_SECONDS,
+    }
+    body = _b64url(json.dumps(payload, separators=(",", ":")).encode())
+    signature = hmac.new(_state_secret().encode(), body.encode(), hashlib.sha256).hexdigest()
+    return f"{body}.{signature}"
+
+
+def verify_oauth_state(state: str, expected_domain: str, now: int | None = None) -> bool:
+    """True only for an unexpired state signed for ``expected_domain``."""
+    try:
+        body, signature = (state or "").split(".", 1)
+        expected = hmac.new(_state_secret().encode(), body.encode(), hashlib.sha256).hexdigest()
+        if not hmac.compare_digest(expected, signature):
+            return False
+        payload = json.loads(base64.urlsafe_b64decode(body + "=="))
+    except (ValueError, KeyError):
+        return False
+    current = int(time.time()) if now is None else int(now)
+    return (
+        payload.get("domain") == expected_domain
+        and int(payload.get("exp", 0)) >= current
+        and int(payload.get("iat", 0)) <= current
+    )
 
 
 def openid_profile(*args, **kwargs):
