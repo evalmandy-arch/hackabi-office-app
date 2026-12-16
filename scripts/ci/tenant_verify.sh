@@ -276,9 +276,10 @@ if not frappe.db.exists("User", email):
     }).insert(ignore_permissions=True)
 frappe.db.commit()
 PY
+    public_base=http://127.0.0.1:8100  # ho-host-allow: local scratch relay
     nohup env PORT=8100 ROOMS_DIR=/tmp/relay-rooms TENANT_ID="$TENANT_ID" \
       SITE_URL="$BASE" SITE_NAME="$SITE" FRAPPE_BASE="$BASE" \
-      PUBLIC_BASE=http://127.0.0.1:8100 RELAY_BIN=/bin/true \  # ho-host-allow: local scratch relay
+      PUBLIC_BASE="$public_base" RELAY_BIN=/bin/true \
       node "$ROOT/server/unified_office/share/app.mjs" > /tmp/relay.log 2>&1 &
     for attempt in $(seq 1 30); do
       if curl -sf --max-time 3 http://127.0.0.1:8100/healthz >/dev/null; then break; fi  # ho-host-allow: local scratch relay
