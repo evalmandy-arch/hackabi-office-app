@@ -23,7 +23,7 @@ export function baseClaims(overrides = {}) {
 	const now = Math.floor(Date.now() / 1000);
 	return {
 		tid: "t_tenant_a",
-		site: "https://a.example",
+		site: "https://a.localtest.me",
 		sub: "ada@example.com",
 		doc: "Drive File:file-1",
 		mode: "read",
