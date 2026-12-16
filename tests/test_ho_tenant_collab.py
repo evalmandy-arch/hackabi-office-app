@@ -60,7 +60,7 @@ class CollabGrantTest(unittest.TestCase):
         frappe = types.ModuleType("frappe")
         frappe.conf = cls.conf
         frappe.session = SimpleNamespace(user="ada@example.com")
-        frappe.utils = SimpleNamespace(get_url=lambda: "https://a.example")
+        frappe.utils = SimpleNamespace(get_url=lambda: "https://a.localtest.me")
         frappe.ValidationError = ValidationErrorStub
         frappe.PermissionError = PermissionErrorStub
 
@@ -99,7 +99,7 @@ class CollabGrantTest(unittest.TestCase):
     def test_grant_has_the_required_claims_and_lifetime(self):
         claims = self.verify(self.collab.issue_grant("Drive File", "file-1", "read"))
         self.assertEqual(claims["tid"], "t_tenant_a")
-        self.assertEqual(claims["site"], "https://a.example")
+        self.assertEqual(claims["site"], "https://a.localtest.me")
         self.assertEqual(claims["sub"], "ada@example.com")
         self.assertEqual(claims["doc"], "Drive File:file-1")
         self.assertEqual(claims["mode"], "read")
