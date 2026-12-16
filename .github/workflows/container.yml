@@ -1051,7 +1051,7 @@ jobs:
               if not frappe.db.exists("User", email):
                   frappe.get_doc({
                       "doctype": "User", "email": email, "first_name": email.split("@")[0],
-                      "send_welcome_email": 0,
+                      "send_welcome_email": 0, "new_password": "cal-pass-123456",
                   }).insert(ignore_permissions=True)
               token = "t0-token-" + email.split("@")[0]
               if not frappe.db.exists("OAuth Bearer Token", token):
@@ -1152,6 +1152,35 @@ jobs:
 
           echo "failures: $failures"
           exit $((failures > 0))
+
+      # The service behind /collab/rooms/<id>/grant is share/app.mjs; it must
+      # ask the suite (with the user's own Frappe session) and refuse a user
+      # the Drive File permission check does not admit.
+      - name: Relay grant endpoint refuses a user without document access
+        working-directory: frappe-bench
+        shell: bash
+        run: |
+          set -euo pipefail
+          grep -q 'ho_tenant.collab.issue_grant' ../server/unified_office/share/app.mjs
+          nohup env PORT=8100 ROOMS_DIR=/tmp/relay-rooms TENANT_ID="$TENANT_ID" \
+            SITE_URL=http://127.0.0.1:8000 SITE_NAME="$SITE" FRAPPE_BASE=http://127.0.0.1:8000 \
+            PUBLIC_BASE=http://127.0.0.1:8100 RELAY_BIN=/bin/true \
+            node ../server/unified_office/share/app.mjs > /tmp/relay.log 2>&1 &
+          for attempt in $(seq 1 30); do
+            if curl -sf http://127.0.0.1:8100/healthz >/dev/null; then break; fi
+            sleep 1
+          done
+          curl -sf http://127.0.0.1:8100/healthz >/dev/null || { cat /tmp/relay.log; exit 1; }
+          sid=$(curl -s -D - -o /dev/null -H "X-Frappe-Site-Name: $SITE" \
+            -d 'usr=cal-a@example.com' --data-urlencode 'pwd=cal-pass-123456' \
+            http://127.0.0.1:8000/api/method/login |
+            sed -n 's/^set-cookie: sid=\([^;]*\).*/\1/ip' | head -1)
+          test -n "$sid"
+          code=$(curl -s -o /tmp/grant.out -w '%{http_code}' -X POST -H "X-Frappe-Site-Name: $SITE" \
+            -H "Cookie: sid=$sid" http://127.0.0.1:8100/rooms/room-1/grant)
+          echo "grant HTTP $code: $(cat /tmp/grant.out)"
+          test "$code" = "403"
+          pkill -f "share/app.mjs" || true
 
       - name: Booking summary
         if: always()
