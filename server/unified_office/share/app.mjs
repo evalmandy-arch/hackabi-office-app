@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Collaboration service for the OpenDoc engine on office.hackabi.com.
+// Collaboration service for the OpenDoc engine on a tenant's domain.
 //
 // The engine (client) is a pure CRDT over WebSocket; this service is the
 // other half: rooms, document storage and Frappe-authenticated grants.
@@ -26,10 +26,14 @@ import { resolve } from "node:path";
 
 const ROOMS = process.env.ROOMS_DIR || "/var/lib/opendoc-rooms";
 const PORT = Number(process.env.PORT || 8100);
-const FRAPPE_BASE = process.env.FRAPPE_BASE || "http://backend:8000";
-const SITE_NAME = process.env.SITE_NAME || "office.hackabi.com";
+// Per-instance configuration (T0.4): the deployment supplies these; there is
+// no fixed host or site name.
+const TENANT_ID = process.env.TENANT_ID || "";
+const SITE_URL = (process.env.SITE_URL || "").replace(/\/+$/, "");
+const SITE_NAME = process.env.SITE_NAME || "";
+const FRAPPE_BASE = (process.env.FRAPPE_BASE || SITE_URL).replace(/\/+$/, "");
 const FRAPPE_HEADERS = { "X-Frappe-Site-Name": SITE_NAME };
-const PUBLIC_BASE = process.env.PUBLIC_BASE || "https://office.hackabi.com";
+const PUBLIC_BASE = (process.env.PUBLIC_BASE || SITE_URL).replace(/\/+$/, "");
 const COLLAB_PREFIX = process.env.COLLAB_PREFIX || "/collab";
 const RELAY_BIN = process.env.RELAY_BIN || "/usr/local/bin/opendoc-relay";
 const MAX_BYTES = 32 * 1024 * 1024;
@@ -218,8 +222,8 @@ async function ensureRelay(roomId) {
 	// own model — anyone with the link edits while a member is in the room.
 	// Grant-controlled rooms keep the EdDSA ceremony.
 	const spawnArgs = isAnonRoom(roomId)
-		? ["serve", journalPath(roomId), `127.0.0.1:${port}`, "editor"]
-		: ["serve", journalPath(roomId), `127.0.0.1:${port}`, "granted", publicKeyB64Url, `${PUBLIC_BASE}${COLLAB_PREFIX}/rooms/${roomId}`];
+		? ["serve", journalPath(roomId), `127.0.0.1:${port}`, "editor"] // ho-host-allow: loopback to the local relay child
+		: ["serve", journalPath(roomId), `127.0.0.1:${port}`, "granted", publicKeyB64Url, `${PUBLIC_BASE}${COLLAB_PREFIX}/rooms/${roomId}`]; // ho-host-allow: loopback to the local relay child
 	const child = spawn(bin, spawnArgs, { stdio: ["ignore", "pipe", "pipe"] });
 	child.stdout.on("data", (data) => process.stdout.write(`relay[${roomId}] ${data}`));
 	child.stderr.on("data", (data) => process.stderr.write(`relay[${roomId}] ${data}`));
@@ -250,7 +254,7 @@ function getFreePort() {
 	return new Promise((done, fail) => {
 		const listener = net.createServer();
 		listener.once("error", fail);
-		listener.listen(0, "127.0.0.1", () => {
+		listener.listen(0, "127.0.0.1", () => { // ho-host-allow: loopback to the local relay child
 			const port = listener.address().port;
 			listener.close(() => done(port));
 		});
@@ -313,7 +317,7 @@ async function startServer() {
 	const server = http.createServer(async (request, response) => {
 		try {
 			const cookie = request.headers.cookie || "";
-			const url = new URL(request.url, `http://${request.headers.host || "localhost"}`);
+			const url = new URL(request.url, `http://${request.headers.host || "localhost"}`); // ho-host-allow: URL parse fallback, never a connection target
 			const path = url.pathname;
 
 			if (path === "/healthz") {
@@ -548,7 +552,7 @@ function readJsonSafe(path, fallback) {
 }
 
 async function handleUpgrade(request, socket) {
-	const url = new URL(request.url, `http://${request.headers.host || "localhost"}`);
+	const url = new URL(request.url, `http://${request.headers.host || "localhost"}`); // ho-host-allow: URL parse fallback, never a connection target
 	// The engines behind Sheets and Slides connect with the room in a query
 	// parameter — OpenPresent: /collab?room=<key>, OpenCalc: /collab?doc=<key>.
 	// Both are created on the fly from a shared link, so a path match on
@@ -590,7 +594,7 @@ async function handleUpgrade(request, socket) {
 		}
 		const relay = await ensureRelay(roomId);
 		const head = serializeUpgradeHead(request, roomId);
-		const upstream = net.connect(relay.port, "127.0.0.1", () => {
+		const upstream = net.connect(relay.port, "127.0.0.1", () => { // ho-host-allow: loopback to the local relay child
 			upstream.write(head);
 			socket.pipe(upstream);
 			upstream.pipe(socket);
@@ -606,7 +610,7 @@ async function handleUpgrade(request, socket) {
 	}
 	const relay = await ensureRelay(roomId);
 	const head = serializeUpgradeHead(request, roomId);
-	const upstream = net.connect(relay.port, "127.0.0.1", () => {
+	const upstream = net.connect(relay.port, "127.0.0.1", () => { // ho-host-allow: loopback to the local relay child
 		upstream.write(head);
 		socket.pipe(upstream);
 		upstream.pipe(socket);
@@ -617,7 +621,7 @@ async function handleUpgrade(request, socket) {
 function serializeUpgradeHead(request, roomId) {
 	const requestLine = `${request.method} /rooms/${roomId}?file=${roomId} HTTP/1.1\r\n`;
 	const headers = [
-		["Host", request.headers.host || "localhost"],
+		["Host", request.headers.host || "localhost"], // ho-host-allow: URL parse fallback, never a connection target
 		["Connection", "Upgrade"],
 		["Upgrade", "websocket"],
 		["Sec-WebSocket-Key", request.headers["sec-websocket-key"] || ""],

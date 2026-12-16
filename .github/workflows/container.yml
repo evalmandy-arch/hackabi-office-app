@@ -29,9 +29,9 @@ on:
         required: false
         default: '0.1.0'
       target:
-        description: 'Gate to run: release, tenant, booking or opencalendar'
+        description: 'Gate to run: release, tenant, booking, collab or opencalendar'
         type: choice
-        options: [release, tenant, booking, opencalendar]
+        options: [release, tenant, booking, collab, opencalendar]
         default: release
 
 permissions:
@@ -1169,3 +1169,27 @@ jobs:
       - name: On failure show the server log
         if: failure()
         run: tail -n 120 /tmp/serve.log || true
+
+  # T0.4: collaboration grants, the relay's tenant resolution and the retirement
+  # of the T0.4 allowlist entries. No services are needed.
+  collab-verify:
+    if: github.event_name == 'workflow_dispatch' && inputs.target == 'collab'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.14'
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Install the Python test dependency
+        run: python -m pip install cryptography
+
+      - name: Collaboration gate (scripts/ci/collab_verify.sh)
+        run: bash scripts/ci/collab_verify.sh

@@ -25,12 +25,14 @@ PYTHON=${PYTHON:-python}
 VERIFY_SERVICES=${VERIFY_SERVICES:-external}
 RECREATE_BENCH=${RECREATE_BENCH:-0}
 RECREATE_SITE=${RECREATE_SITE:-0}
-DB_HOST=${DB_HOST:-127.0.0.1}
+DB_HOST=${DB_HOST:-127.0.0.1}  # ho-host-allow: local scratch services
 DB_PORT=${DB_PORT:-3306}
 DB_ROOT_USERNAME=${DB_ROOT_USERNAME:-root}
 DB_ROOT_PASSWORD=${DB_ROOT_PASSWORD:-t0-verify}
-REDIS_URL=${REDIS_URL:-redis://127.0.0.1:6379}
-BASE=http://127.0.0.1:8000
+REDIS_URL=${REDIS_URL:-redis://127.0.0.1:6379}  # ho-host-allow: local scratch services
+BASE=http://127.0.0.1:8000  # ho-host-allow: local scratch services
+
+print_commit "$ROOT"
 
 services() {
   local docker=${DOCKER:-docker}
@@ -224,7 +226,7 @@ build_spa() {
 
 branding() {
   getent hosts a.localtest.me >/dev/null 2>&1 || {
-    echo "a.localtest.me does not resolve; add '127.0.0.1 a.localtest.me' to /etc/hosts" >&2
+    echo "a.localtest.me does not resolve; add '127.0.0.1 a.localtest.me' to /etc/hosts" >&2  # ho-host-allow: local scratch services
     return 1
   }
   # Playwright is installed in a temp dir: installing it into the frontend
