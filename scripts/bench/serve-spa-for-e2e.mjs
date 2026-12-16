@@ -40,6 +40,13 @@ function spaShell() {
     <div id="modals"></div>
     <div id="popovers"></div>
     <script>
+      // Same boot globals Jinja would serve: a signed-in user (the router
+      // reads the user_id cookie) and onboarding state, so no API is needed.
+      document.cookie = 'user_id=Administrator; path=/'
+      window.suite_is_onboarded = true
+      window.suite_can_onboard = false
+      window.suite_is_desk_admin = true
+      window.suite_disabled_apps = []
       window.csrf_token = ''
       window.__HO_RUNTIME__ = {}
     </script>
