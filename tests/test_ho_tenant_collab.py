@@ -68,7 +68,10 @@ class CollabGrantTest(unittest.TestCase):
             raise (exc or Exception)(message)
 
         frappe.throw = throw
-        frappe.db = SimpleNamespace(get_single_value=lambda doctype, field: None)
+        frappe.db = SimpleNamespace(
+            get_single_value=lambda doctype, field: None,
+            get_value=lambda doctype, name, field: "Ada Lovelace",
+        )
         frappe.whitelist = lambda *a, **k: (lambda fn: fn)
         frappe.get_doc = lambda doctype, name: cls.holder["doc"]
         sys.modules["frappe"] = frappe
@@ -107,6 +110,14 @@ class CollabGrantTest(unittest.TestCase):
         self.assertTrue(claims["jti"])
         self.assertTrue(60 <= claims["exp"] - claims["iat"] <= 120)
         self.assertEqual(self.doc.checked, ["read"])
+        # Claims the native relay binary needs (docs/COLLAB-BINARY-CONTRACT.md).
+        self.assertEqual(claims["aud"], "https://a.localtest.me/collab/rooms/t_tenant_a:Drive File:file-1")
+        self.assertEqual(claims["role"], "viewer")
+        self.assertEqual(claims["name"], "Ada Lovelace")
+
+    def test_write_grant_is_an_editor_grant(self):
+        claims = self.verify(self.collab.issue_grant("Drive File", "file-1", "write"))
+        self.assertEqual(claims["role"], "editor")
 
     def test_write_checks_write_permission(self):
         self.collab.issue_grant("Drive File", "file-1", "write")

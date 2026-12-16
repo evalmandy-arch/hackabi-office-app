@@ -100,12 +100,22 @@ def issue_grant(doctype: str, name: str, mode: str) -> str:
     keys = _keys()
     kid = _signing_kid(keys)
     now = int(time.time())
+    tid = tenant_id()
+    site = frappe.utils.get_url()
+    user = frappe.session.user
+    # The native relay binary was spawned with an audience and a role by the
+    # old relay-side minting (see docs/COLLAB-BINARY-CONTRACT.md), so the suite
+    # grant carries them too: aud names the room, role the engine's authority.
+    prefix = frappe.conf.get("collab_prefix") or "/collab"
     claims = {
-        "tid": tenant_id(),
-        "site": frappe.utils.get_url(),
-        "sub": frappe.session.user,
+        "tid": tid,
+        "site": site,
+        "sub": user,
+        "name": frappe.db.get_value("User", user, "full_name") or user,
         "doc": f"{doctype}:{name}",
         "mode": mode,
+        "role": "editor" if mode == "write" else "viewer",
+        "aud": f"{site}{prefix}/rooms/{tid}:{doctype}:{name}",
         "jti": secrets.token_urlsafe(16),
         "iat": now,
         "exp": now + GRANT_TTL_SECONDS,
