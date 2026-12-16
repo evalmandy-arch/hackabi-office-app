@@ -99,7 +99,8 @@ done
 
 echo "== serve =="
 sleep 1
-BASE="https://desk.hackabi.com/assets/suite/unified/$ENGINE"
+# No tenant host is fixed here: the operator names the site being deployed.
+BASE="${SITE_URL:?set SITE_URL}/assets/suite/unified/$ENGINE"
 printf '   current.json: '
 curl -sS --max-time 60 "$BASE/current.json" || echo 'unreachable'
 echo
