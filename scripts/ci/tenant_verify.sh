@@ -23,6 +23,8 @@ FRAPPE_SHA=${FRAPPE_SHA:-d55593311f2767abf58c3ed588f69f0a24b249d8}
 BENCH_DIR=${BENCH_DIR:-$ROOT/frappe-bench}
 PYTHON=${PYTHON:-python}
 VERIFY_SERVICES=${VERIFY_SERVICES:-external}
+# tenant = T0.3 checks; relay-grant = the T0.4 grant endpoint check
+GATE=${GATE:-tenant}
 RECREATE_BENCH=${RECREATE_BENCH:-0}
 RECREATE_SITE=${RECREATE_SITE:-0}
 DB_HOST=${DB_HOST:-127.0.0.1}  # ho-host-allow: local scratch services
@@ -252,6 +254,49 @@ branding() {
   )
 }
 
+
+# The grant endpoint of the relay service, against this site: a user without
+# access to the document must be refused (403), never handed a grant.
+relay_grant_403() {
+  (
+    cd "$BENCH_DIR" || exit 1
+    env/bin/python - "$SITE" <<'PY'
+import sys
+
+import frappe
+
+site = sys.argv[1]
+frappe.init(site=site, sites_path="sites")
+frappe.connect()
+email = "cal-no-access@example.com"
+if not frappe.db.exists("User", email):
+    frappe.get_doc({
+        "doctype": "User", "email": email, "first_name": "no-access",
+        "send_welcome_email": 0, "new_password": "cal-pass-123456",
+    }).insert(ignore_permissions=True)
+frappe.db.commit()
+PY
+    nohup env PORT=8100 ROOMS_DIR=/tmp/relay-rooms TENANT_ID="$TENANT_ID" \
+      SITE_URL="$BASE" SITE_NAME="$SITE" FRAPPE_BASE="$BASE" \
+      PUBLIC_BASE=http://127.0.0.1:8100 RELAY_BIN=/bin/true \  # ho-host-allow: local scratch relay
+      node "$ROOT/server/unified_office/share/app.mjs" > /tmp/relay.log 2>&1 &
+    for attempt in $(seq 1 30); do
+      if curl -sf --max-time 3 http://127.0.0.1:8100/healthz >/dev/null; then break; fi  # ho-host-allow: local scratch relay
+      sleep 1
+    done
+    curl -sf --max-time 3 http://127.0.0.1:8100/healthz >/dev/null || { cat /tmp/relay.log; exit 1; }  # ho-host-allow: local scratch relay
+    sid=$(curl -s -D - -o /dev/null -H "X-Frappe-Site-Name: $SITE" \
+      -d 'usr=cal-no-access@example.com' --data-urlencode 'pwd=cal-pass-123456' \
+      "$BASE/api/method/login" | sed -n 's/^set-cookie: sid=\([^;]*\).*/\1/ip' | head -1)
+    [ -n "$sid" ] || { echo "no session cookie"; exit 1; }
+    code=$(curl -s -o /tmp/grant.out -w '%{http_code}' -X POST -H "X-Frappe-Site-Name: $SITE" \
+      -H "Cookie: sid=$sid" http://127.0.0.1:8100/rooms/room-1/grant)  # ho-host-allow: local scratch relay
+    echo "grant HTTP $code: $(cat /tmp/grant.out)"
+    pkill -f "share/app.mjs" >/dev/null 2>&1 || true
+    test "$code" = "403"
+  )
+}
+
 if [ "$VERIFY_SERVICES" = compose ]; then step services services; fi
 step module_list module_list
 step install_frappe install_frappe
@@ -260,9 +305,24 @@ step new_site new_site
 step install_ho_tenant install_ho_tenant
 step initialise_settings initialise_settings
 step serve_site serve_site
-step http_checks http_checks
-step missing_secret missing_secret
-step build_spa build_spa
-step branding_reload branding
+
+case "$GATE" in
+  tenant)
+    step http_checks http_checks
+    step missing_secret missing_secret
+    step build_spa build_spa
+    step branding_reload branding
+    ;;
+  relay-grant)
+    step relay_grant_403 relay_grant_403
+    ;;
+  all)
+    step http_checks http_checks
+    step missing_secret missing_secret
+    step build_spa build_spa
+    step branding_reload branding
+    step relay_grant_403 relay_grant_403
+    ;;
+esac
 
 summary
