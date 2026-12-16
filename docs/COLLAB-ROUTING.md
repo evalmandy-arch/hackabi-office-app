@@ -35,6 +35,18 @@ collaboration request from the **signed grant**:
 - WebSocket upgrades keep `Connection: Upgrade`, `Upgrade: websocket`,
   `Sec-WebSocket-Key`, `Sec-WebSocket-Version` and `Sec-WebSocket-Protocol`.
 
+## Logging
+
+The grant is a bearer credential and must never reach a log:
+
+- The Node relay redacts it (`share/lib/redact.mjs`) from its own errors and
+  from the relay child's stdout/stderr before writing.
+- Traefik's access log must not record the query string for this route. When
+  the route is implemented in T2.2, drop the query field from the access log
+  (or exclude this router from access logging) and verify the exact Traefik v3
+  field name against the running version - a grant in an access log is a leaked
+  credential.
+
 ## Storage and sessions
 
 - Room ids are `<tid>:<doctype>:<name>`; snapshots and revisions live under
