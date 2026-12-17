@@ -28,6 +28,10 @@ on:
         description: 'Release version to verify (must match VERSION)'
         required: false
         default: '0.1.0'
+      smoke_digest:
+        description: 'Digest of the published image the site smoke runs (empty = frozen :latest)'
+        required: false
+        default: ''
 
 permissions:
   contents: read
@@ -238,8 +242,9 @@ jobs:
             BASE_IMAGE=${{ env.BASE_IMAGE }}@${{ steps.base.outputs.digest }}
             SOURCE_DATE_EPOCH=${{ steps.commit.outputs.epoch }}
           push: ${{ github.event_name != 'pull_request' }}
+          # No moving tag: cells and tenants reference an immutable tag or a
+          # digest only. `latest` was the pre-adoption convenience tag.
           tags: |
-            ${{ env.IMAGE }}:latest
             ${{ env.IMAGE }}:sha-${{ github.sha }}
             ${{ env.IMAGE }}:v${{ steps.version.outputs.version }}
             ${{ env.IMAGE }}:v${{ steps.version.outputs.version }}-sha-${{ github.sha }}
@@ -255,8 +260,8 @@ jobs:
           {
             echo "### Image built"
             echo ""
-            echo "- \`${IMAGE}:latest\`"
             echo "- \`${IMAGE}:sha-${GITHUB_SHA}\`"
+            echo "- \`${IMAGE}:v${{ steps.version.outputs.version }}-sha-${GITHUB_SHA}\`"
             echo "- digest: \`${{ steps.build.outputs.digest }}\`"
             echo "- base: \`${{ env.BASE_IMAGE }}@${{ steps.base.outputs.digest }}\`"
             echo "- platform: linux/arm64"
@@ -514,9 +519,16 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          # The site smoke uses the real app image pinned by digest, not the
+          # The site smoke uses a real app image pinned by digest, not the
           # stand-in used for build timing, so bench and HTTP are genuine.
-          prod_digest=$(docker buildx imagetools inspect "$IMAGE:latest" --format '{{.Manifest.Digest}}')
+          # `:latest` is no longer pushed; it is only a frozen fallback until the
+          # adoption records a digest, so prefer an explicit one.
+          if [ -n "${{ inputs.smoke_digest }}" ]; then
+            prod_digest="${{ inputs.smoke_digest }}"
+          else
+            echo "::warning::no smoke_digest given; using the frozen :latest image"
+            prod_digest=$(docker buildx imagetools inspect "$IMAGE:latest" --format '{{.Manifest.Digest}}')
+          fi
           test -n "$prod_digest" && test "$prod_digest" != '<no value>'
           echo "real image: $IMAGE@$prod_digest"
           docker rm -f ho-verify-site >/dev/null 2>&1 || true
