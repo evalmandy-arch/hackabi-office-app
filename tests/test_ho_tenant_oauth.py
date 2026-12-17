@@ -143,6 +143,22 @@ class UserInfoClaimsTest(unittest.TestCase):
         finally:
             self.frappe.conf["oauth_state_secret"] = saved
 
+    def test_raven_redirect_is_off_by_default(self):
+        self.assertEqual(
+            self.oauth.allowed_redirect_uris(["https://a.localtest.me/cb", "raven.thecommit.company://oauth"]),
+            ["https://a.localtest.me/cb"],
+        )
+
+    def test_raven_redirect_needs_the_explicit_flag(self):
+        self.frappe.conf["allow_raven_redirect"] = 1
+        try:
+            self.assertEqual(
+                self.oauth.allowed_redirect_uris(["raven.thecommit.company://oauth"]),
+                ["raven.thecommit.company://oauth"],
+            )
+        finally:
+            self.frappe.conf.pop("allow_raven_redirect", None)
+
     def test_hook_is_registered_not_core_patched(self):
         hooks = (REPO / "server" / "ho_tenant" / "ho_tenant" / "hooks.py").read_text(encoding="utf-8")
         self.assertIn(
