@@ -18,9 +18,22 @@ public class DiscoveryTest {
     }
 
     @Test
-    public void normalizesAWorkEmail() {
-        assertEquals("https://acme.com", Discovery.normalize("ada@acme.com"));
-        assertEquals("https://sub.acme.co.uk", Discovery.normalize("ada@sub.acme.co.uk"));
+    public void neverGuessesAnOriginFromAnEmail() {
+        assertNull(Discovery.normalize("ada@acme.com"));
+        assertNull(Discovery.normalize("ada@sub.acme.co.uk"));
+    }
+
+    @Test
+    public void verifiesThroughPublicConfigWithoutFollowingRedirects() {
+        assertEquals("https://acme.com/api/method/ho_tenant.api.public_config", Discovery.publicConfigUrl("https://acme.com"));
+        String body = "{\"message\":{\"primary_domain\":\"acme.com\"}}";
+        assertTrue(Discovery.isVerified(200, null, body));
+        // A redirect is never followed, even to the same host.
+        assertFalse(Discovery.isVerified(302, "https://acme.com/elsewhere", body));
+        // A cross-host redirect would be the takeover path.
+        assertFalse(Discovery.isVerified(302, "https://evil.example/", body));
+        assertFalse(Discovery.isVerified(200, null, "<html>not a tenant</html>"));
+        assertFalse(Discovery.isVerified(500, null, body));
     }
 
     @Test

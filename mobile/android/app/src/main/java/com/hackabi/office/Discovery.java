@@ -11,13 +11,17 @@ package com.hackabi.office;
 final class Discovery {
     private Discovery() {}
 
-    /** "acme.com", "https://acme.com/path" or "ada@acme.com" -> "https://acme.com". */
+    /**
+     * "acme.com" or "https://acme.com/path" -> "https://acme.com".
+     *
+     * An email address is deliberately NOT accepted: guessing the origin from
+     * its domain would let anyone type someone else's address and land on
+     * their tenant. The user enters the origin, and it is verified below.
+     */
     static String normalize(String input) {
         if (input == null) return null;
         String value = input.trim().toLowerCase();
-        if (value.isEmpty()) return null;
-        int at = value.lastIndexOf('@');
-        if (at >= 0) value = value.substring(at + 1);
+        if (value.isEmpty() || value.contains("@")) return null;
         if (!value.contains("://")) value = "https://" + value;
         try {
             java.net.URI uri = new java.net.URI(value);
@@ -41,6 +45,22 @@ final class Discovery {
             if (!label.matches("[a-z0-9]([a-z0-9-]*[a-z0-9])?")) return false;
         }
         return true;
+    }
+
+    /** The endpoint that identifies a tenant, over HTTPS only. */
+    static String publicConfigUrl(String origin) {
+        return origin + "/api/method/ho_tenant.api.public_config";
+    }
+
+    /**
+     * Whether an origin answered as a Home Office tenant. No redirect is
+     * accepted (so a cross-host redirect can never be followed), the status
+     * must be 200 and the body must be a tenant public_config.
+     */
+    static boolean isVerified(int status, String location, String body) {
+        if (status != 200) return false; // 3xx included: never follow
+        if (location != null && !location.isEmpty()) return false;
+        return body != null && body.contains("\"primary_domain\"");
     }
 
     /** The stored origin (if any), else the packaged one, else null. */
