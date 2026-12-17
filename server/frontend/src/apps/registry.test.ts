@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
 
+import { enabledApps } from '@/boot/tenantConfig'
 import { jmapUser, systemUser } from '@/boot/session'
 import { disabledApps, isDeskAdmin } from '@/apps/admin/access'
 import {
@@ -99,5 +100,17 @@ describe('app access', () => {
 		disabledApps.value = ['admin']
 		expect(launcherNames()).not.toContain('admin')
 		expect(switcherNames('mail')).not.toContain('admin')
+	})
+
+	it('shows Assistant only when the tenant enables flow', () => {
+		enabledApps.value = ['flow', 'drive']
+		expect(launcherNames()).toContain('flow')
+
+		enabledApps.value = ['drive']
+		expect(launcherNames()).not.toContain('flow')
+
+		// No entitlement list yet: every app stays available.
+		enabledApps.value = null
+		expect(launcherNames()).toContain('flow')
 	})
 })
