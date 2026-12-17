@@ -347,7 +347,10 @@ jobs:
         run: echo "epoch=$(git log -1 --format=%ct)" >> "$GITHUB_OUTPUT"
 
       - name: Unit tests
-        run: python -m unittest discover -s tests -v
+        # cryptography signs and verifies the collaboration grants in the tests.
+        run: |
+          python -m pip install cryptography
+          python -m unittest discover -s tests -v
 
       - name: No hardcoded hosts (T0.2)
         run: python scripts/check_no_hardcoded_hosts.py
