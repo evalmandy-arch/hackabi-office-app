@@ -18,6 +18,7 @@ import settingsLogo from '@/assets/app-logos/settings.svg'
 import teamsLogo from '@/assets/app-logos/teams.svg'
 import formsLogo from '@/assets/app-logos/forms.svg'
 import { appEnabledByTenant } from '@/boot/tenantConfig'
+import { flowEnabled } from '@/apps/flow/availability'
 import { appUrl } from '@/utils/runtimeConfig'
 import sheetsLogo from '@/assets/app-logos/sheets.svg'
 import slidesLogo from '@/assets/app-logos/slides.svg'
@@ -139,6 +140,8 @@ function appAccessible(appId: string): boolean {
     appEnabled(appId) &&
     // The tenant's plan/entitlements (public_config) hide apps it does not buy.
     appEnabledByTenant(appId) &&
+    // Assistant also needs Flow's own answer (it applies its role check).
+    (appId !== 'flow' || flowEnabled.value) &&
     (!adminOnly || isDeskAdmin.value)
   )
 }
