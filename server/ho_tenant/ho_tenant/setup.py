@@ -6,7 +6,7 @@ import frappe
 
 
 def after_install() -> None:
-    """Business tenants start closed: no public self-signup.
+    """Business tenants start closed: no public self-signup, no guest chat.
 
     Frappe's public sign-up creates an enabled Website User and emails a
     verification link. A tenant site is provisioned with its accounts by an
@@ -14,3 +14,20 @@ def after_install() -> None:
     An operator can re-enable it in Website Settings for a consumer tenant.
     """
     frappe.db.set_single_value("Website Settings", "disable_signup", 1)
+    disable_flow_guest_access()
+
+
+def disable_flow_guest_access() -> int:
+    """Provisioning default: no Flow agent is public, so guest chat is off.
+
+    Flow's guest methods (`start`, `send`, `entries`, `can_stream`) are open
+    only for an agent marked Public, and a guest chat runs its tools as Guest
+    in Auto-approve. A tenant enables that deliberately, agent by agent.
+    Returns how many agents were made private.
+    """
+    if not frappe.db.exists("DocType", "Flow Agent"):
+        return 0
+    names = frappe.get_all("Flow Agent", filters={"public": 1}, pluck="name")
+    for name in names:
+        frappe.db.set_value("Flow Agent", name, "public", 0)
+    return len(names)
