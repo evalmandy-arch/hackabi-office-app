@@ -51,13 +51,13 @@ a full-screen "Open on desktop" card and hides the editor
      `apps/meet/components/{ChatPanel,ParticipantTile}.vue` — same pattern.
 
 3. **A fixed 384 px preview on a 360 px phone.**
-   `apps/drive/components/FileTypePreview/PDFPreview.vue:2` is `w-96` in the
+   `apps/drive/components/FileTypePreview/PdfCraftPreview.vue:2` is `w-96` in the
    mobile branch, so a PDF preview overflows the viewport horizontally.
 
 4. **Three different mobile detectors, two incompatible semantics.**
    - `composables/useScreenSize.ts:16` — `window.innerWidth < 640`, decided once
      at load, never reacts to resize (deliberate; see its comment).
-   - `apps/drive/components/FileTypePreview/PDFPreview.vue:34` — vueuse
+   - `apps/drive/components/FileTypePreview/PdfCraftPreview.vue:34` — vueuse
      `useBreakpoints(breakpointsTailwind)`, reactive.
    - `apps/meet/utils/device.ts:19` — user-agent sniffing, so iPad Safari
      (desktop UA by default) disagrees with the rest of the app about what
@@ -106,7 +106,7 @@ a full-screen "Open on desktop" card and hides the editor
   carry `[@media(hover:none)]:visible` / `[@media(hover:none)]:hidden`.
 - `drive/components/DriveListRow.vue:71`, `drive/components/ListView.vue:13` —
   row and select-all checkboxes the same way.
-- `drive/components/FileTypePreview/PDFPreview.vue:2` — `w-96` → `w-full` on the
+- `drive/components/FileTypePreview/PdfCraftPreview.vue:2` — `w-96` → `w-full` on the
   mobile branch.
 
 Left for a later pass, deliberately: the same hover-only pattern in

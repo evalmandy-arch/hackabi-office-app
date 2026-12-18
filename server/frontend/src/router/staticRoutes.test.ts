@@ -7,15 +7,16 @@ describe('suite route table', () => {
     ['/drive', 'drive-Home'],
     ['/slides', 'slides-home'],
     ['/writer', 'writer-home'],
-    ['/sheets/new', 'sheets-editor'],
+    ['/sheets/xlsx/demo', 'sheets-open-calc'],
     ['/meet/room-1', 'meet-meeting'],
     ['/mail/login', 'mail-login'],
     ['/calendar', 'calendar-root-shortcut'],
+    ['/pdf', 'pdf-home'],
   ])('resolves %s before any navigation', (path, name) => {
     expect(router.resolve(path).name).toBe(name)
   })
 
-  it.each(['/slides/presentation/demo', '/writer/w/demo', '/meet/demo', '/mail/login'])(
+  it.each(['/meet/demo', '/mail/login', '/suite/load-error', '/f/demo'])(
     'exposes guest metadata immediately for %s',
     (path) => {
       expect(router.resolve(path).meta.allowGuest).toBe(true)

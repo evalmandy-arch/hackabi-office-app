@@ -58,6 +58,49 @@
 					}}
 				</p>
 
+				<!-- Service-backed apps are part of the suite like the SPA apps:
+				     their access switches are in the account dialog, and this is
+				     where an admin sees whether the pinned service is actually up. -->
+				<section v-if="services.length" class="px-4 pb-3">
+					<h2 class="mb-2 text-sm-semibold text-ink-gray-8">{{ __('App services') }}</h2>
+					<div class="grid gap-3 sm:grid-cols-2">
+						<article
+							v-for="service in services"
+							:key="service.id"
+							class="rounded-6 border border-outline-gray-1 bg-surface-base p-4"
+						>
+							<div class="flex items-start gap-3">
+								<img :src="serviceLogo(service.id)" class="size-9 rounded-4" alt="" />
+								<div class="min-w-0 flex-1">
+									<div class="flex flex-wrap items-center gap-2">
+										<p class="text-base-semibold text-ink-gray-9">{{ service.name }}</p>
+										<span
+											class="rounded-full px-2 py-0.5 text-xs"
+											:class="statusClass(service.status)"
+										>
+											{{ service.status }}
+										</span>
+									</div>
+									<p class="truncate text-p-sm text-ink-gray-5">{{ service.description }}</p>
+								</div>
+							</div>
+							<div class="mt-3 flex flex-wrap items-center justify-between gap-2">
+								<Button
+									size="sm"
+									variant="outline"
+									:label="__('Open {0}', [service.name])"
+									@click="openService(service)"
+								/>
+								<span class="text-xs text-ink-gray-5">
+									{{ service.path }}
+									<span v-if="!service.configured">· {{ __('keys not set') }}</span>
+									<span v-else-if="!service.reachable">· {{ __('service offline') }}</span>
+								</span>
+							</div>
+						</article>
+					</div>
+				</section>
+
 				<div class="grid gap-3 px-4 pb-8 lg:grid-cols-2">
 					<article
 						v-for="account in accounts"
@@ -192,6 +235,7 @@ import { Button, Dialog, Spinner, Switch, call, toast, usePageMeta } from 'frapp
 import { Pencil, Plus, RefreshCw, Trash2 } from 'lucide-vue-next'
 
 import { appPageMeta } from '@/utils/documentTitle'
+import { SUITE_APPS, SUITE_EXTERNAL_APPS } from '@/apps/registry'
 import SuiteLogo from '@/components/SuiteLogo.vue'
 import AccountDialog from '@/apps/admin/components/AccountDialog.vue'
 
@@ -199,6 +243,16 @@ interface DeskApp {
 	id: string
 	name: string
 	description: string
+}
+
+interface AppService {
+	id: string
+	name: string
+	path: string
+	description: string
+	configured: boolean
+	reachable: boolean
+	status: 'Ready' | 'Needs setup' | 'Offline'
 }
 
 interface DeskAccount {
@@ -221,6 +275,7 @@ const loading = ref(true)
 const error = ref('')
 const apps = ref<DeskApp[]>([])
 const accounts = ref<DeskAccount[]>([])
+const services = ref<AppService[]>([])
 const mailConfigured = ref(false)
 const mailDomain = ref('')
 
@@ -255,11 +310,32 @@ async function load() {
 		accounts.value = data.accounts || []
 		mailConfigured.value = !!data.mail_configured
 		mailDomain.value = (data.mail_domain as string) || ''
+		try {
+			services.value = (await call('suite.suite_core.api.admin.get_app_services')) || []
+		} catch {
+			// Service status is informational: the accounts console still works
+			// when a service is down or the probe is blocked.
+			services.value = []
+		}
 	} catch (thrown) {
 		error.value = messageOf(thrown)
 	} finally {
 		loading.value = false
 	}
+}
+
+function serviceLogo(id: string): string {
+  return [...SUITE_APPS, ...SUITE_EXTERNAL_APPS].find((app) => app.id === id)?.logo || ''
+}
+
+function statusClass(status: AppService['status']): string {
+	if (status === 'Ready') return 'bg-surface-green-1 text-ink-green-7'
+	if (status === 'Needs setup') return 'bg-surface-amber-1 text-ink-amber-7'
+	return 'bg-surface-gray-2 text-ink-gray-7'
+}
+
+function openService(service: AppService) {
+	window.location.assign(service.path)
 }
 
 function openCreate() {

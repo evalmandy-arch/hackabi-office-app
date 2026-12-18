@@ -1,0 +1,27 @@
+diff --git a/webapp/src/collab_shell.mjs b/webapp/src/collab_shell.mjs
+index 7cac951..11f9a93 100644
+--- a/webapp/src/collab_shell.mjs
++++ b/webapp/src/collab_shell.mjs
+@@ -193,7 +193,8 @@ export function createCollaborationShell({ root, getDocument, getTransport, setT
+   function commands() {
+     return [
+       { id: "collab.share", label: t("collab.share"), group: "File", kw: "share link collaborate join room",
+-      enabled: share.available(), disabledReason: t("collab.shareHostRequired"), run: shareDocument },
++      noDoc: true, enabled: Boolean(getDocument()) && share.available(),
++        disabledReason: getDocument() ? t("collab.shareHostRequired") : t("command.needsDocument"), run: shareDocument },
+       { id: "collab.recover", label: t("collab.recover"), group: "Review", kw: "recover pending local edits snapshot",
+         enabled: Boolean(getTransport()) && recovery.needed() && !recovery.pending(),
+         disabledReason: t(recovery.pending() ? "collab.recoveryPending" : "collab.recoveryNotNeeded"),
+diff --git a/webapp/src/editor_palette.mjs b/webapp/src/editor_palette.mjs
+index fa6219c..f0b96f3 100644
+--- a/webapp/src/editor_palette.mjs
++++ b/webapp/src/editor_palette.mjs
+@@ -76,7 +76,7 @@ export function createPalette(ed) {
+           : "Autosave is off in an embedded editor",
+         run: () => ed.showDraftRecovery(),
+       },
+-      { id: "file.print", label: "Print", group: "File", kw: "print pages paper hard copy pdf", enabled: ed.HOST_CAPS.has("print"), disabledReason: t("capability.notGranted"), run: () => void printDocument(ed.doc).finally(() => { void ed.renderAll(); ed.scheduleChromeRefresh({ stats: true, outline: true }); }) },
++      { id: "file.print", label: "Print", group: "File", kw: "print pages paper hard copy pdf", noDoc: true, enabled: !!ed.doc && ed.HOST_CAPS.has("print"), disabledReason: !ed.doc ? t("command.needsDocument") : t("capability.notGranted"), run: () => void printDocument(ed.doc).finally(() => { void ed.renderAll(); ed.scheduleChromeRefresh({ stats: true, outline: true }); }) },
+       { id: "file.properties", label: "Document properties…", group: "File", kw: "metadata title author", run: () => ed.propertiesUi.toggle(true) },
+       // Version history. `docs/139` §8.1's first entry point, and the primary one:
+       // File is where Docs, ONLYOFFICE and Word all keep it, and a File row costs

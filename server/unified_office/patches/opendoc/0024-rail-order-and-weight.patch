@@ -1,0 +1,36 @@
+diff --git a/webapp/src/editor_file_page.mjs b/webapp/src/editor_file_page.mjs
+index 42167c0..926bd1c 100644
+--- a/webapp/src/editor_file_page.mjs
++++ b/webapp/src/editor_file_page.mjs
+@@ -58,11 +58,11 @@ export function createFilePage(ed) {
+   const FILE_RAIL = Object.freeze([
+     { pane: "new", icon: "description", label: "New" },
+     { command: "file.open", icon: "folder_open", label: "Open" },
+-    { pane: "properties", icon: "info", label: "Info" },
++    { command: "collab.share", icon: "person_add" },
+     // PDF export is one of the Save As formats, so it has no second rail row.
+     { pane: "export", icon: "save", label: "Save As" },
+     { command: "file.print", icon: "print" },
+-    { command: "collab.share", icon: "person_add" },
++    { pane: "properties", icon: "info", label: "Info" },
+     // Present calls this destination Options; the pane is still the engine's
+     // Settings form, reached under File like every other app.
+     { pane: "settings", icon: "settings", label: "Options" },
+diff --git a/webapp/src/suite.css b/webapp/src/suite.css
+index c3b968f..6104c04 100644
+--- a/webapp/src/suite.css
++++ b/webapp/src/suite.css
+@@ -577,3 +577,13 @@ select {
+ #filePageDetail {
+   padding: 2.25rem 3.5rem;
+ }
++
++/* ---- File rail label weight (0024) --------------------------------------- */
++/* Present bolds only the row you are on; every other row is regular. 0013
++   bolded the whole rail, which made the seven labels read unevenly. */
++.file-rail-item .file-page-item-label {
++  font-weight: 400;
++}
++.file-rail-item[aria-current="true"] .file-page-item-label {
++  font-weight: 600;
++}

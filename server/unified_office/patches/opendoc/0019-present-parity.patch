@@ -1,0 +1,236 @@
+diff --git a/webapp/editor.html b/webapp/editor.html
+index cf66308..5642654 100644
+--- a/webapp/editor.html
++++ b/webapp/editor.html
+@@ -187,6 +187,8 @@
+           <button id="save" type="button" class="btn icon-only qat-save" title="Save (Ctrl+S)" aria-label="Save" disabled>
+             <span class="ms" aria-hidden="true">save</span>
+           </button>
++          <button id="qatUndoBtn" type="button" class="btn icon-only qat-btn" title="Undo (Ctrl+Z)" aria-label="Undo" disabled><span class="ms" aria-hidden="true">undo</span></button>
++          <button id="qatRedoBtn" type="button" class="btn icon-only qat-btn" title="Redo (Ctrl+Y)" aria-label="Redo" disabled><span class="ms" aria-hidden="true">redo</span></button>
+           <input data-i18n-title="documentChrome.renameDocument.title" data-i18n-label="documentChrome.documentName.label"
+             class="doc-title"
+             id="docTitle"
+diff --git a/webapp/locales/en.json b/webapp/locales/en.json
+index 6e8a957..c629ea2 100644
+--- a/webapp/locales/en.json
++++ b/webapp/locales/en.json
+@@ -883,15 +883,15 @@
+   "filePane.commands.blurb": "Search everything the editor can do.",
+   "filePane.commands.label": "Find a command",
+   "filePane.export.as": "Export as {format}…",
+-  "filePane.export.label": "Export",
++  "filePane.export.label": "Save As",
+   "filePane.export.noWriter": "This build cannot write {format}",
+-  "filePane.new.label": "New document",
++  "filePane.new.label": "New",
+   "filePane.pageSetup.blurb": "Size, orientation, margins and columns for this section.",
+   "filePane.pageSetup.label": "Page setup",
+   "filePane.properties.blurb": "Title, author and the other metadata saved with the file.",
+-  "filePane.properties.label": "Document properties",
++  "filePane.properties.label": "Info",
+   "filePane.settings.blurb": "Appearance, your reviewer identity, autosave and proofing.",
+-  "filePane.settings.label": "Settings",
++  "filePane.settings.label": "Options",
+   "filePane.shortcuts.blurb": "Every command that has one.",
+   "filePane.shortcuts.label": "Keyboard shortcuts",
+   "filePick.unsupported": "Please choose a .docx, .odt, .rtf, .pdf, .md, .html, .json or .txt file",
+diff --git a/webapp/src/command_menu.mjs b/webapp/src/command_menu.mjs
+index 5d3e6b3..6dd2877 100644
+--- a/webapp/src/command_menu.mjs
++++ b/webapp/src/command_menu.mjs
+@@ -558,13 +558,13 @@ export function categoryRow({ id, label, itemClass, selected, onSelect, covers }
+  * `.format-items`), and it is the pane their File page opens on whenever the
+  * document can be downloaded. This is that, with our formats.
+  */
+-export function renderExportPane(host, formats, onExport) {
++export function renderExportPane(host, formats, onExport, titleText = "Export", subText = "Choose a format to save a copy as.") {
+   host.replaceChildren();
+   const title = document.createElement("h2");
+-  title.textContent = "Export";
++  title.textContent = titleText;
+   const sub = document.createElement("p");
+   sub.className = "file-detail-sub";
+-  sub.textContent = "Choose a format to save a copy as.";
++  sub.textContent = subText;
+   const grid = document.createElement("div");
+   grid.className = "file-format-grid";
+   for (const format of formats) {
+@@ -639,13 +639,13 @@ export function templatePreview(thumbnail, width = TEMPLATE_PREVIEW_WIDTH) {
+   return frame;
+ }
+ 
+-export function renderTemplatePane(host, templates, onPick, thumbnailFor) {
++export function renderTemplatePane(host, templates, onPick, thumbnailFor, titleText = "New document", subText = "Start from a blank page or a shape that is already laid out.") {
+   host.replaceChildren();
+   const title = document.createElement("h2");
+-  title.textContent = "New document";
++  title.textContent = titleText;
+   const sub = document.createElement("p");
+   sub.className = "file-detail-sub";
+-  sub.textContent = "Start from a blank page or a shape that is already laid out.";
++  sub.textContent = subText;
+   const grid = document.createElement("div");
+   grid.className = "file-template-grid";
+   for (const template of templates ?? []) {
+diff --git a/webapp/src/editor_ribbon.mjs b/webapp/src/editor_ribbon.mjs
+index c047b27..2abd416 100644
+--- a/webapp/src/editor_ribbon.mjs
++++ b/webapp/src/editor_ribbon.mjs
+@@ -53,6 +53,22 @@ export function createRibbon(ed) {
+   // The Home band mirrors template.png. Every control below maps to a real,
+   // working opendoc action; nothing is a placeholder (docs/64 "no dead controls").
+ 
++  // Present's Quick Access Toolbar repeats Undo and Redo beside Save. Both QAT
++  // buttons are only faces of the Home band's buttons: the action and the
++  // enabled state stay in the one place that already owns them.
++  for (const [qatId, homeId] of [["qatUndoBtn", "undoBtn"], ["qatRedoBtn", "redoBtn"]]) {
++    const qat = document.getElementById(qatId);
++    const home = document.getElementById(homeId);
++    if (!qat || !home) continue;
++    qat.addEventListener("click", () => { if (!home.disabled) home.click(); });
++    const reflect = () => {
++      qat.disabled = home.disabled;
++      if (home.title) qat.title = home.title;
++    };
++    reflect();
++    new MutationObserver(reflect).observe(home, { attributes: true, attributeFilter: ["disabled", "title"] });
++  }
++
+   const pasteBtn = document.getElementById("pasteBtn");
+   const cutBtn = document.getElementById("cutBtn");
+   const copyBtn = document.getElementById("copyBtn");
+diff --git a/webapp/src/en_strings.mjs b/webapp/src/en_strings.mjs
+index b5e0548..01d216c 100644
+--- a/webapp/src/en_strings.mjs
++++ b/webapp/src/en_strings.mjs
+@@ -765,7 +765,7 @@ export const EN_STRINGS = Object.freeze({
+   "menuGroup.breaks": "Breaks",
+   "menuGroup.pictures": "Pictures",
+   "menuGroup.contentControls": "Content controls",
+-  "filePane.export.label": "Export",
++  "filePane.export.label": "Save As",
+   // ---- Format names ---------------------------------------------------------
+   //
+   // ONE name per format, read by the File menu's `Export as …` rows, the File
+@@ -1159,9 +1159,9 @@ export const EN_STRINGS = Object.freeze({
+   "findings.feature.tableStyleIndent": "Table indent set by a table style",
+   "findings.feature.tableWidth": "Table width",
+   "findings.feature.tableStyleWidth": "Table width set by a table style",
+-  "filePane.settings.label": "Settings",
++  "filePane.settings.label": "Options",
+   "filePane.settings.blurb": "Appearance, your reviewer identity, autosave and proofing.",
+-  "filePane.properties.label": "Document properties",
++  "filePane.properties.label": "Info",
+   "filePane.properties.blurb": "Title, author and the other metadata saved with the file.",
+   "filePane.pageSetup.label": "Page setup",
+   "filePane.pageSetup.blurb": "Size, orientation, margins and columns for this section.",
+@@ -1169,7 +1169,7 @@ export const EN_STRINGS = Object.freeze({
+   "filePane.shortcuts.blurb": "Every command that has one.",
+   "filePane.about.label": "About OpenDoc",
+   "filePane.about.blurb": "Version, licence and where the source lives.",
+-  "filePane.new.label": "New document",
++  "filePane.new.label": "New",
+   "filePane.commands.label": "Find a command",
+   "filePane.commands.blurb": "Search everything the editor can do.",
+   // Resolve / Delete comment, which act on the comment the caret is inside.
+diff --git a/webapp/src/file_pane.mjs b/webapp/src/file_pane.mjs
+index 58be3fc..2a487f9 100644
+--- a/webapp/src/file_pane.mjs
++++ b/webapp/src/file_pane.mjs
+@@ -21,7 +21,7 @@ import {
+ /** Which pane the File page is showing. `export` by default, because that is
+  *  the one ONLYOFFICE opens on whenever the document can be downloaded
+  *  (`FileMenu.js:390`: `canDownload ? 'saveas' : 'info'`), and ours always can. */
+-let filePane = "export";
++let filePane = "new";
+ 
+ /** Which page the backstage rail is showing, for the rail renderer. */
+ export const activeFilePane = () => filePane;
+@@ -55,7 +55,7 @@ export function renderFilePane(deps) {
+   // is unconditional rather than a comparison that has to stay correct.
+   releaseSettingsPanel();
+   if (filePane === "new") {
+-    return renderTemplatePane(host, templates, onTemplate, templateThumbnailFor);
++    return renderTemplatePane(host, templates, onTemplate, templateThumbnailFor, paneLabel("new"), paneBlurb("new") || undefined);
+   }
+   const panelPane = PANE_BY_ID[filePane];
+   if (panelPane) {
+@@ -101,6 +101,8 @@ export function renderFilePane(deps) {
+       closeFilePage();
+       registry.get(format.id)?.run();
+     },
++    paneLabel(filePane),
++    paneBlurb(filePane) || undefined,
+   );
+ }
+ 
+@@ -148,6 +150,7 @@ export const PANEL_PANES = Object.freeze({
+  *  template gallery and a format grid. */
+ const PANE_TEXT = Object.freeze({
+   export: () => ({ label: t("filePane.export.label"), blurb: "" }),
++  pdf: () => ({ label: "Export", blurb: "" }),
+   new: () => ({ label: t("filePane.new.label"), blurb: "" }),
+   settings: () => ({ label: t("filePane.settings.label"), blurb: t("filePane.settings.blurb") }),
+   properties: () => ({ label: t("filePane.properties.label"), blurb: t("filePane.properties.blurb") }),
+diff --git a/webapp/src/suite.css b/webapp/src/suite.css
+index b267e66..e6e22f2 100644
+--- a/webapp/src/suite.css
++++ b/webapp/src/suite.css
+@@ -428,3 +428,56 @@ select {
+ .ribbon-tab-file[aria-selected="true"] {
+   border-radius: 0.375rem 0.375rem 0 0;
+ }
++
++/* ---- Present parity: Open page and title row (0019) ----------------------- */
++/* The host injects Present's `.rb-*` DOM into OpenDoc's File detail. Without
++   these rules the page's own `.file-page-detail h2` paints "Recent" as a 28px
++   title, the rows keep Writer's card border, and the Open flow stops reading
++   like the sibling's. */
++#filePageDetail .rb-page-title,
++#filePageDetail h1.rb-page-title {
++  margin: 0 0 1.5rem;
++  color: #1f1f1f;
++  font-size: 1.75rem;
++  font-weight: 600;
++}
++#filePageDetail .rb-section-title,
++#filePageDetail h2.rb-section-title {
++  margin: 0 0 0.125rem;
++  color: #5f6364;
++  font-size: 0.8125rem;
++  font-weight: 600;
++}
++#filePageDetail .rb-page-list {
++  display: flex;
++  flex-direction: column;
++}
++#filePageDetail .rb-page-item.suite-drive-row {
++  padding: 0.625rem 1rem;
++  gap: 0.875rem;
++  border: 0;
++  border-radius: 0;
++  background: transparent;
++  color: #1f1f1f;
++}
++#filePageDetail .rb-page-item.suite-drive-row .rb-item-label { color: #1f1f1f; }
++#filePageDetail .rb-page-item.suite-drive-row .rb-item-desc { color: #5f6364; }
++
++/* Present's Quick Access Toolbar has Undo and Redo beside Save. */
++.document-title-row .qat-btn {
++  width: 1.875rem;
++  border: 0;
++  border-radius: 0.25rem;
++  background: transparent;
++  color: var(--ink);
++}
++
++/* Writer-only switches Present does not paint in the title row. Their commands
++   stay reachable from the Review band and the command palette. */
++.ribbon-mode #propertiesBtn,
++.ribbon-mode #headerModeBtn,
++.ribbon-mode #modeCompact,
++.ribbon-mode #modeRibbon,
++.ribbon-mode #ribbonViewToggle {
++  display: none !important;
++}

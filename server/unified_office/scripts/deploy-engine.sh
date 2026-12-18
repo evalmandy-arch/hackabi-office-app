@@ -15,7 +15,7 @@
 # kept the stored response. The host reads `current.json` with `no-store` and
 # mounts the build it names (`frontend/src/utils/officeEngine.ts`).
 #
-# env: KEEP=2                     how many previous builds to keep
+# env: KEEP=1                     how many builds to keep (1 = current only)
 #      ENGINE_BUILD=x             force a build id instead of the tarball hash
 #      ENGINE_CONTAINERS="a b"    containers that serve /assets
 set -u
@@ -25,7 +25,7 @@ BENCH=/home/frappe/frappe-bench
 ASSETS=$BENCH/sites/assets
 ENGINE="${1:-}"
 TARBALL="${2:-}"
-KEEP="${KEEP:-2}"
+KEEP="${KEEP:-1}"
 CONTAINERS="${ENGINE_CONTAINERS:-office-backend-1 office-frontend-1}"
 
 case "$ENGINE" in
@@ -99,7 +99,7 @@ done
 
 echo "== serve =="
 sleep 1
-BASE="https://office.hackabi.com/assets/suite/unified/$ENGINE"
+BASE="https://desk.hackabi.com/assets/suite/unified/$ENGINE"
 printf '   current.json: '
 curl -sS --max-time 60 "$BASE/current.json" || echo 'unreachable'
 echo

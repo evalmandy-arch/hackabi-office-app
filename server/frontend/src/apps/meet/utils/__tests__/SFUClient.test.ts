@@ -211,6 +211,40 @@ describe("sendRequest", () => {
 		});
 	});
 
+	it("asks for a full rejoin when the SFU reports a stale room", async () => {
+		const client = createClient();
+		client.connected = true;
+		const onStaleRoom = vi.fn();
+		client.setStaleRoomHandler(onStaleRoom);
+		client.signalChannel.emit = vi.fn((_event, _data, cb) =>
+			cb({ success: false, error: "Room desk.hackabi.com::gone not found" }),
+		);
+
+		await expect(client.sendRequest("create_webrtc_transport", {})).rejects.toThrow(
+			"not found",
+		);
+		expect(onStaleRoom).toHaveBeenCalledOnce();
+
+		// A burst of failing requests must not launch several rebuilds.
+		await expect(client.sendRequest("create_producer", {})).rejects.toThrow(
+			"not found",
+		);
+		expect(onStaleRoom).toHaveBeenCalledOnce();
+	});
+
+	it("does not rejoin for unrelated SFU errors", async () => {
+		const client = createClient();
+		client.connected = true;
+		const onStaleRoom = vi.fn();
+		client.setStaleRoomHandler(onStaleRoom);
+		client.signalChannel.emit = vi.fn((_event, _data, cb) =>
+			cb({ success: false, error: "nope" }),
+		);
+
+		await expect(client.sendRequest("test", {})).rejects.toThrow("nope");
+		expect(onStaleRoom).not.toHaveBeenCalled();
+	});
+
 	it("rejects with TIMEOUT when an acknowledgement does not arrive", async () => {
 		const client = createClient();
 		client.connected = true;

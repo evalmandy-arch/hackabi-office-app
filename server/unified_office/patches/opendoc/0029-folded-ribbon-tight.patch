@@ -1,0 +1,59 @@
+diff --git a/webapp/src/present_home_ribbon.mjs b/webapp/src/present_home_ribbon.mjs
+index 7b5abe5..1a0593a 100644
+--- a/webapp/src/present_home_ribbon.mjs
++++ b/webapp/src/present_home_ribbon.mjs
+@@ -92,6 +92,11 @@ export function installPresentHomeRibbon() {
+       const open = group.classList.toggle("is-open");
+       fold.setAttribute("aria-expanded", String(open));
+       if (open) {
++        // Fixed positioning keeps the menu above the band instead of being
++        // clipped by the panel's own overflow.
++        const rect = fold.getBoundingClientRect();
++        popover.style.top = `${rect.bottom + 2}px`;
++        popover.style.left = `${Math.max(4, rect.left)}px`;
+         for (const { button, original } of items) {
+           button.disabled = !!original?.disabled;
+           button.setAttribute("aria-pressed", original?.getAttribute("aria-pressed") || "false");
+diff --git a/webapp/src/suite.css b/webapp/src/suite.css
+index 263b310..9e8f68b 100644
+--- a/webapp/src/suite.css
++++ b/webapp/src/suite.css
+@@ -843,3 +843,38 @@ select {
+   color: #5f6364;
+   text-align: center;
+ }
++
++/* ---- Tighten the folded Home ribbon (0029) -------------------------------- */
++/* The first pass painted the group name twice (inside the button and again in
++   the caption row), left a tall empty band, and clipped the menu at the band's
++   bottom edge. Keep one name, widen the groups, and float the menu above. */
++#panelHome .present-cap {
++  display: none;
++}
++#panelHome .present-home {
++  min-height: 5rem;
++}
++#panelHome.ribbon-panel {
++  min-height: 5.25rem;
++}
++#panelHome .present-group {
++  width: 3.375rem;
++  min-width: 3.375rem;
++  height: 4.75rem;
++  margin-top: 0.25rem;
++}
++#panelHome .present-fold {
++  position: relative;
++  width: 3.375rem;
++  height: 4.5rem;
++  padding: 0.375rem 0.25rem 0.125rem;
++}
++#panelHome .present-fold .rb-caret {
++  position: absolute;
++  right: 0.125rem;
++  bottom: 0.125rem;
++  margin: 0;
++}
++#panelHome .present-items {
++  position: fixed;
++}

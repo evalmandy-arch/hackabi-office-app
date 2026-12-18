@@ -25,8 +25,16 @@ import {
 } from "../utils/media/LocalCaptureSession";
 import type { MediaAttachmentFacade } from "../utils/media/VideoElementManager";
 import notificationContextManager from "../utils/notificationContext";
-import { isMobileDevice, screenShareHint } from "../utils/device";
-import type { SFUClient } from "../utils/SFUClient";
+import {
+	isMobileDevice,
+	isNativeScreenShareAvailable,
+	screenShareHint,
+} from "../utils/device";
+import {
+	startNativeScreenShare,
+	stopNativeScreenShare,
+} from "../utils/nativeScreenShare";
+import { isStaleRoomError, type SFUClient } from "../utils/SFUClient";
 import type { SFUMeetingManager } from "../utils/SFUMeetingManager";
 import type { ConnectionState } from "./useConnectionState";
 import type { CurrentUser } from "./useCurrentUser";
@@ -1281,6 +1289,10 @@ export function useMediaControls(deps: MediaControlsDeps): MediaControlsAPI {
 		const manager = sfuManager.value;
 		const screenStream = mediaState.screenShareStream;
 
+		// The Android app captures the screen natively; release MediaProjection
+		// (and its foreground service) for every stop reason, not only a tap.
+		if (isNativeScreenShareAvailable()) stopNativeScreenShare();
+
 		mediaState.isScreenSharing = false;
 
 		const tracks = screenStream?.getTracks?.();
@@ -1303,7 +1315,13 @@ export function useMediaControls(deps: MediaControlsDeps): MediaControlsAPI {
 		await manager?.stopScreenShare(metadata);
 	};
 
+	let lastScreenShareError = "";
+	let screenShareClicks = 0;
+	const getScreenShareError = () => lastScreenShareError;
+	const getScreenShareClicks = () => screenShareClicks;
+
 	const toggleScreenShare = async () => {
+		screenShareClicks += 1;
 		try {
 			if (mediaState.isScreenSharing) {
 				await stopScreenShare("user-click");
@@ -1339,8 +1357,9 @@ export function useMediaControls(deps: MediaControlsDeps): MediaControlsAPI {
 							surfaceSwitching: "include",
 						};
 
-				const screenStream =
-					await navigator.mediaDevices.getDisplayMedia(screenShareOptions);
+				const screenStream = isNativeScreenShareAvailable()
+					? await startNativeScreenShare()
+					: await navigator.mediaDevices.getDisplayMedia(screenShareOptions);
 				if (!screenStream)
 					throw new Error("Failed to obtain screen share stream");
 
@@ -1366,8 +1385,34 @@ export function useMediaControls(deps: MediaControlsDeps): MediaControlsAPI {
 						}
 					});
 
-					const publication = await manager.publishScreenTrack(screenTrack);
+					let publication = await manager.publishScreenTrack(screenTrack).catch(
+						async (pubErr: unknown) => {
+							// On Android the capture consent sheet suspends the WebView long
+							// enough for the SFU to drop the socket and delete the room.
+							// Publishing into that dead room always fails; rebuild the
+							// participant connection once, then publish into the new room.
+							if (!isStaleRoomError(pubErr)) throw pubErr;
+							console.warn(
+								"Screen share hit a stale SFU room; rejoining before publishing:",
+								pubErr,
+							);
+							const recovered = await manager.recoverParticipantConnection(
+								"stale_room_on_share",
+							);
+							if (!recovered || !sfuClient.isConnected()) throw pubErr;
+							if (
+								sfuManager.value !== manager ||
+								mediaState.screenShareStream !== screenStream ||
+								screenTrack.readyState !== "live"
+							) {
+								return null;
+							}
+							return manager.publishScreenTrack(screenTrack);
+						},
+					);
 					if (!publication) {
+						lastScreenShareError =
+							"The screen track could not be published to the meeting server";
 						if (
 							mediaState.isScreenSharing &&
 							mediaState.screenShareStream === screenStream
@@ -1428,9 +1473,15 @@ export function useMediaControls(deps: MediaControlsDeps): MediaControlsAPI {
 				}
 			}
 		} catch (error) {
+			lastScreenShareError = (error as Error)?.message || String(error);
 			if ((error as Error).name === "NotAllowedError") {
 				console.log("User cancelled screen share");
-			} else if ((error as Error).name === "NotSupportedError" || !navigator.mediaDevices || !("getDisplayMedia" in navigator.mediaDevices)) {
+			} else if (
+				(error as Error).name === "NotSupportedError" ||
+				!navigator.mediaDevices ||
+				!("getDisplayMedia" in navigator.mediaDevices) ||
+				typeof navigator.mediaDevices?.getDisplayMedia !== "function"
+			) {
 				console.error("Screen share not supported on this device:", error);
 				toast.error(screenShareHint());
 			} else {
@@ -1586,6 +1637,8 @@ export function useMediaControls(deps: MediaControlsDeps): MediaControlsAPI {
 		toggleMicrophone,
 		toggleCamera,
 		toggleScreenShare,
+		getScreenShareError,
+		getScreenShareClicks,
 		switchInputDevice,
 		applySpeakerDevice,
 		applyBackgroundEffectsToLocalStream,

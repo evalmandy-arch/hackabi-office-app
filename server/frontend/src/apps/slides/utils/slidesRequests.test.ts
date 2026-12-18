@@ -17,7 +17,7 @@ describe('getRequestType', () => {
 		['a slides navigation', request('/slides/p1', { mode: 'navigate' }), undefined, 'shell'],
 		['the pin action storing the shell', request('/slides/p1', { headers: { 'x-slides-pin': 'shell' } }), undefined, 'shell'],
 		['a drive navigation', request('/drive', { mode: 'navigate' }), undefined, 'suite-shell'],
-		['a converter navigation', request('/converter', { mode: 'navigate' }), undefined, 'suite-shell'],
+		['a PDF navigation', request('/pdf', { mode: 'navigate' }), undefined, 'suite-shell'],
 		['a forms navigation', request('/forms', { mode: 'navigate' }), undefined, 'suite-shell'],
 		['owner media with the marker', request('/private/files/a.png?slides_media=1', { referrer: '' }), undefined, 'media'],
 		['drive media without the marker', request('/private/files/a.png', { referrer: `${ORIGIN}/drive` }), undefined, 'file'],
@@ -26,7 +26,9 @@ describe('getRequestType', () => {
 		['a slides api call from a slides page', request('/api/method/suite.slides.api.presentation.get'), undefined, 'api'],
 		['the presentation doc through the generic client', request('/api/method/frappe.client.get?doctype=Presentation&name=p1'), undefined, 'api'],
 		['another doctype through the generic client', request('/api/method/frappe.client.get?doctype=File'), undefined, 'other'],
-		['a slides api call from a drive referrer and unknown client', request('/api/method/suite.slides.api.presentation.get', { referrer: `${ORIGIN}/drive` }), undefined, 'other'],
+		// Every Suite read API is cached for the whole shell now, not just the
+		// ones a slides client state happens to know about.
+		['a slides api call from a drive referrer and unknown client', request('/api/method/suite.slides.api.presentation.get', { referrer: `${ORIGIN}/drive` }), undefined, 'api'],
 		['a bundle chunk from a slides page', request(bundleChunk), undefined, 'asset'],
 		['a bundle chunk from a slides page that has left', request(bundleChunk), 'left', 'asset'],
 		['a bundle chunk from a drive referrer that entered slides', request(bundleChunk, { referrer: `${ORIGIN}/drive` }), 'entered', 'asset'],

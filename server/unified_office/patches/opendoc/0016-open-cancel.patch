@@ -1,0 +1,23 @@
+diff --git a/webapp/src/editor_file_page.mjs b/webapp/src/editor_file_page.mjs
+index f5acb0d..79ddcb5 100644
+--- a/webapp/src/editor_file_page.mjs
++++ b/webapp/src/editor_file_page.mjs
+@@ -95,6 +95,18 @@ export function createFilePage(ed) {
+         if (item.pane) {
+           setFilePane(item.pane);
+           renderFilePage();
++        } else if (item.command === "file.open") {
++          // The local file picker can be cancelled or blocked in a Suite frame.
++          // Never strand the visitor on the empty drop card: come back to the
++          // File page until a document actually opened.
++          ed.closeFilePage();
++          Promise.resolve(command.run())
++            .catch(() => {})
++            .finally(() => {
++              window.setTimeout(() => {
++                if (!ed.doc) ed.selectRibbonTab?.("file");
++              }, 0);
++            });
+         } else {
+           ed.closeFilePage();
+           command.run();

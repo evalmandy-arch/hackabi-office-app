@@ -1,0 +1,187 @@
+diff --git a/webapp/src/suite_ribbon.mjs b/webapp/src/suite_ribbon.mjs
+--- a/webapp/src/suite_ribbon.mjs
++++ b/webapp/src/suite_ribbon.mjs
+@@ -47,6 +47,22 @@
+ 
+ let openPop = null;
+ 
++// The engine's real controls are hidden behind visible ribbon proxies. Engine
++// popovers are anchored to the original control, whose rect is empty, so they
++// used to land in the window's top-left corner. Register the proxy here and let
++// the popover manager measure that instead.
++const proxyAnchors = new WeakMap();
++
++/** Remember the visible stand-in for a hidden engine control. */
++export function registerSuiteRibbonAnchor(original, proxy) {
++  if (original && proxy) proxyAnchors.set(original, proxy);
++}
++
++/** The control a person actually pressed, when the ribbon replaced the original. */
++export function suiteRibbonAnchorFor(original) {
++  return original ? proxyAnchors.get(original) ?? null : null;
++}
++
+ function closePop() {
+   if (!openPop) return;
+   const { el, owner, items, group, restore } = openPop;
+@@ -109,6 +125,7 @@
+     dispatch(item.id, button);
+   });
+   button.disabled = !!original?.disabled;
++  registerSuiteRibbonAnchor(original, button);
+   return button;
+ }
+ 
+@@ -138,6 +155,7 @@
+     input.addEventListener('input', forward('input'));
+     input.addEventListener('change', forward('change'));
+     input.disabled = !!original?.disabled;
++    registerSuiteRibbonAnchor(original, input);
+     wrap.appendChild(input);
+     return wrap;
+   }
+@@ -154,6 +172,7 @@
+     dispatch(item.id, button);
+   });
+   button.disabled = !!original?.disabled;
++  registerSuiteRibbonAnchor(original, button);
+   wrap.appendChild(button);
+   wrap.dataset.comboValue = item.id;
+   wrap._valueOf = item.value;
+@@ -215,6 +234,9 @@
+  */
+ function fit(host) {
+   if (!host) return;
++  // A resize can fold the group whose items a popover is holding. Close it
++  // first so the items go back into the group and aria-expanded stays honest.
++  closePop();
+   for (const g of host.querySelectorAll('.rb-group.is-folded')) g.classList.remove('is-folded');
+   const groups = [...host.querySelectorAll('.rb-group')].sort((a, b) => Number(a.dataset.fold) - Number(b.dataset.fold));
+   const over = () => host.scrollWidth > host.clientWidth + 1;
+diff --git a/webapp/src/popover_manager.mjs b/webapp/src/popover_manager.mjs
+--- a/webapp/src/popover_manager.mjs
++++ b/webapp/src/popover_manager.mjs
+@@ -15,6 +15,7 @@
+ // `reflect()` that syncs the menu's controls on every open, so a menu is never
+ // painted from stale state.
+ import { popoverAnchor, popoverPosition } from "./popover_position.mjs";
++import { suiteRibbonAnchorFor } from "./suite_ribbon.mjs";
+ 
+ const popovers = [];
+ 
+@@ -77,7 +78,11 @@
+   if (p.needsDocument && !documentReady()) return;
+   for (const q of popovers) if (q !== p) closePopover(q);
+   // Measure the control the user actually activated, never a hidden popover owner.
+-  const visibleAnchor = popoverAnchor(anchor, p.btn);
++  const ribbonAnchor = suiteRibbonAnchorFor(anchor);
++  const visibleAnchor =
++    ribbonAnchor && ribbonAnchor.getClientRects().length
++      ? ribbonAnchor
++      : popoverAnchor(anchor, p.btn);
+   const r = !visibleAnchor.getClientRects().length && anchorRect ? anchorRect : visibleAnchor.getBoundingClientRect();
+   // Who had focus when it opened: the trigger when opened from the keyboard,
+   // the document when opened by pointer (the trigger's mousedown keeps focus
+diff --git a/webapp/src/present_home_ribbon.mjs b/webapp/src/present_home_ribbon.mjs
+--- a/webapp/src/present_home_ribbon.mjs
++++ b/webapp/src/present_home_ribbon.mjs
+@@ -30,7 +30,7 @@
+   ] },
+   { label: 'Font', fold: 9, icon: 'text_font', items: [
+     R(
+-      [C('fontFamily', 'Font', 104, FONT_NAME), C('fontSize', 'Size', 42, (o) => o?.value || '', true), I('textColor', 'text_color', 'Text color'), I('highlight', 'highlight', 'Highlight color')],
++      [C('fontFamily', 'Font', 144, FONT_NAME), C('fontSize', 'Size', 64, (o) => o?.value || '', true), I('textColor', 'text_color', 'Text color'), I('highlight', 'highlight', 'Highlight color')],
+       [I('bold', 'text_bold', 'Bold'), I('italic', 'text_italic', 'Italic'), I('underline', 'text_underline', 'Underline'), I('strike', 'text_strikethrough', 'Strikethrough'), I('subscript', null, 'Subscript'), I('superscript', null, 'Superscript'), I('changeCaseBtn', 'text_change_case', 'Change case')],
+     ),
+   ] },
+diff --git a/webapp/src/editor_font_menu.mjs b/webapp/src/editor_font_menu.mjs
+--- a/webapp/src/editor_font_menu.mjs
++++ b/webapp/src/editor_font_menu.mjs
+@@ -30,6 +30,9 @@
+   ];
+   const recentFonts = [];
+   let fontMenuActiveIndex = -1;
++  // Present shows the current face in the search box. That must not filter the
++  // list down to that one face until the person actually types.
++  let fontMenuSearchDirty = false;
+ 
+   function fontInventory() {
+     const all = new Set(COMMON_FONTS);
+@@ -40,7 +43,9 @@
+   /** (Re)renders the font list filtered by the search box; recently-used first,
+    *  then the alphabetical inventory, each name shown in its own typeface. */
+   function renderFontMenu() {
+-    const query = ed.fontMenuInput.value.trim().toLowerCase();
++    const query = fontMenuSearchDirty
++      ? ed.fontMenuInput.value.trim().toLowerCase()
++      : "";
+     const match = (name) => name.toLowerCase().includes(query);
+     const inventory = fontInventory().filter(match);
+     ed.fontMenuList.replaceChildren();
+@@ -85,10 +90,14 @@
+ 
+   const fontPopover = registerPopover(ed.fontFamilyBtn, ed.fontMenu, () => {
+     ed.fontMenuInput.value = ed.currentFontFamily || "";
++    fontMenuSearchDirty = false;
+     renderFontMenu();
+     requestAnimationFrame(() => ed.fontMenuInput.focus());
+   });
+-  ed.fontMenuInput.addEventListener("input", renderFontMenu);
++  ed.fontMenuInput.addEventListener("input", () => {
++    fontMenuSearchDirty = true;
++    renderFontMenu();
++  });
+   ed.fontMenuInput.addEventListener("keydown", (e) => {
+     const rows = ed.fontMenuList.querySelectorAll(".font-menu-item");
+     if (e.key === "ArrowDown") {
+diff --git a/webapp/src/suite.css b/webapp/src/suite.css
+--- a/webapp/src/suite.css
++++ b/webapp/src/suite.css
+@@ -1929,3 +1929,23 @@
+   #panelHome.suite-ribbon .rb-rows { height: 3.5rem; }
+   #panelHome.suite-ribbon.rb-labels-captions .rb-cap { display: none; }
+ }
++
++/* ---- Ribbon legibility (0036) ------------------------------------------- */
++/* The appended rules win over the repeated 0035 block above. Combos are now
++   wide enough for a face name and a point size; the number spinner eats the
++   size field on Android/WebView, so it is hidden. */
++#panelHome.suite-ribbon .rb-row { gap: 0.1875rem; }
++#panelHome.suite-ribbon .rb-combo-btn { font-size: 0.8125rem; }
++#panelHome.suite-ribbon .rb-combo-input {
++  font-size: 0.8125rem;
++  text-align: center;
++  appearance: textfield;
++  -moz-appearance: textfield;
++}
++#panelHome.suite-ribbon .rb-combo-input::-webkit-outer-spin-button,
++#panelHome.suite-ribbon .rb-combo-input::-webkit-inner-spin-button {
++  -webkit-appearance: none;
++  margin: 0;
++}
++#fontMenu { width: 15rem; z-index: 230; }
++#fontMenu .font-menu-search input { font-size: 0.875rem; padding: 0.25rem 0.5rem; }
+diff --git a/webapp/tests/suite_ribbon_anchor.test.mjs b/webapp/tests/suite_ribbon_anchor.test.mjs
+new file mode 100644
+--- /dev/null
++++ b/webapp/tests/suite_ribbon_anchor.test.mjs
+@@ -0,0 +1,19 @@
++import test from 'node:test';
++import assert from 'node:assert/strict';
++import {
++  registerSuiteRibbonAnchor,
++  suiteRibbonAnchorFor,
++} from '../src/suite_ribbon.mjs';
++
++test('a hidden engine control resolves to its visible ribbon proxy', () => {
++  const original = { id: 'fontFamily' };
++  const proxy = { getClientRects: () => [{ width: 144, height: 24 }] };
++  assert.equal(suiteRibbonAnchorFor(original), null);
++  registerSuiteRibbonAnchor(original, proxy);
++  assert.equal(suiteRibbonAnchorFor(original), proxy);
++});
++
++test('unregistered anchors keep upstream behaviour', () => {
++  assert.equal(suiteRibbonAnchorFor(null), null);
++  assert.equal(suiteRibbonAnchorFor({ id: 'not-in-the-ribbon' }), null);
++});

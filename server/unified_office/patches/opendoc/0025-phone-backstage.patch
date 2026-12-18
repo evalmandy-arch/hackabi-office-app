@@ -1,0 +1,66 @@
+diff --git a/webapp/src/suite.css b/webapp/src/suite.css
+index 6104c04..0b45795 100644
+--- a/webapp/src/suite.css
++++ b/webapp/src/suite.css
+@@ -587,3 +587,61 @@ select {
+ .file-rail-item[aria-current="true"] .file-page-item-label {
+   font-weight: 600;
+ }
++
++/* ---- Phone backstage and chrome (0025) ----------------------------------- */
++/* Present turns its rail into a horizontal, scrollable row at 600px and gives
++   the pane the whole width. Doc kept the 252px column, so a 390px phone had
++   only 138px of content. Mirror the sibling flow. */
++@media (max-width: 600px) {
++  .ribbon-panel.file-page {
++    flex-direction: column;
++  }
++
++  .file-page-inner {
++    flex: none;
++    width: 100%;
++    height: auto;
++    display: flex;
++    flex-direction: row;
++    align-items: center;
++    overflow: hidden;
++    padding: 0.5rem;
++    border-right: 0;
++    border-bottom: 1px solid #cbd1d4;
++  }
++
++  .file-page-back {
++    flex: 0 0 2.25rem;
++    width: 2.25rem;
++    min-width: 2.25rem;
++    margin: 0 0.25rem 0 0;
++  }
++
++  #filePageBody {
++    display: flex;
++    flex-direction: row;
++    flex: 1 1 0;
++    min-width: 0;
++    overflow-x: auto;
++  }
++
++  .file-rail-item {
++    flex: none;
++    width: auto;
++    min-height: 2.5rem;
++  }
++
++  #filePageDetail {
++    flex: 1 1 auto;
++    width: 100%;
++    height: auto;
++    padding: 1.25rem 1rem;
++    overflow-y: auto;
++  }
++
++  /* Present paints neither of these in a phone's header. */
++  #propertiesBtn,
++  #headerModeBtn {
++    display: none !important;
++  }
++}

@@ -147,6 +147,19 @@
       "role": "PPTX engine for Slides M4 (selected 2026-11-15, docs/ENGINE-DECISION.md). Corpus-verification required before Slides ships. Host-I/O bridge patch expected for M4, mirroring patches/opendoc."
     },
     {
+      "name": "signudoc",
+      "repo": "NYLLON-SOFTWARE/SignuDoc",
+      "url": "https://github.com/NYLLON-SOFTWARE/SignuDoc.git",
+      "path": "upstreams/signudoc",
+      "branch": "main",
+      "commit": "4d16b882ae87a227fccb062a03244a4399473606",
+      "commit_date": "2026-11-22T19:40:47Z",
+      "license": "MIT",
+      "maturity": "active; release 0.9.0 e-signature service",
+      "role": "Pinned service-backed suite app at /sign for production signing.",
+      "profile": "service"
+    },
+    {
       "name": "openseal",
       "repo": "CasualOffice/openseal",
       "url": "https://github.com/CasualOffice/openseal.git",

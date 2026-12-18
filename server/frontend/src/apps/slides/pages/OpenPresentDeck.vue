@@ -20,12 +20,7 @@
         </span>
         <Button variant="solid" @click="reload">Reload latest</Button>
       </div>
-      <div
-        v-if="loading"
-        class="absolute inset-0 grid place-items-center bg-surface-white/80 text-sm text-ink-gray-6"
-      >
-        {{ loadingLabel }}
-      </div>
+      <EditorLoading :loading="loading" :label="loadingLabel" />
       <div
         v-if="error"
         class="absolute inset-0 grid place-items-center bg-surface-white p-6 text-center"
@@ -38,6 +33,19 @@
           <Button variant="outline" @click="reload">Try again</Button>
         </div>
       </div>
+      <OfflineStatus
+        :notice="notice"
+        :queued="offlineQueued"
+        :conflict="conflict"
+        @sync="syncQueue"
+      />
+      <EditorAiHost
+        :id="props.id"
+        :name="info?.file_name || ''"
+        editor="present"
+        :can-write="canWrite"
+        :write="write"
+      />
     </div>
   </div>
 </template>
@@ -45,8 +53,13 @@
 <script setup lang="ts">
 import { Button } from 'frappe-ui'
 import { onBeforeUnmount, onMounted, ref } from 'vue'
+import { onBeforeRouteLeave } from 'vue-router'
 
+import EditorAiHost from '@/components/office/EditorAiHost.vue'
+import EditorLoading from '@/components/office/EditorLoading.vue'
+import OfflineStatus from '@/components/office/OfflineStatus.vue'
 import { useOfficeEngine } from '@/utils/officeEngine'
+import { confirmLeave } from '@/utils/confirmLeave'
 
 /**
  * A PPTX deck opened with OpenPresent — CasualOffice's Rust/WASM port of the
@@ -66,12 +79,21 @@ const props = defineProps<{ id: string; slug?: string }>()
 
 const frameEl = ref<HTMLIFrameElement | null>(null)
 
-const sandbox = 'allow-scripts allow-same-origin allow-modals'
+// The engine's Save As / Download a Copy / exports download through an anchor
+// inside the frame; Chromium needs this permission or they silently vanish.
+const sandbox = 'allow-scripts allow-same-origin allow-modals allow-downloads'
 
 const {
   loading,
   error,
   conflict,
+  dirty,
+  notice,
+  offlineQueued,
+  syncQueue,
+  info,
+  canWrite,
+  write,
   frameSrc,
   loadingLabel,
   open,
@@ -91,6 +113,8 @@ const {
   },
   frameEl,
 )
+
+onBeforeRouteLeave(async () => !dirty.value || confirmLeave())
 
 onMounted(() => {
   mount()

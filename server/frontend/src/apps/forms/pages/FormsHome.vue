@@ -2,24 +2,6 @@
   <!-- Forms: the forms you built here, listed so you can fill them in or open
        the builder. Each form is a real record plus a fillable PDF in Drive. -->
   <div class="flex h-full min-h-0 flex-col bg-surface-gray-1">
-    <header class="shrink-0 border-b border-outline-gray-1 bg-surface-base">
-      <div
-        class="mx-auto flex w-full max-w-5xl items-center gap-2 px-4 py-3 sm:px-6"
-      >
-        <SuiteLogo :height="24" />
-        <div class="min-w-0 flex-1">
-          <h1 class="truncate text-lg-semibold text-ink-gray-9">Forms</h1>
-          <p class="truncate text-p-sm text-ink-gray-5">{{ summary }}</p>
-        </div>
-        <Button
-          variant="solid"
-          :icon-left="Plus"
-          label="New form"
-          @click="openBuilder()"
-        />
-      </div>
-    </header>
-
     <div
       v-if="offline"
       class="flex items-center gap-2 border-b border-outline-amber-1 bg-surface-amber-1 px-4 py-2 text-p-sm text-ink-amber-7"
@@ -31,6 +13,14 @@
 
     <div class="min-h-0 flex-1 overflow-y-auto">
       <div class="mx-auto w-full max-w-5xl px-4 py-6 sm:px-6 sm:py-8">
+        <div v-if="forms.length && !loading && !error" class="mb-4 flex justify-end">
+          <Button
+            variant="solid"
+            :icon-left="Plus"
+            label="New form"
+            @click="openBuilder()"
+          />
+        </div>
         <div
           v-if="loading"
           class="flex items-center justify-center gap-2 py-16 text-p-base text-ink-gray-5"
@@ -149,7 +139,7 @@
 </template>
 
 <script setup>
-import { computed, onMounted, ref } from 'vue'
+import { onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { Button, Spinner, usePageMeta } from 'frappe-ui'
 import {
@@ -164,7 +154,6 @@ import {
 } from 'lucide-vue-next'
 
 import { appPageMeta } from '@/utils/documentTitle'
-import SuiteLogo from '@/components/SuiteLogo.vue'
 import { callOffline } from '@/utils/offline'
 import { shortText } from '@/apps/forms/utils/format'
 
@@ -174,13 +163,6 @@ const forms = ref([])
 const loading = ref(true)
 const error = ref('')
 const offline = ref(false)
-
-const summary = computed(() => {
-  if (loading.value) return 'Loading…'
-  const count = forms.value.length
-  if (!count) return 'Nothing to fill in'
-  return `${count} form${count === 1 ? '' : 's'}`
-})
 
 usePageMeta(() => appPageMeta('Forms', 'Forms'))
 

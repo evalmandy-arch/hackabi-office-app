@@ -1413,15 +1413,11 @@ async function selectItem(item: PaletteItem, event: CommandPaletteSelectEvent) {
 	if ('resultType' in item) {
 		let location: RouteLocationRaw
 		if (item.resultType === 'sheet') {
-			location = { name: 'sheets-editor', params: { id: item.name } }
+			location = { name: 'sheets-open-calc', params: { id: item.name } }
 		} else if (item.resultType === 'slide') {
-			location = {
-				name: 'slides-editor',
-				params: { presentationId: item.content_docname },
-				query: { slide: 1 },
-			}
+			location = { name: 'slides-open-present', params: { id: item.name } }
 		} else if (item.resultType === 'writer') {
-			location = { name: 'writer-document', params: { id: item.name } }
+			location = { name: 'writer-docx', params: { id: item.name } }
 		} else if (item.resultType === 'mail') {
 			rememberMailSearch()
 			location = {

@@ -1,0 +1,90 @@
+diff --git a/webapp/src/editor_file_open.mjs b/webapp/src/editor_file_open.mjs
+index cdfbadc..4861781 100644
+--- a/webapp/src/editor_file_open.mjs
++++ b/webapp/src/editor_file_open.mjs
+@@ -276,6 +276,18 @@ export function createFileOpen(ed) {  // The PDF progress dialog (`docs/182` P2)
+         declared.format ? { sourceFormat: declared.format } : {},
+       );
+     } catch (err) {
++      // The hosted build does not ship the standalone editor's sample.docx.
++      // A 404 must never leave an error banner over an empty desk: open the
++      // same blank document File > New opens, then say what happened.
++      if (/sample request returned 404/.test(String(err?.message ?? err))) {
++        try {
++          await openBytes(zipStore(BLANK_DOCX_PARTS), UNTITLED_DOCUMENT_NAME, onOpened, onRendered);
++          ed.setStatus("A new document is ready — you can also open a DOCX from your device");
++          return;
++        } catch (fallback) {
++          err = fallback;
++        }
++      }
+       console.error(err);
+       ed.setStatus("The sample could not be loaded — you can still open a local DOCX", "error");
+     }
+diff --git a/webapp/src/present_home_ribbon.mjs b/webapp/src/present_home_ribbon.mjs
+index 1a0593a..71835ee 100644
+--- a/webapp/src/present_home_ribbon.mjs
++++ b/webapp/src/present_home_ribbon.mjs
+@@ -29,11 +29,35 @@ function icon(href, size) {
+   svg.setAttribute("height", String(size));
+   svg.setAttribute("aria-hidden", "true");
+   const use = document.createElementNS(NS, "use");
+-  use.setAttribute("href", `#fi-${href.replace("fi-", "")}`);
++  // Harmonised icons already arrive as `#fi-<name>`; stripping only `fi-`
++  // produced `#fi-#<name>`, which resolves to no symbol and paints nothing.
++  const symbol = href.replace(/^#/, "").replace(/^fi-/, "");
++  use.setAttribute("href", `#fi-${symbol}`);
+   svg.appendChild(use);
+   return svg;
+ }
+ 
++/** Labels for controls with neither aria-label nor title in the engine DOM. */
++const FALLBACK_LABELS = Object.freeze({
++  insertImageBtn: "Insert picture",
++  insertPageBreakBtn: "Insert page break",
++  selectAllBtn: "Select all",
++  homeAiBtn: "Ask AI",
++  viewOptionsBtn: "View options",
++  themeBtn: "Theme",
++});
++
++function friendlyLabel(id) {
++  if (FALLBACK_LABELS[id]) return FALLBACK_LABELS[id];
++  return id
++    .replace(/(?:Btn|Trigger)$/, "")
++    .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
++    .replace(/([A-Z])([A-Z][a-z])/g, "$1 $2")
++    .replace(/\bai\b/gi, "AI")
++    .trim()
++    .replace(/^./, (c) => c.toUpperCase());
++}
++
+ function label(text) {
+   const span = document.createElement("span");
+   span.className = "rb-label";
+@@ -50,7 +74,7 @@ function itemFor(id, groupIcon) {
+   button.appendChild(icon(href, 16));
+   const name = document.createElement("span");
+   name.className = "rb-label";
+-  name.textContent = original?.getAttribute("aria-label") || original?.title || id;
++  name.textContent = original?.getAttribute("aria-label") || original?.title || friendlyLabel(id);
+   button.appendChild(name);
+   button.addEventListener("click", () => {
+     if (original && !original.disabled) original.click();
+diff --git a/webapp/src/suite.css b/webapp/src/suite.css
+index 7e935fd..09f4ae3 100644
+--- a/webapp/src/suite.css
++++ b/webapp/src/suite.css
+@@ -924,3 +924,12 @@ select {
+ #fontMenu .font-menu-check {
+   display: none;
+ }
++
++/* ---- Fold popovers above the title bar (0033) ----------------------------- */
++/* A fold's menu is fixed-positioned just below the band. The title bar (.bar,
++   z-index 30) used to paint over its top rows, hiding half the controls. Raise
++   the band while a fold is open; nothing changes while all folds are closed. */
++#panelHome:has(.present-group.is-open) {
++  position: relative;
++  z-index: 100;
++}

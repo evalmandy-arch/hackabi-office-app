@@ -1,14 +1,9 @@
 name: Build mobile APK
 
-# The Capacitor app in `mobile/` is what /app-download serves, in two builds:
-#
-#   office — applicationId `org.hackabi.suite`, opens office.hackabi.com. It is
-#            an *update* of the package people already have installed
-#   desk   — applicationId `org.hackabi.desk`, opens desk.hackabi.com. A
-#            separate app that installs side by side with the Office app
-#
-# Both are signed with the same committed sideload key in `app/keystore/`, so
-# every build that leaves this workflow is both installable and updatable.
+# The Capacitor app in `mobile/` is what /app-download serves. One build only:
+# applicationId `org.hackabi.suite`, opening desk.hackabi.com (the single site;
+# office.hackabi.com redirects there). It is an *update* of the package people
+# already have installed, signed with the committed key in `app/keystore/`.
 # The build fails rather than publishing if a package id, version code or
 # certificate slips.
 
@@ -27,7 +22,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write   # publish android-latest on main
+  contents: write   # publish android-latest on release tags / dispatch
 
 concurrency:
   group: mobile-${{ github.ref }}
@@ -51,18 +46,11 @@ jobs:
         include:
           - flavor: office
             application_id: org.hackabi.suite
-            min_version_code: 5
+            min_version_code: 12
             apk_path: mobile/android/app/build/outputs/apk/office/release/app-office-release.apk
             asset: HomeOffice-debug.apk
             artifact: home-office-office-release
             task: assembleOfficeRelease
-          - flavor: desk
-            application_id: org.hackabi.desk
-            min_version_code: 1
-            apk_path: mobile/android/app/build/outputs/apk/desk/release/app-desk-release.apk
-            asset: HomeOffice-Desk.apk
-            artifact: home-office-desk-release
-            task: assembleDeskRelease
 
     env:
       APK: ${{ matrix.apk_path }}
@@ -74,7 +62,7 @@ jobs:
       - name: Set up Node
         uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version: '24'
           cache: npm
           cache-dependency-path: mobile/package-lock.json
 
@@ -96,8 +84,7 @@ jobs:
 
       # Copies www/ + capacitor.config.json into the Android project and
       # applies the plugin list (the 11 Capacitor plugins in package.json).
-      # The desk flavor's asset override wins over main's capacitor.config.json
-      # for the desk target; this run's output is verified below.
+      # This run's output is verified below.
       - name: Sync Android project
         working-directory: mobile
         run: npx cap sync android
@@ -110,6 +97,7 @@ jobs:
       # app or an uninstallable one. Checked from the built APK, not from the
       # files that produced it.
       - name: Verify package, version and signing certificate
+        id: verify
         run: |
           set -eu
           test -f "$APK"
@@ -120,6 +108,8 @@ jobs:
           code=$(printf '%s\n' "$badging" | sed -n "s/^package: name='[^']*' versionCode='\([^']*\)'.*/\1/p")
           name=$(printf '%s\n' "$badging" | sed -n "s/^package: .* versionName='\([^']*\)'.*/\1/p")
           echo "package=$pkg versionCode=$code versionName=$name"
+          echo "version_code=$code" >> "$GITHUB_OUTPUT"
+          echo "version_name=$name" >> "$GITHUB_OUTPUT"
 
           if [ "$pkg" != "${{ matrix.application_id }}" ]; then
             echo "::error::package is '$pkg', expected '${{ matrix.application_id }}'"
@@ -163,7 +153,10 @@ jobs:
           cp "$APK" "dist/${{ matrix.asset }}"
           ls -l "dist/${{ matrix.asset }}"
 
+      # A full artifact store must not hold up publishing: the release asset is
+      # what /app-download serves, and CI's artifact bucket has been at quota.
       - name: Upload APK
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.artifact }}
@@ -172,19 +165,31 @@ jobs:
           retention-days: 90
 
       - name: Publish to android-latest
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: ${{ startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch' }}
         uses: softprops/action-gh-release@v2
         with:
           tag_name: android-latest
           name: Home Office for Android (latest)
-          body: Home Office for Android and the desk build. Download from https://office.hackabi.com/app-download
+          body: Home Office for Android. Download from https://desk.hackabi.com/app-download
+          files: dist/${{ matrix.asset }}
+          fail_on_unmatched_files: true
+
+      # Immutable companion tag: `android-latest` above is mutable by design
+      # (the download page needs it), so any pinned consumer uses this one.
+      - name: Publish immutable Android tag
+        if: ${{ startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch' }}
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: android-v${{ steps.verify.outputs.version_name }}-${{ steps.verify.outputs.version_code }}-sha-${{ github.sha }}
+          name: Home Office for Android ${{ steps.verify.outputs.version_name }} (${{ steps.verify.outputs.version_code }})
+          body: Immutable build for commit ${{ github.sha }}.
           files: dist/${{ matrix.asset }}
           fail_on_unmatched_files: true
 
       # `app-debug.apk` was the legacy shell's asset. Leaving it in the release
       # would let anyone with the release URL download the build these replace.
       - name: Retire the legacy asset
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && matrix.flavor == 'office'
+        if: (startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch') && matrix.flavor == 'office'
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release delete-asset android-latest app-debug.apk --yes || true

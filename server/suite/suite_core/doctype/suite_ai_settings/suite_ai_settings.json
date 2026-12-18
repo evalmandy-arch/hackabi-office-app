@@ -1,0 +1,80 @@
+{
+ "actions": [],
+ "creation": "2026-11-27 00:00:00.000000",
+ "doctype": "DocType",
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "field_order": [
+  "enabled",
+  "gateway_url",
+  "gateway_key",
+  "model",
+  "allow_user_byok",
+  "mcp_enabled",
+  "monthly_budget_usd"
+ ],
+ "fields": [
+  {
+   "default": "0",
+   "fieldname": "enabled",
+   "fieldtype": "Check",
+   "label": "Enabled"
+  },
+  {
+   "default": "http://suite-ai-1:4000",
+   "fieldname": "gateway_url",
+   "fieldtype": "Data",
+   "label": "LiteLLM Gateway URL"
+  },
+  {
+   "fieldname": "gateway_key",
+   "fieldtype": "Password",
+   "label": "Gateway Master Key"
+  },
+  {
+   "default": "suite-default",
+   "fieldname": "model",
+   "fieldtype": "Data",
+   "label": "Default Model"
+  },
+  {
+   "default": "1",
+   "fieldname": "allow_user_byok",
+   "fieldtype": "Check",
+   "label": "Allow User Bring-Your-Own-Key"
+  },
+  {
+   "default": "1",
+   "fieldname": "mcp_enabled",
+   "fieldtype": "Check",
+   "label": "MCP Gateway Enabled"
+  },
+  {
+   "fieldname": "monthly_budget_usd",
+   "fieldtype": "Currency",
+   "label": "Monthly Budget (USD)"
+  }
+ ],
+ "issingle": 1,
+ "links": [],
+ "module": "Suite Core",
+ "name": "Suite AI Settings",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 0,
+   "delete": 0,
+   "email": 0,
+   "export": 0,
+   "print": 0,
+   "read": 1,
+   "role": "System Manager",
+   "share": 0,
+   "submit": 0,
+   "write": 1
+  }
+ ],
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": []
+}

@@ -1,0 +1,66 @@
+diff --git a/webapp/src/editor_chrome_modes.mjs b/webapp/src/editor_chrome_modes.mjs
+index c13f2b5..0f0343c 100644
+--- a/webapp/src/editor_chrome_modes.mjs
++++ b/webapp/src/editor_chrome_modes.mjs
+@@ -40,9 +40,10 @@ export function createChromeModes(ed) {
+    *  owns the editing surface. */
+   function setChromeMode(mode, { persist = true, announce = true } = {}) {
+     chromeMode = mode === "compact" ? "compact" : "ribbon";
+-    // A phone has room for one navigation axis and the ribbon is not it (docs/148
+-    // §5). The preference is untouched, so growing back past the rung restores it.
+-    const compact = chromeMode === "compact" || ed.phoneChrome.isPhone();
++    // Present keeps the tab strip and the band on a phone; both scroll sideways.
++    // Doc used to force compact chrome here, which gave it a second navigation
++    // axis (app menu + bottom bar) that the sibling editors do not have.
++    const compact = chromeMode === "compact";
+     // The File PAGE is ribbon chrome: compact mode hides the whole ribbon, so
+     // switching modes with it open would leave `.file-page-open` set over a page
+     // nobody can see or leave. Compact mode answers File with a dropdown instead.
+@@ -51,7 +52,7 @@ export function createChromeModes(ed) {
+     document.body.classList.toggle("ribbon-mode", !compact);
+     // The same answer the <head> script painted the first frame with (UX-064),
+     // kept current so a rule keyed on it never reads a stale chrome.
+-    document.documentElement.dataset.chrome = resolveChrome({ pref: chromeMode, phone: ed.phoneChrome.isPhone() });
++    document.documentElement.dataset.chrome = resolveChrome({ pref: chromeMode, phone: false });
+     // The toolbar IS the chrome — the wrapper it used to sit in was a second
+     // nested box, which is what read as a doubled outline on both sides and the
+     // bottom.
+diff --git a/webapp/src/suite.css b/webapp/src/suite.css
+index 0b45795..a89a7b7 100644
+--- a/webapp/src/suite.css
++++ b/webapp/src/suite.css
+@@ -645,3 +645,34 @@ select {
+     display: none !important;
+   }
+ }
++
++/* ---- Present-style phone ribbon (0026) ----------------------------------- */
++/* Present never swaps chrome on a phone: it keeps the tab strip and the band,
++   lets both scroll sideways, and drops only the controls it cannot fit. Do the
++   same here now that the mode switch keeps `ribbon-mode` on phones. */
++@media (max-width: 600px) {
++  .ribbon-tabs {
++    overflow-x: auto;
++    scrollbar-width: none;
++  }
++  .ribbon-tabs::-webkit-scrollbar {
++    display: none;
++  }
++  .ribbon-tab {
++    flex: none;
++  }
++  .ribbon-panel:not(.file-page) {
++    overflow-x: auto;
++    scrollbar-width: none;
++  }
++  .ribbon-panel:not(.file-page)::-webkit-scrollbar {
++    display: none;
++  }
++  .ribbon-panel:not(.file-page) .rgroup {
++    flex: none;
++  }
++  .share-btn .file-page-item-label,
++  .share-btn span:not(.ms):not(.rb-ico) {
++    display: none;
++  }
++}

@@ -36,7 +36,7 @@
 //   frame → parent  { suite: 'suiteOffice', type: 'ready' }
 //                   { suite: 'suiteOffice', type: 'opened', name }
 //                   { suite: 'suiteOffice', type: 'dirty', dirty }
-//                   { suite: 'suiteOffice', type: 'bytes', bytes, name, format }
+//                   { suite: 'suiteOffice', type: 'bytes', bytes, name, format, purpose }
 //                   { suite: 'suiteOffice', type: 'notice', message }
 //                   { suite: 'suiteOffice', type: 'error', message }
 
@@ -48,6 +48,39 @@
 
   const CHANNEL = 'suiteOffice'
   const ORIGIN = location.origin
+  globalThis.suiteAiProvider = aiAsk
+  // AI host channel: the engine's dock asks Suite, which owns the key and the
+  // workflow. No key, prompt or document text is stored in this frame.
+  const aiWaiting = new Map()
+  let aiCounter = 0
+  function aiAsk(request, options = {}) {
+    const qid = `ai-provider:${++aiCounter}`
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        if (aiWaiting.delete(qid)) reject(new Error('timeout'))
+      }, 120000)
+      aiWaiting.set(qid, { resolve, reject, timer })
+      options.signal?.addEventListener?.('abort', () => {
+        if (!aiWaiting.delete(qid)) return
+        clearTimeout(timer)
+        post({ type: 'ai-provider', qid, kind: 'cancel', request: null })
+        const error = new Error('aborted')
+        error.name = 'AbortError'
+        reject(error)
+      }, { once: true })
+      post({ type: 'ai-provider', qid, kind: 'request', request, purpose: options.purpose || 'chat' })
+    })
+  }
+  function aiAnswer(data) {
+    const id = String(data.qid || '')
+    const waiting = aiWaiting.get(id)
+    if (!waiting) return
+    aiWaiting.delete(id)
+    clearTimeout(waiting.timer)
+    if (data.error) waiting.resolve({ error: data.error, status: data.status || 0 })
+    else waiting.resolve(data.response || null)
+  }
+
   const PACKAGE_TYPES = new Set(['pptx', 'pptm'])
 
   /** The name this frame opened, and the only name it may upload. */
@@ -58,6 +91,8 @@
   let lastSavedEdits = Number.NaN
   /** The edit counter as it stood when the bytes left; Drive confirms later. */
   let pendingSavedEdits = Number.NaN
+  /** In-engine Save stays pending until the host says the write landed. */
+  let pendingSave = null
   let engine = null
   /** The engine is usable, so `ready` can be answered at any time. */
   let engineReady = false
@@ -150,12 +185,19 @@
       pendingSavedEdits = engine && typeof engine.editsNow === 'function'
         ? engine.editsNow()
         : Number.NaN
-      post({ type: 'bytes', bytes: buffer, name: label, format: kind }, [buffer])
+      post({ type: 'bytes', bytes: buffer, name: label, format: kind, purpose: 'engine-save' }, [buffer])
       // Dirty is settled by the host's `saved` answer: the bytes leaving this
       // page is not the same thing as Drive having them, and a frame that says
       // "saved" before the write lands is lying about the one thing that
-      // matters.
-      return Promise.resolve(label)
+      // matters. Without `purpose` the host treated these bytes as a reply to
+      // a save it never asked for and silently discarded them.
+      return new Promise((resolve) => {
+        const timer = setTimeout(() => {
+          if (pendingSave?.resolve === resolve) pendingSave = null
+          resolve(label)
+        }, 180000)
+        pendingSave = { resolve, timer, label }
+      })
     },
   }
 
@@ -164,6 +206,7 @@
     if (event.origin !== ORIGIN) return
     const data = event.data
     if (!data || data.suite !== CHANNEL) return
+  if (data.type === 'ai-provider.answer') { aiAnswer(data); return }
 
     const run = async () => {
       switch (data.type) {
@@ -202,7 +245,25 @@
             else adoptBaseline()
           }
           pendingSavedEdits = Number.NaN
+          if (pendingSave) {
+            const { resolve, timer, label } = pendingSave
+            pendingSave = null
+            clearTimeout(timer)
+            resolve(label)
+          }
           return
+        case 'ai-write': {
+          const qid = String(data.qid || '')
+          const write = globalThis.__suiteAiWrite
+          const fn = data.action === 'replace' ? write?.replace : write?.insert
+          try {
+            const result = fn ? await fn(String(data.text || '')) : { ok: false, message: 'This editor cannot edit yet.' }
+            post({ type: 'ai-write.answer', qid, ok: Boolean(result?.ok), message: result?.message || '' })
+          } catch (cause) {
+            post({ type: 'ai-write.answer', qid, ok: false, message: cause instanceof Error ? cause.message : 'The edit was refused.' })
+          }
+          return
+        }
         case 'command':
           if (engine && typeof data.id === 'string') await engine.runCommand(data.id)
           return

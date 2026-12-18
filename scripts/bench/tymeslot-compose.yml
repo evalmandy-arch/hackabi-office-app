@@ -1,0 +1,62 @@
+# Tymeslot scheduling service for the Suite. Tymeslot has no subpath support,
+# so it is served on its own hostname, book.hackabi.com, with its own login.
+# It sends through Frappe Mail SMTP and syncs two ways with Frappe Mail's
+# native CalDAV endpoint at mail.hackabi.com/dav/cal/.
+name: office-tymeslot
+
+services:
+  tymeslot:
+    restart: unless-stopped
+    image: luka1thb/tymeslot@sha256:2dd724cff2514ddec6db57962eef3243d10ce0624d3c8cb550fed51857c7a86f
+    container_name: office-tymeslot-1
+    environment:
+      SECRET_KEY_BASE: ${TYMESLOT_SECRET_KEY_BASE:?set TYMESLOT_SECRET_KEY_BASE}
+      DATA_ENCRYPTION_KEY: ${TYMESLOT_DATA_KEY:?set TYMESLOT_DATA_KEY}
+      PHX_HOST: book.hackabi.com
+      URL_SCHEME: https
+      EMAIL_ADAPTER: smtp
+      EMAIL_FROM_NAME: ${TYMESLOT_FROM_NAME:-Home Office}
+      EMAIL_FROM_ADDRESS: ${TYMESLOT_FROM_ADDRESS:?set TYMESLOT_FROM_ADDRESS}
+      SMTP_HOST: mail.hackabi.com
+      SMTP_PORT: "587"
+      SMTP_USERNAME: ${TYMESLOT_SMTP_USER:?set TYMESLOT_SMTP_USER}
+      SMTP_PASSWORD: ${TYMESLOT_SMTP_PASSWORD:?set TYMESLOT_SMTP_PASSWORD}
+      # Stalwart's CalDAV endpoint is on the internal Docker network.
+      ALLOW_PRIVATE_IPS_FOR_CALENDAR: "true"
+      # Registration must stay on so Frappe SSO can provision accounts. The
+      # only sign-in method is SSO (PASSWORD_AUTH_ENABLED below), so there is
+      # no public password sign-up.
+      REGISTRATION_ENABLED: ${REGISTRATION_ENABLED:-true}
+      # Desk SSO (generic OIDC). Callback registered on Frappe:
+      # https://book.hackabi.com/auth/oauth/callback
+      ENABLE_OAUTH_AUTH: ${ENABLE_OAUTH_AUTH:-true}
+      OAUTH_CLIENT_ID: ${OAUTH_CLIENT_ID:-}
+      OAUTH_CLIENT_SECRET: ${OAUTH_CLIENT_SECRET:-}
+      OAUTH_PROVIDER_URL: ${OAUTH_PROVIDER_URL:-}
+      OAUTH_AUTHORIZE_URL: ${OAUTH_AUTHORIZE_URL:-}
+      OAUTH_TOKEN_URL: ${OAUTH_TOKEN_URL:-}
+      OAUTH_USERINFO_URL: ${OAUTH_USERINFO_URL:-}
+      OAUTH_SCOPE: ${OAUTH_SCOPE:-openid email profile}
+      PASSWORD_AUTH_ENABLED: ${PASSWORD_AUTH_ENABLED:-false}
+    volumes:
+      - tymeslot_data:/app/data
+      - tymeslot_pg:/var/lib/postgresql/data
+    networks:
+      - frappe_default
+    labels:
+      traefik.enable: "true"
+      traefik.docker.network: "frappe_default"
+      traefik.http.routers.office-tymeslot.rule: "Host(`book.hackabi.com`)"
+      traefik.http.routers.office-tymeslot.entrypoints: "websecure"
+      traefik.http.routers.office-tymeslot.tls.certresolver: "main-resolver"
+      traefik.http.routers.office-tymeslot.priority: "30"
+      traefik.http.routers.office-tymeslot.service: "office-tymeslot"
+      traefik.http.services.office-tymeslot.loadbalancer.server.port: "4000"
+
+networks:
+  frappe_default:
+    external: true
+
+volumes:
+  tymeslot_data:
+  tymeslot_pg:

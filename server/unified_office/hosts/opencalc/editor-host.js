@@ -55,6 +55,40 @@ const ORIGIN = location.origin
 const frame = window.parent
 const framed = frame !== window
 
+// AI host channel. The engine's dock lives in this page — not in suite.html —
+// so the provider the Suite page lends has to be installed HERE. Without it
+// `createAiProviders` sees no host function and every AI command is dead.
+const aiWaiting = new Map()
+let aiCounter = 0
+function aiAsk(request, options = {}) {
+  const qid = `ai-provider:${++aiCounter}`
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      if (aiWaiting.delete(qid)) reject(new Error('timeout'))
+    }, 120000)
+    aiWaiting.set(qid, { resolve, reject, timer })
+    options.signal?.addEventListener?.('abort', () => {
+      if (!aiWaiting.delete(qid)) return
+      clearTimeout(timer)
+      post({ type: 'ai-provider', qid, kind: 'cancel', request: null })
+      const error = new Error('aborted')
+      error.name = 'AbortError'
+      reject(error)
+    }, { once: true })
+    post({ type: 'ai-provider', qid, kind: 'request', request, purpose: options.purpose || 'chat' })
+  })
+}
+function aiAnswer(data) {
+  const id = String(data.qid || '')
+  const waiting = aiWaiting.get(id)
+  if (!waiting) return
+  aiWaiting.delete(id)
+  clearTimeout(waiting.timer)
+  if (data.error) waiting.resolve({ error: data.error, status: data.status || 0 })
+  else waiting.resolve(data.response || null)
+}
+if (framed) globalThis.suiteAiProvider = aiAsk
+
 /** One host save at a time — they always ride the engine's `doSaveNative`. */
 let hostSaveResolve = null
 const hostSaveListeners = []
@@ -125,6 +159,330 @@ function message(cause, fallback) {
   return cause instanceof Error && cause.message ? cause.message : fallback
 }
 
+/* ── The landing surface: the engine's own File page, backed by Drive ─────────
+ *
+ * Sheets, Writer and Present all land on the engine's own File page, not on a
+ * host-drawn list. OpenCalc's File tab opens a real backstage (`openBackstage()`
+ * in `ribbon.js`), but nothing exports it: the tab button is the only way in,
+ * so the host clicks it. The rail's first page ("New") is empty under the
+ * `wopi` preset, which is exactly where Drive's workbooks belong. */
+
+/** Drive's workbooks, as the parent last sent them. */
+let driveFiles = []
+/** Which of the host-owned File pages is showing. `engine` means the visitor
+ *  picked a native row (Info, Print, Share, Options) and the engine owns the
+ *  pane. */
+let landingSelection = null
+/** One render per frame, however many mutations arrive in between. */
+let driveRenderQueued = false
+/** Guard the backstage observer against our own redraws. */
+let driveRendering = false
+let driveObserver = null
+
+function driveIcon(id) {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+  svg.setAttribute('viewBox', '0 0 20 20')
+  svg.setAttribute('width', '20')
+  svg.setAttribute('height', '20')
+  svg.setAttribute('aria-hidden', 'true')
+  svg.setAttribute('class', 'rb-ico')
+  const use = document.createElementNS('http://www.w3.org/2000/svg', 'use')
+  use.setAttribute('href', `#fi-${id}`)
+  svg.appendChild(use)
+  return svg
+}
+
+function driveRow(iconId, label, desc, onClick) {
+  const button = document.createElement('button')
+  button.type = 'button'
+  button.className = 'rb-page-item'
+  const text = document.createElement('span')
+  text.className = 'rb-item-text'
+  const name = document.createElement('span')
+  name.className = 'rb-item-label'
+  name.textContent = label
+  text.appendChild(name)
+  if (desc) {
+    const detail = document.createElement('span')
+    detail.className = 'rb-item-desc'
+    detail.textContent = desc
+    text.appendChild(detail)
+  }
+  button.append(driveIcon(iconId), text)
+  button.addEventListener('click', onClick)
+  return button
+}
+
+/** Present's File rail has New and Export rows that the wopi preset withdraws
+ *  from OpenCalc (`file.new` and the download commands). The host puts them
+ *  back with the same DOM shape and real actions, so the landing shows the
+ *  same list as the other two editors. */
+function showSuitePage(pane, page, item) {
+  for (const p of pane.querySelectorAll('.rb-page')) p.hidden = p !== page
+  for (const row of pane.ownerDocument.querySelectorAll('.rb-rail-item')) {
+    const on = row === item
+    row.classList.toggle('is-on', on)
+    row.setAttribute('aria-current', on ? 'page' : 'false')
+  }
+}
+
+function suitePage(pane, key, title) {
+  let page = pane.querySelector(`.rb-page[data-suite-drive="${key}"]`)
+  if (!page) {
+    page = document.createElement('section')
+    page.className = 'rb-page'
+    page.dataset.suiteDrive = key
+    page.hidden = true
+    const heading = document.createElement('h1')
+    heading.className = 'rb-page-title'
+    heading.textContent = title
+    page.appendChild(heading)
+    pane.appendChild(page)
+  }
+  return page
+}
+
+function suiteRailItem(rail, key, label, iconId, pane, page, before) {
+  let item = rail.querySelector(`.rb-rail-item[data-suite-rail="${key}"]`)
+  if (!item) {
+    item = document.createElement('button')
+    item.type = 'button'
+    item.className = 'rb-rail-item'
+    item.dataset.suiteRail = key
+    item.append(driveIcon(iconId), Object.assign(document.createElement('span'), { textContent: label }))
+    item.addEventListener('click', () => showSuitePage(pane, page, item))
+    if (before && before.parentNode === rail) rail.insertBefore(item, before)
+    else rail.appendChild(item)
+  }
+  return item
+}
+
+function runFileCommand(id) {
+  const ed = engine()
+  if (!ed || typeof ed.runCommand !== 'function') return
+  void ed.runCommand(id)
+}
+
+/** A list row is the only thing the parent needs to route; it owns the URL. */
+function askToOpen(file) {
+  try {
+    window.dispatchEvent(new CustomEvent('suite-drive-open', { detail: file }))
+  } catch {
+    // The parent is gone; nothing to route.
+  }
+}
+
+/** Ask the Suite host to open a file picked on this device. The host uploads
+ *  it into Drive first, so Drive stays the one file store. */
+function askToDevice() {
+  try {
+    window.dispatchEvent(new CustomEvent('suite-drive-device'))
+  } catch {
+    // The parent is gone; nothing to route.
+  }
+}
+
+function askToCreate() {
+  try {
+    window.dispatchEvent(new CustomEvent('suite-drive-create'))
+  } catch {
+    // The parent is gone; nothing to route.
+  }
+}
+
+function sizeText(bytes) {
+  const size = Number(bytes) || 0
+  if (size < 1024) return `${size} B`
+  if (size < 1024 * 1024) return `${Math.round(size / 1024)} KB`
+  return `${(size / (1024 * 1024)).toFixed(1)} MB`
+}
+
+/** Draw Drive's workbooks into the engine's File page. Idempotent. The
+ *  repaint observer is disconnected while we write: `replaceChildren` and
+ *  rail/page creation are themselves mutations, and feeding them back into
+ *  `scheduleDriveRender` kept the page redrawing forever. */
+function renderDrivePage() {
+  if (!landing || driveRendering) return
+  driveRendering = true
+  driveObserver?.disconnect()
+  try {
+    paintDrivePage()
+  } finally {
+    driveRendering = false
+    driveObserver?.observe(document.body, { childList: true, subtree: true })
+  }
+}
+
+function paintDrivePage() {
+  const backstage = document.querySelector('.rb-backstage')
+  if (!backstage) return
+  const rail = backstage.querySelector('.rb-rail')
+  const pane = backstage.querySelector('.rb-pane')
+  if (!rail || !pane) return
+
+  let page = pane.querySelector('[data-suite-drive="open"]')
+  if (!page) {
+    page = pane.querySelector('.rb-page')
+    if (!page) return
+    page.setAttribute('data-suite-drive', 'open')
+    // The wopi preset withdraws New/Open, so the first page is empty; it is the
+    // page Drive's list turns into "Open".
+    const title = page.querySelector('.rb-page-title')
+    if (title) title.textContent = 'Open'
+    page.querySelector('.rb-tiles')?.remove()
+  }
+
+  // The wopi preset withdraws New, Open and every download row. Restore the
+  // Present shape on every render: a capability change or a resize rebuilds the
+  // native rail, so this has to be idempotent.
+  const native = [...rail.querySelectorAll('.rb-rail-item:not([data-suite-rail])')]
+  const openItem = native[0]
+  const openLabel = openItem && openItem.querySelector('span')
+  if (openLabel && (openLabel.textContent || '').trim() !== 'Open') openLabel.textContent = 'Open'
+  const saveItem = native.find((row) => /Save a Copy/i.test(row.textContent || ''))
+  const saveLabel = saveItem && saveItem.querySelector('span')
+  if (saveLabel) saveLabel.textContent = 'Save As'
+  const printItem = native.find((row) => (row.querySelector('span')?.textContent || '').trim() === 'Print')
+  for (const row of native) {
+    if (row === openItem || row.dataset.suiteNativeBound) continue
+    row.dataset.suiteNativeBound = '1'
+    row.addEventListener('click', () => { landingSelection = 'engine' }, true)
+  }
+  if (openItem && !openItem.dataset.suiteOpenBound) {
+    openItem.dataset.suiteOpenBound = '1'
+    openItem.addEventListener('click', () => {
+      landingSelection = 'open'
+      showSuitePage(pane, page, openItem)
+    }, true)
+  }
+
+  // New: the single Blank workbook tile, as Present's BlankPresentation.
+  const newPage = suitePage(pane, 'new', 'New')
+  if (!newPage.querySelector('.rb-tiles')) {
+    const tiles = document.createElement('div')
+    tiles.className = 'rb-tiles'
+    const tile = document.createElement('button')
+    tile.type = 'button'
+    tile.className = 'rb-tile'
+    const art = document.createElement('span')
+    art.className = 'rb-tile-art'
+    art.appendChild(driveIcon('document_add'))
+    tile.append(art, Object.assign(document.createElement('span'), {
+      className: 'rb-tile-label', textContent: 'Blank workbook',
+    }))
+    tile.addEventListener('click', askToCreate)
+    tiles.appendChild(tile)
+    newPage.appendChild(tiles)
+  }
+  const newItem = suiteRailItem(rail, 'new', 'New', 'document_add', pane, newPage, openItem || null)
+  if (!newItem.dataset.suiteSelectBound) {
+    newItem.dataset.suiteSelectBound = '1'
+    newItem.addEventListener('click', () => { landingSelection = 'new' })
+  }
+
+  // Export: the download rows the wopi preset withdrew from Save a Copy.
+  const exportPage = suitePage(pane, 'export', 'Export')
+  if (!exportPage.querySelector('.rb-page-list')) {
+    const block = document.createElement('div')
+    block.className = 'rb-section'
+    const list = document.createElement('div')
+    list.className = 'rb-page-list'
+    list.append(
+      driveRow('document_pdf', 'Download as PDF', 'Save the active sheet as a PDF document', () => runFileCommand('file.export-as-pdf')),
+      driveRow('table', 'Excel Workbook', 'Download an .xlsx copy', () => runFileCommand('file.download.excel-xlsx')),
+      driveRow('document', 'CSV', 'Values of the active sheet only', () => runFileCommand('file.download.csv-csv')),
+    )
+    block.appendChild(list)
+    exportPage.appendChild(block)
+  }
+  const exportItem = suiteRailItem(rail, 'export', 'Export', 'arrow_export', pane, exportPage, printItem || null)
+  if (!exportItem.dataset.suiteSelectBound) {
+    exportItem.dataset.suiteSelectBound = '1'
+    exportItem.addEventListener('click', () => { landingSelection = 'export' })
+  }
+
+  // A landing has no document behind the page: going back would reveal an empty
+  // workbook that Drive never stored.
+  const back = backstage.querySelector('.rb-back')
+  if (back instanceof HTMLElement) back.style.display = 'none'
+
+  let section = page.querySelector('#suite-drive-open')
+  if (!(section instanceof HTMLElement)) {
+    section = document.createElement('div')
+    section.id = 'suite-drive-open'
+    section.className = 'rb-section'
+    page.appendChild(section)
+  }
+  section.replaceChildren()
+
+  // The Open page has one primary row above Recent: open a file from this
+  // device. Creating a blank workbook stays on the rail's New page.
+  const actions = document.createElement('div')
+  actions.className = 'rb-page-list'
+  actions.appendChild(driveRow('folder_open', 'Open from this device', 'Add a spreadsheet to Drive and open it.', askToDevice))
+  section.appendChild(actions)
+
+  const recentTitle = document.createElement('h2')
+  recentTitle.className = 'rb-section-title'
+  recentTitle.textContent = 'Recent'
+  section.appendChild(recentTitle)
+
+  const list = document.createElement('div')
+  list.className = 'rb-page-list'
+  for (const file of driveFiles) {
+    list.appendChild(
+      driveRow(
+        'grid',
+        file.file_name || file.name || 'Untitled',
+        sizeText(file.file_size),
+        () => askToOpen(file),
+      ),
+    )
+  }
+  section.appendChild(list)
+  if (!driveFiles.length) {
+    const empty = document.createElement('p')
+    empty.textContent = 'No spreadsheets in Drive yet.'
+    empty.style.margin = '12px 0 0'
+    empty.style.color = 'var(--ink-gray-6, #666)'
+    section.appendChild(empty)
+  }
+
+  // Only claim the pane on the first paint, or when the visitor picked one of
+  // our rows. A native row hands the pane back to the engine.
+  if (landingSelection === null) landingSelection = 'open'
+  if (landingSelection === 'new') showSuitePage(pane, newPage, newItem)
+  else if (landingSelection === 'export') showSuitePage(pane, exportPage, exportItem)
+  else if (landingSelection === 'open') showSuitePage(pane, page, openItem || newItem)
+}
+
+/** Re-render on the next frame: a ribbon rebuild emits many mutations. */
+function scheduleDriveRender() {
+  if (driveRenderQueued) return
+  driveRenderQueued = true
+  requestAnimationFrame(() => {
+    driveRenderQueued = false
+    renderDrivePage()
+  })
+}
+
+/** The File tab is the only way into the engine's backstage. Desktop has a
+ *  `.rb-file` tab; the phone bar has a `.rb-mchip` labelled File. */
+function openEngineFilePage() {
+  const tab = document.querySelector('.rb-file')
+  if (tab instanceof HTMLElement) {
+    tab.click()
+    return true
+  }
+  const chip = [...document.querySelectorAll('.rb-mchip')]
+    .find((button) => (button.textContent || '').trim() === 'File')
+  if (chip instanceof HTMLElement) {
+    chip.click()
+    return true
+  }
+  return false
+}
+
 async function open(bytes, name) {
   if (name) fileName = name
   const ed = engine()
@@ -190,6 +548,26 @@ const HANDLERS = {
     // handshake idempotent: whoever asks last still gets `ready`.
     if (engineReady) post({ type: 'ready' })
   },
+  async driveFiles(data) {
+    try {
+      driveFiles = Array.isArray(data.files) ? data.files : []
+      window.__suiteDriveFiles = driveFiles
+      window.dispatchEvent(new CustomEvent('suite-drive-files', { detail: driveFiles }))
+      scheduleDriveRender()
+    } catch {
+      // ignore
+    }
+  },
+  async showFilePage() {
+    openEngineFilePage()
+    renderDrivePage()
+  },
+  async 'ai-write'(data) {
+    const write = globalThis.__suiteAiWrite
+    const fn = data.action === 'replace' ? write?.replace : write?.insert
+    const result = fn ? await fn(String(data.text || '')) : { ok: false, message: 'This editor cannot edit yet.' }
+    post({ type: 'ai-write.answer', qid: String(data.qid || ''), ok: Boolean(result?.ok), message: result?.message || '' })
+  },
 }
 
 if (framed) {
@@ -199,6 +577,7 @@ if (framed) {
     if (event.origin !== ORIGIN) return
     const data = event.data
     if (!data || data.suite !== CHANNEL) return
+    if (data.type === 'ai-provider.answer') { aiAnswer(data); return }
     const handler = HANDLERS[data.type]
     if (!handler) return
     handler(data).catch((cause) => {
@@ -237,6 +616,9 @@ function watchDirty(ed) {
   dirtyTimer = window.setInterval(tick, 400)
 }
 
+const params = new URLSearchParams(location.search)
+const landing = params.get('landing') === '1' || params.get('suiteLanding') === '1'
+
 async function boot() {
   if (!framed) return
   const ed = await whenEngine()
@@ -247,7 +629,11 @@ async function boot() {
   // frames this page with `allow-scripts allow-same-origin` only. The header's
   // Save button drives this host's save through the engine's own `saveAs`.
   try {
-    ed.setCapabilities({ mode: 'wopi', canPrint: false, canSaveAs: true, canShare: true })
+    if (landing) {
+      ed.setCapabilities({ mode: 'wopi', canPrint: false, canSaveAs: true, canShare: true, landing: true })
+    } else {
+      ed.setCapabilities({ mode: 'wopi', canPrint: false, canSaveAs: true, canShare: true })
+    }
     // The Save button exists even in modes that hide the file surface; the
     // files menu's six Download entries do not — Suite owns the only file.
     const downloads = (typeof ed.listCommands === 'function' ? ed.listCommands() : [])
@@ -265,8 +651,31 @@ async function boot() {
   // looks, and none may sit between an open file and its editor.
   post({ type: 'ready' })
 
-  watchDirty(ed)
+  if (landing) {
+    // The landing surface is the engine's own File page, exactly as Writer and
+    // Present land. The parent sends Drive's list after `ready`; this opens the
+    // page now and reopens it if a ribbon rebuild closed it.
+    const ensureFilePage = () => {
+      const backstage = document.querySelector('.rb-backstage')
+      if (!backstage || backstage.hidden) openEngineFilePage()
+      renderDrivePage()
+    }
+    ensureFilePage()
+    let tries = 0
+    const timer = window.setInterval(() => {
+      tries += 1
+      ensureFilePage()
+      if (tries >= 20) window.clearInterval(timer)
+    }, 500)
+    // A capabilities change or a resize can rebuild the ribbon, which replaces
+    // the backstage; redraw Drive's list when it does.
+    driveObserver = new MutationObserver(scheduleDriveRender)
+    driveObserver.observe(document.body, { childList: true, subtree: true })
+  } else {
+    watchDirty(ed)
+  }
 }
+
 
 if (framed) {
   boot().catch((cause) => {

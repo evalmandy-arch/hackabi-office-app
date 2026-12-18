@@ -1,0 +1,26 @@
+diff --git a/webapp/ribbon.css b/webapp/ribbon.css
+--- a/webapp/ribbon.css
++++ b/webapp/ribbon.css
+@@ -480,3 +480,22 @@
+ .op-recent-empty { color: var(--op-muted-text-color); font-size: 13px; }
+ /* File > New: a template tile shows its theme's accents (`PAR-18`). */
+ .rb-tile-art .dz-swatches { width: 70%; }
++
++/* ---- Phone rail and status bar (0003) ------------------------------------ */
++/* The File rail scrolls sideways; a desktop scrollbar in a phone's 72px band
++   steals room and reads as a break. The status bar's text and zoom slider
++   overflow a 390px viewport, so keep the slide count, Notes, view switch and
++   zoom +/- buttons and drop only what cannot fit. */
++@media (max-width: 600px) {
++  .rb-rail {
++    scrollbar-width: none;
++  }
++  .rb-rail::-webkit-scrollbar {
++    display: none;
++  }
++  .bottom-status,
++  .zoom-slider,
++  .zoom-level {
++    display: none;
++  }
++}

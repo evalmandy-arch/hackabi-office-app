@@ -25,6 +25,23 @@ export const isBundleAsset = (url) =>
 // fonts, served under stable names
 const isSlidesStatic = (url) => url.pathname.startsWith('/assets/suite/slides/')
 
+// Writer/Sheets/Slides engines and the pdfcraft workbench are build-addressed
+// static trees. Cache them like bundle assets: a build id cannot go stale.
+export const isEngineAsset = (url) =>
+	url.pathname.startsWith('/assets/suite/unified/') &&
+	!/current\.json$/.test(url.pathname) &&
+	!url.pathname.endsWith('.map')
+export const isEngineManifest = (url) => url.pathname.startsWith('/assets/suite/unified/') && /current\.json$/.test(url.pathname)
+export const isPdfcraftAsset = (url) => url.pathname.startsWith('/assets/suite/frontend/pdfcraft/')
+
+// Read APIs for every app, not just Slides. Only GET reaches the worker; the
+// response is always network-first online and a cached copy is the offline
+// fallback. AI calls and file bytes have their own paths and are excluded.
+const isSuiteApi = (url) =>
+	url.pathname.startsWith('/api/method/suite.') &&
+	!url.pathname.startsWith('/api/method/suite.suite_core.api.ai.') &&
+	!url.pathname.startsWith('/api/method/suite.drive.api.files.get_file_content')
+
 const isSlidesPath = (pathname) => pathname === '/slides' || pathname.startsWith('/slides/')
 
 // the bundle path is shared by every suite app; the referrer is the requesting
@@ -57,10 +74,11 @@ const SUITE_PATHS = [
 	'/mail',
 	'/calendar',
 	'/meet',
+	'/admin',
 	'/forms',
 	'/writer',
 	'/sheets',
-	'/converter',
+	'/pdf',
 	'/f',
 ]
 const isSuiteShell = (request, url) =>
@@ -92,13 +110,16 @@ export const getRequestType = (request, clientState) => {
 	// nothing outside slides requests these urls, so they need no client check
 	if (isMedia(url)) return 'media'
 	if (isSlidesStatic(url)) return 'asset'
+	if (isEngineManifest(url)) return 'manifest'
+	if (isEngineAsset(url) || isPdfcraftAsset(url)) return 'asset'
 	// everything below serves every app in the suite, not just slides
 	if (isSuiteShell(request, url)) return 'suite-shell'
 	if (isSuiteAsset(url)) return 'asset'
 	if (isFileContent(url)) return 'file'
+	if (isBundleAsset(url)) return 'asset'
+	if (isSuiteApi(url)) return 'api'
 	if (!isSlidesClient(request, clientState)) return 'other'
 	if (isAPI(url) || isPresentationDoc(url)) return 'api'
-	if (isBundleAsset(url)) return 'asset'
 	return 'other'
 }
 

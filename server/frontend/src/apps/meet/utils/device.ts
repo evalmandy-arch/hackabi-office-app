@@ -1,5 +1,26 @@
 import type { Platform } from "../types";
 
+/**
+ * Read the injected Capacitor bridge directly. Importing `@/utils/native`
+ * here would pull session resources into every Meet media test, and the
+ * capability is only ever a synchronous "is the plugin wired?" question.
+ */
+function hasNativeMeet(): boolean {
+	const cap = (
+		window as unknown as {
+			Capacitor?: {
+				isNativePlatform?: () => boolean;
+				Plugins?: Record<string, Record<string, unknown>>;
+			};
+		}
+	).Capacitor;
+	if (!cap || typeof cap.isNativePlatform !== "function" || !cap.isNativePlatform()) {
+		return false;
+	}
+	const meet = cap.Plugins?.MeetNative;
+	return typeof meet?.startScreenShare === "function";
+}
+
 export function getPlatform(): Platform {
 	const ua = navigator.userAgent.toLowerCase();
 
@@ -20,7 +41,15 @@ export function isMobileDevice(): boolean {
 	return /android|iphone|ipad|ipod|mobile/i.test(navigator.userAgent);
 }
 
+/** The Android shell supplies screen capture through MediaProjection. */
+export function isNativeScreenShareAvailable(): boolean {
+	return hasNativeMeet();
+}
+
 export function canScreenShare(): boolean {
+	// The installed Android app has its own capture path when the WebView has
+	// no getDisplayMedia; show the same button there as on desktop.
+	if (isNativeScreenShareAvailable()) return true;
 	// Capability, not platform, decides. Screen capture from a web page or a
 	// PWA never ships on Android (Chrome, Firefox, Samsung Internet, WebView),
 	// so advertising the button there can only end in a toast nobody can act
@@ -31,6 +60,14 @@ export function canScreenShare(): boolean {
 		!!navigator.mediaDevices &&
 		"getDisplayMedia" in navigator.mediaDevices
 	);
+}
+
+/**
+ * An in-app WebView (mail/chat link) has the same UA as the installed shell but
+ * no bridge, so it can neither share a screen nor keep the call in PiP.
+ */
+export function needsNativeAppHint(): boolean {
+	return isAndroidWebView() && !hasNativeMeet();
 }
 
 export function screenShareUnsupported(): boolean {
@@ -52,6 +89,9 @@ export function isAndroidWebView(): boolean {
 }
 
 export function screenShareHint(): string {
+	if (isNativeScreenShareAvailable()) {
+		return "Screen sharing asks for Android's permission, then shares your screen with the meeting.";
+	}
 	if (isAndroidWebView()) {
 		return "Screen sharing isn't possible inside the app. Open this meeting in your phone's browser, or join from a computer.";
 	}

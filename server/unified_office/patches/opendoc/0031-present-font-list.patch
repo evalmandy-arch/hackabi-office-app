@@ -1,0 +1,115 @@
+diff --git a/webapp/src/editor_font_menu.mjs b/webapp/src/editor_font_menu.mjs
+index e20025f..8da8689 100644
+--- a/webapp/src/editor_font_menu.mjs
++++ b/webapp/src/editor_font_menu.mjs
+@@ -15,14 +15,18 @@ export function createFontMenu(ed) {
+   // list (the registry seam populates faces for rendering; this list is the menu
+   // inventory). The caret's actual family is always included so an imported font
+   // stays selectable/visible even when it is not in the list.
++  // The same inventory OpenPresent gets from its engine's `fonts` operation,
++  // in the same order. A caret's imported family is still appended below by
++  // fontInventory() so opening a document never loses its face.
+   const COMMON_FONTS = [
+-    "Arial", "Calibri", "Cambria", "Comic Sans MS", "Consolas", "Courier New",
+-    "Georgia", "Helvetica", "Lato", "Montserrat", "Noto Sans", "Noto Serif",
+-    "Open Sans", "Roboto", "Segoe UI", "Tahoma", "Times New Roman",
+-    "Trebuchet MS", "Verdana", "Aptos", "Aptos Display", "Calibri Light",
+-    "Candara", "Century Gothic", "Constantia", "Corbel", "Franklin Gothic Medium",
+-    "Garamond", "Lucida Console", "Lucida Sans Unicode", "Palatino Linotype",
+-    "Segoe Print", "Segoe Script", "Sylfaen",
++    "Andale Mono", "Arial", "Arial Black", "Arial Narrow", "Book Antiqua",
++    "Caladea", "Calibri", "Cambria", "Carlito", "Cascadia Code",
++    "Cascadia Mono", "Century Gothic", "Consolas", "Constantia", "Courier New",
++    "Garamond", "Georgia", "Helvetica", "Helvetica Neue", "Liberation Mono",
++    "Liberation Sans", "Liberation Serif", "Lucida Console", "Menlo", "Monaco",
++    "Open Sans", "PT Serif", "Palatino Linotype", "Roboto", "SF Mono",
++    "Segoe UI", "Tahoma", "Times New Roman", "Trebuchet MS", "Ubuntu",
++    "Verdana",
+   ];
+   const recentFonts = [];
+   let fontMenuActiveIndex = -1;
+@@ -38,8 +42,7 @@ export function createFontMenu(ed) {
+   function renderFontMenu() {
+     const query = ed.fontMenuInput.value.trim().toLowerCase();
+     const match = (name) => name.toLowerCase().includes(query);
+-    const recent = recentFonts.filter(match);
+-    const inventory = fontInventory().filter((name) => match(name) && !recent.includes(name));
++    const inventory = fontInventory().filter(match);
+     ed.fontMenuList.replaceChildren();
+ 
+     const addRow = (name, group) => {
+@@ -51,17 +54,13 @@ export function createFontMenu(ed) {
+       row.style.fontFamily = `"${name}", system-ui, sans-serif`;
+       row.setAttribute("aria-selected", String(name === ed.currentFontFamily));
+       if (name === ed.currentFontFamily) row.classList.add("is-current");
+-      row.innerHTML = `<span class="font-menu-check ms" aria-hidden="true">check</span><span class="font-menu-name">${escapeHtml(name)}</span>`;
++      // Present lists just the family name in its own face; the current one is
++      // marked by weight/highlight, not by a check glyph on every installed row.
++      row.innerHTML = `<span class="font-menu-name">${escapeHtml(name)}</span>`;
+       ed.fontMenuList.appendChild(row);
+       if (group) row.dataset.group = group;
+     };
+ 
+-    if (recent.length) {
+-      const h = makeMenuHeading("Recently used");
+-      ed.fontMenuList.appendChild(h);
+-      for (const name of recent) addRow(name, "recent");
+-      ed.fontMenuList.appendChild(makeMenuHeading("All fonts"));
+-    }
+     for (const name of inventory) addRow(name);
+ 
+     const rows = ed.fontMenuList.querySelectorAll(".font-menu-item");
+@@ -85,7 +84,7 @@ export function createFontMenu(ed) {
+   }
+ 
+   const fontPopover = registerPopover(ed.fontFamilyBtn, ed.fontMenu, () => {
+-    ed.fontMenuInput.value = "";
++    ed.fontMenuInput.value = ed.currentFontFamily || "";
+     renderFontMenu();
+     requestAnimationFrame(() => ed.fontMenuInput.focus());
+   });
+diff --git a/webapp/src/suite.css b/webapp/src/suite.css
+index befc9fa..7e935fd 100644
+--- a/webapp/src/suite.css
++++ b/webapp/src/suite.css
+@@ -887,3 +887,40 @@ select {
+ .drop-card {
+   display: none !important;
+ }
++
++/* ---- Present's font-list format (0031) ----------------------------------- */
++/* Flat list, editable search box carrying the current face, 14px rows in their
++   own typeface, current face in weight 600 — no checkmarks or group headings. */
++#fontMenu {
++  width: 13.75rem;
++}
++#fontMenu .font-menu-search input {
++  font-size: 0.8125rem;
++  padding: 0.1875rem 0.375rem;
++  margin-bottom: 0.25rem;
++}
++#fontMenu .font-menu-list {
++  display: flex;
++  flex-direction: column;
++  max-height: 20rem;
++  overflow-y: auto;
++}
++#fontMenu .font-menu-item {
++  padding: 0.25rem 0.5rem;
++  border-radius: 0.1875rem;
++  font-size: 0.875rem;
++  white-space: nowrap;
++}
++#fontMenu .font-menu-item.is-current,
++#fontMenu .font-menu-item[aria-selected="true"] {
++  font-weight: 600;
++}
++#fontMenu .font-menu-item:hover,
++#fontMenu .font-menu-item.is-active,
++#fontMenu .font-menu-item:focus-visible {
++  background: #f0f2f3;
++  color: inherit;
++}
++#fontMenu .font-menu-check {
++  display: none;
++}

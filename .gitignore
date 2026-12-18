@@ -24,7 +24,7 @@ server/node_modules/
 server/unified_office/public/frontend/
 server/unified_office/unified_office/public/frontend/
 server/unified_office/frontend/node_modules/
-server/**/__pycache__/
+__pycache__/
 
 ## Editor bundles: upstream source is fetched at build time, never vendored.
 ## Only the lock/inventory files directly under upstreams/ are committed; the
@@ -36,6 +36,8 @@ server/unified_office/editors/*/dist/
 ## CI staging directories (the artifact roots, never sources).
 server/dist-suite/
 server/dist-editors/
+dist/
+release-manifest.json
 
 ## Signing material
 ## app/keystore/hackabi.jks IS committed on purpose: CI must sign every build
@@ -43,3 +45,13 @@ server/dist-editors/
 ## It is a sideload-only key for one phone, kept in this private repo.
 *.keystore
 keystore.properties
+
+## Local secrets / runtime data
+.env
+.env.*
+!.env.*.example
+scripts/bench/newapi-data/
+scripts/bench/.env.ai
+scripts/bench/.env.apps
+scripts/bench/.env.tymeslot
+tc_creds.txt

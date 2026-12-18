@@ -85,6 +85,7 @@ import { settings } from '@/apps/drive/resources/permissions'
 import emitter from '@/apps/drive/emitter'
 import { useEmitter } from '@/apps/drive/utils/useEmitter'
 import { getFileLink } from '@/apps/drive/ui/drive/js/utils'
+import { openPdfTools } from '@/utils/pdfEngine'
 
 import LucideClock from '~icons/lucide/clock'
 import LucideDownload from '~icons/lucide/download'
@@ -556,6 +557,16 @@ const actionItems = computed(() => {
         icon: LucideInfo,
         action: () => (listDialog.value = 'i'),
         isEnabled: (e) => !isVirtual(e),
+      },
+      {
+        // Every PDF operation goes through the one PDF engine, never a
+        // per-app converter. The PDF app pre-selects this file from the query.
+        label: __('Open in PDF'),
+        icon: LucideInfo,
+        action: ([entity]) => openPdfTools(entity.name),
+        isEnabled: (e) =>
+          !isVirtual(e) &&
+          (e.file_type === 'PDF' || /\.pdf$/i.test(e.file_name || '')),
       },
       {
         label: __('Copy Link'),

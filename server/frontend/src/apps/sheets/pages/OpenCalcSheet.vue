@@ -19,12 +19,7 @@
         </span>
         <Button variant="solid" @click="reload">Reload latest</Button>
       </div>
-      <div
-        v-if="loading"
-        class="absolute inset-0 grid place-items-center bg-surface-white/80 text-sm text-ink-gray-6"
-      >
-        {{ loadingLabel }}
-      </div>
+      <EditorLoading :loading="loading" :label="loadingLabel" />
       <div
         v-if="error"
         class="absolute inset-0 grid place-items-center bg-surface-white p-6 text-center"
@@ -37,6 +32,19 @@
           <Button variant="outline" @click="reload">Try again</Button>
         </div>
       </div>
+      <OfflineStatus
+        :notice="notice"
+        :queued="offlineQueued"
+        :conflict="conflict"
+        @sync="syncQueue"
+      />
+      <EditorAiHost
+        :id="props.id"
+        :name="info?.file_name || ''"
+        editor="sheets"
+        :can-write="canWrite"
+        :write="write"
+      />
     </div>
   </div>
 </template>
@@ -44,8 +52,13 @@
 <script setup lang="ts">
 import { Button } from 'frappe-ui'
 import { onBeforeUnmount, onMounted, ref } from 'vue'
+import { onBeforeRouteLeave } from 'vue-router'
 
+import EditorAiHost from '@/components/office/EditorAiHost.vue'
+import EditorLoading from '@/components/office/EditorLoading.vue'
+import OfflineStatus from '@/components/office/OfflineStatus.vue'
 import { useOfficeEngine } from '@/utils/officeEngine'
+import { confirmLeave } from '@/utils/confirmLeave'
 
 /**
  * An XLSX workbook opened with OpenCalc — CasualOffice's Rust/WASM engine,
@@ -78,6 +91,13 @@ const {
   loading,
   error,
   conflict,
+  dirty,
+  notice,
+  offlineQueued,
+  syncQueue,
+  info,
+  canWrite,
+  write,
   frameSrc,
   loadingLabel,
   open,
@@ -101,6 +121,8 @@ const {
   },
   frameEl,
 )
+
+onBeforeRouteLeave(async () => !dirty.value || confirmLeave())
 
 onMounted(() => {
   mount()

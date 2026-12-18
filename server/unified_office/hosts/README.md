@@ -11,13 +11,25 @@ from the host bridge.
 
 | Engine | File it becomes | How Suite drives it |
 |---|---|---|
-| `opencalc/editor.html` + `editor-host.js` | the frame page, at `/assets/suite/unified/xlsx/<build>/editor.html?mode=wopi` | OpenCalc's own page (header, ribbon, status bar, presence rail, AI dock). `editor-host.js` implements the same contract over `window.opencalcEditor` (`openBytesAsync`, `wasmApi().session_save`, `setReadOnly`, `markSaved`), and the `wopi` preset withdraws the engine's file commands. This is the arrangement the Sheets route uses. |
+| `opencalc/editor.html` + `editor-host.js` | the frame page, at `/assets/suite/unified/xlsx/<build>/editor.html?mode=wopi` | OpenCalc's own page (header, ribbon, status bar, presence rail, AI dock). `editor-host.js` implements the same contract over `window.opencalcEditor` (`openBytesAsync`, `wasmApi().session_save`, `setReadOnly`, `markSaved`), and the `wopi` preset withdraws the engine's file commands. This is the arrangement the Sheets route uses. With `?landing=1` the same bridge opens the engine's own File page and draws Drive's workbooks into it — the entry surface Writer and Present already use. |
 | `opencalc/suite.html` + `suite-host.js` | the frame page, at `/assets/suite/unified/xlsx/<build>/suite.html` | The element arrangement: OpenCalc ships `<opencalc-sheet>` with a real API (`open`, `save`, `on`, `configure`, `chrome`, `commands`), and the host page mounts it and translates for its parent. Kept as the fallback and as the build's proof that the element contract still holds. |
 | `openpresent/suite-host.js` | a script injected into OpenPresent's own `editor.html` | OpenPresent has the seam its desktop shell uses: `window.__openpresentNative.open/save` and `globalThis.openpresentEditor`. The injected script implements those two hooks over `postMessage`. |
 
+The three editors share one header sequence: a borderless Quick Access Save at
+the left of the document name (with Undo/Redo beside it where the engine has
+them), and an accent Share pill at the far right. Settings is not a second door
+in the header: on Sheets the header gear is removed by
+`patches/opencalc/0003-options-no-gear.patch`, and on every engine the File
+page destination is labelled **Options**, as in Present.
+
 OpenDoc is the third engine and the exception: it has no such seam, so it ships
 `patches/opendoc/0001-host-io-contract.patch` instead, and its host is
-`frontend/src/apps/writer/pages/OpenDocDocument.vue`.
+`frontend/src/apps/writer/pages/OpenDocDocument.vue`. `0006-suite-chrome.patch`
+brings its editor chrome into line with the other two: a 44px title row with
+Save and Share at the right, a 34px tab strip carrying PDF and Help as tabs,
+an 80px band with hidden group captions, and a File backstage in the same
+shape. OpenDoc keeps its own accent; only the geometry and design style are
+shared.
 
 ## The contract
 

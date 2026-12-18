@@ -240,6 +240,19 @@ function normalizeSFUResponseDetails(
 
 const DEFAULT_REQUEST_TIMEOUT_MS = 15_000;
 
+/**
+ * The SFU deletes a room shortly after its last human leaves. A phone that was
+ * suspended for the MediaProjection consent sheet can come back holding a
+ * socket whose room is already gone; every later transport/producer request
+ * then fails with `Room … not found`. Treat those as a stale connection, not a
+ * media error, so callers can rebuild the room before giving up.
+ */
+export function isStaleRoomError(error: unknown): boolean {
+	const message =
+		error instanceof Error ? error.message : String(error ?? "");
+	return /\b(room|peer)\b.*\bnot found\b/i.test(message);
+}
+
 function requireJoinPayload(value: unknown, context: string): JoinPayload {
 	const payload = normalizeJoinPayload(value);
 	if (!payload) throw new Error(`Invalid ${context} response`);
@@ -351,6 +364,8 @@ export class SFUClient {
 	tokenRefreshTimer: ReturnType<typeof setTimeout> | null;
 	ownSenderId: number | null;
 	private pendingRequestRejectors: Set<(error: SFURequestError) => void>;
+	private staleRoomHandler: (() => void) | null;
+	private lastStaleRoomNotice: number;
 
 	constructor(signalChannel: SignalChannel) {
 		this.signalChannel = signalChannel;
@@ -374,7 +389,30 @@ export class SFUClient {
 		this.tokenRefreshTimer = null;
 		this.ownSenderId = null;
 		this.pendingRequestRejectors = new Set();
+		this.staleRoomHandler = null;
+		this.lastStaleRoomNotice = 0;
 		this.setupDefaultHandlers();
+	}
+
+	/**
+	 * Registered by the participant connection: the SFU has forgotten our room
+	 * (usually after the phone was suspended during screen-share consent), so
+	 * the only way forward is a fresh socket + room + media rebuild.
+	 */
+	setStaleRoomHandler(handler: (() => void) | null): void {
+		this.staleRoomHandler = handler;
+	}
+
+	private notifyStaleRoom(message: string): void {
+		if (!this.staleRoomHandler || !isStaleRoomError(message)) return;
+		const now = Date.now();
+		if (now - this.lastStaleRoomNotice < 10_000) return;
+		this.lastStaleRoomNotice = now;
+		try {
+			this.staleRoomHandler();
+		} catch (error) {
+			console.warn("Stale SFU room recovery failed to start:", error);
+		}
 	}
 
 	getOwnSenderId(): number | null {
@@ -1255,6 +1293,7 @@ export class SFUClient {
 								response.details,
 							);
 							console.error(`SFU request failed (${event}):`, response.error);
+							this.notifyStaleRoom(error.message);
 							reject(error);
 						}
 					});

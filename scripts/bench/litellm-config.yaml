@@ -1,0 +1,54 @@
+# Central model and MCP registry for the Suite.
+#
+# Provider keys come from .env.ai (never from this file, never from the app).
+# Editors only know the model aliases below through Suite AI Settings.
+#
+# MCP: LiteLLM prefixes each server's tools with the server name. Register
+# local stdio servers with `command`/`args` and remote servers with `url`;
+# access is then granted per key in LiteLLM (Key / Team / MCP access groups).
+
+model_list:
+  - model_name: suite-default
+    litellm_params:
+      model: openai/gpt-4o-mini
+      api_key: os.environ/OPENAI_API_KEY
+
+  - model_name: suite-claude
+    litellm_params:
+      model: anthropic/claude-sonnet-4-5
+      api_key: os.environ/ANTHROPIC_API_KEY
+
+  - model_name: suite-gemini
+    litellm_params:
+      model: gemini/gemini-2.0-flash
+      api_key: os.environ/GEMINI_API_KEY
+
+  # A local model on the host, reached through the LiteLLM container.
+  - model_name: suite-local
+    litellm_params:
+      model: ollama/llama3.2
+      api_base: http://host.docker.internal:11434
+
+general_settings:
+  master_key: os.environ/LITELLM_MASTER_KEY
+  # Only database users (email + password) may sign in to the admin UI.
+  # The initial admin account is moses@hackabi.com (proxy_admin).
+  disable_env_credential_login: true
+  # Only Proxy Admins may use the dashboard. The first SSO login for
+  # evalmandy@gmail.com is promoted via PROXY_ADMIN_ID in .env.ai.
+  ui_access_mode: "admin_only"
+
+litellm_settings:
+  drop_params: true
+
+# Start empty: servers are added here when they are reviewed and pinned.
+# Examples (uncomment and fill in):
+# mcp_servers:
+#   suite-files:
+#     command: python3
+#     args: ["/app/mcp/suite_files.py"]
+#   github:
+#     url: "https://api.githubcopilot.com/mcp"
+#     auth_type: "bearer_token"
+#     auth_value: "os.environ/GITHUB_MCP_TOKEN"
+mcp_servers: {}

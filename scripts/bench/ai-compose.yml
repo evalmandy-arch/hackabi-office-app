@@ -1,0 +1,116 @@
+# Central AI + MCP gateway for every Suite editor.
+#
+# New API is the only component that holds provider credentials. Frappe calls
+# its OpenAI-compatible /v1 endpoints over the internal frappe_default network
+# with a token from .env.ai; the browser and the APK never see a provider key.
+#
+#   cd scripts/bench
+#   cp .env.ai.example .env.ai          # fill in keys
+#   docker compose -f ai-compose.yml --env-file .env.ai up -d
+#
+name: suite-ai
+
+services:
+  postgres:
+    restart: unless-stopped
+    image: postgres:16-alpine
+    container_name: suite-ai-db-1
+    environment:
+      POSTGRES_DB: newapi
+      POSTGRES_USER: newapi
+      POSTGRES_PASSWORD: ${NEWAPI_DB_PASSWORD:?set NEWAPI_DB_PASSWORD in .env.ai}
+    networks:
+      - frappe_default
+    volumes:
+      - newapi-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U newapi -d newapi"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    restart: unless-stopped
+    image: redis:7-alpine
+    container_name: suite-ai-redis-1
+    networks:
+      - frappe_default
+
+  newapi:
+    restart: unless-stopped
+    image: calciumion/new-api@sha256:3015ce453f9a0cc1b4f332e145b5006a813f0b9a03e7c7573fde9a6ae528f015
+    container_name: suite-ai-1
+    environment:
+      TZ: UTC
+      SQL_DSN: postgres://newapi:${NEWAPI_DB_PASSWORD:?set NEWAPI_DB_PASSWORD in .env.ai}@suite-ai-db-1:5432/newapi?sslmode=disable
+      REDIS_CONN_STRING: redis://suite-ai-redis-1:6379/0
+      SESSION_SECRET: ${NEWAPI_SESSION_SECRET:?set NEWAPI_SESSION_SECRET in .env.ai}
+      SESSION_COOKIE_SECURE: "true"
+      SESSION_COOKIE_TRUSTED_URL: "https://desk.hackabi.com"
+      FRONTEND_BASE_URL: "https://desk.hackabi.com/ai"
+      NODE_TYPE: master
+      GENERATE_DEFAULT_TOKEN: "false"
+    ports:
+      - "127.0.0.1:4140:3000"
+    labels:
+      traefik.enable: "true"
+      # One public dashboard URL: /ai/ -> New API console at /.
+      traefik.http.routers.suite-ai.rule: "Host(`desk.hackabi.com`) && PathPrefix(`/ai`)"
+      traefik.http.routers.suite-ai.entrypoints: "websecure"
+      traefik.http.routers.suite-ai.tls.certresolver: "main-resolver"
+      traefik.http.routers.suite-ai.priority: "50"
+      traefik.http.routers.suite-ai.service: "ai-proxy"
+      traefik.http.routers.suite-ai.middlewares: "ai-strip"
+      traefik.http.middlewares.ai-strip.stripprefix.prefixes: "/ai"
+      # The console SPA emits root-relative URLs for its own assets, API and
+      # OAuth callback. Route only those paths to New API; Frappe keeps every
+      # /api/method (and /api/v2/method) endpoint, including OIDC SSO.
+      traefik.http.routers.suite-ai-assets.rule: "Host(`desk.hackabi.com`) && (PathPrefix(`/static`) || Path(`/logo.png`) || PathPrefix(`/oauth`) || (PathPrefix(`/api`) && !PathPrefix(`/api/method`) && !PathPrefix(`/api/v2/method`)))"
+      traefik.http.routers.suite-ai-assets.entrypoints: "websecure"
+      traefik.http.routers.suite-ai-assets.tls.certresolver: "main-resolver"
+      traefik.http.routers.suite-ai-assets.priority: "55"
+      traefik.http.routers.suite-ai-assets.service: "ai-proxy"
+      traefik.http.routers.suite-ai-root.rule: "Host(`desk.hackabi.com`) && PathRegexp(`^/ai/?$$`)"
+      traefik.http.routers.suite-ai-root.entrypoints: "websecure"
+      traefik.http.routers.suite-ai-root.tls.certresolver: "main-resolver"
+      traefik.http.routers.suite-ai-root.priority: "60"
+      traefik.http.routers.suite-ai-root.service: "ai-proxy"
+      traefik.http.routers.suite-ai-root.middlewares: "ai-root"
+      traefik.http.middlewares.ai-root.replacepathregex.regex: "^/ai/?$$"
+      traefik.http.middlewares.ai-root.replacepathregex.replacement: "/"
+      traefik.http.services.suite-ai.loadbalancer.server.port: "3000"
+    networks:
+      - frappe_default
+    volumes:
+      - ./newapi-data:/data
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3000/api/status"]
+      interval: 30s
+      timeout: 10s
+      retries: 10
+      start_period: 60s
+
+  # Rewrites the pinned SPA's responses so the console works under /ai/.
+  ai-proxy:
+    restart: unless-stopped
+    image: nginx:alpine
+    container_name: suite-ai-proxy-1
+    networks:
+      - frappe_default
+    volumes:
+      - ./ai-proxy.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      - newapi
+    labels:
+      traefik.enable: "true"
+      traefik.http.services.ai-proxy.loadbalancer.server.port: "8080"
+
+volumes:
+  newapi-db:
+
+networks:
+  frappe_default:
+    external: true

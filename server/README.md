@@ -83,7 +83,12 @@ here an admin can:
   and mailbox size in MB (Stalwart `maxDiskQuota`, translated to bytes);
 - reset a password, promote or demote another admin, disable or delete an
   account (a deleted account takes its mailbox, Drive settings, access row
-  and connected mail with it).
+  and connected mail with it);
+- see the deployment state of the service-backed app - **Sign** at `/sign` -
+  and open it from the console. It is a pinned upstream service, listed in the
+  apps dashboard and in every account's Apps switches like the suite-native
+  apps. See
+  `scripts/bench/README.md` for the install and the site-config keys.
 
 `Administrator` is listed but cannot be edited or deleted, and the console
 refuses to remove the last remaining admin, so nobody can lock the desk out.

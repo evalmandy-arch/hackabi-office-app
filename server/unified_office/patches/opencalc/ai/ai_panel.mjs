@@ -163,6 +163,16 @@ export function mountAssistant(adapter) {
   installCatalogue();
   installStyleSheet();
 
+  // The Suite host draws the one AI drawer. Keep the engine's own write path
+  // (one undo step) but hand it to the host over postMessage; the dock CSS is
+  // hidden so there is never a second AI UI on screen.
+  globalThis.__suiteAiWrite = Object.freeze({
+    insert: (text) => Promise.resolve(adapter.insert(text)),
+    replace: (text) => adapter.replace
+      ? Promise.resolve(adapter.replace(text))
+      : Promise.resolve({ ok: false, message: "Replacing is not available here." }),
+  });
+
   let providers = null;
   let settingsDialog = null;
   let controller = null;
@@ -223,11 +233,14 @@ export function mountAssistant(adapter) {
       byokAllowed: allowed,
       onChange: () => reflectNote(),
     });
+    reflectNote();
     return providers;
   }
 
   function reflectNote() {
-    const configured = !!loadAiSettings()?.baseUrl;
+    // In a Suite frame the host lends the model and BYOK is deliberately off,
+    // so localStorage is not the readiness signal any more.
+    const configured = !!providers?.available?.();
     note.textContent = configured
       ? (t("ai.panel.ready") || "")
       : (t("aiProvider.none") || "No AI provider is configured yet.");
@@ -269,13 +282,15 @@ export function mountAssistant(adapter) {
     const question = input.value.trim();
     if (!question || busy) return;
     ensureProviders();
-    const stored = loadAiSettings();
-    if (!stored?.baseUrl || !stored?.model) {
+    if (!providers.available()) {
       settings.hidden = false;
       settingsDialog.open();
       reflectNote();
       return;
     }
+    // An empty object is fine: a host provider ignores the endpoint/model and
+    // resolves credentials on the Suite side.
+    const stored = loadAiSettings() || {};
     busy = true;
     send.disabled = true;
     stop.hidden = false;

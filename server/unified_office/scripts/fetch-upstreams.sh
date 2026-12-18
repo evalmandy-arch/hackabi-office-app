@@ -2,7 +2,7 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PROFILE="${1:-all}"
-case "$PROFILE" in all|core|office|signing|desktop|ai|canvas|reference) ;; *) echo "Usage: $0 {all|core|office|signing|desktop|ai|canvas|reference}" >&2; exit 2 ;; esac
+case "$PROFILE" in all|core|office|signing|service|desktop|ai|canvas|reference) ;; *) echo "Usage: $0 {all|core|office|signing|service|desktop|ai|canvas|reference}" >&2; exit 2 ;; esac
 python3 - "$ROOT" "$PROFILE" <<'PYCODE'
 import json, subprocess, sys
 from pathlib import Path
@@ -12,7 +12,7 @@ lock = json.loads((root / 'upstreams/upstreams.lock.json').read_text())
 profiles = {
  'frappe-suite':'core','frappe-ui':'core','umo-editor':'office','univer-oss-reference':'reference',
  'blocksuite':'canvas','affine-reference':'reference','casual-docs':'office','casual-sheets':'office',
- 'casual-slides':'office','opendoc':'office','opencalc':'office','openpresent':'office','openseal':'signing',
+ 'casual-slides':'office','opendoc':'office','opencalc':'office','openpresent':'office','openseal':'signing','signudoc':'service',
  'genoffice':'ai','casual-desktop':'desktop','casual-core':'office','casual-collab-docs':'office',
  'casual-collab-sheets-slides':'office','casual-design-book':'office','casual-univer-sheets':'office','casual-univer-slides':'office','pyhanko-verifier':'signing'
 }

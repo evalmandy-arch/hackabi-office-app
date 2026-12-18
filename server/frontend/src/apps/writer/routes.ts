@@ -21,27 +21,28 @@ export const routes: RouteRecordRaw[] = [
       {
         path: '',
         name: 'writer-home',
-        // The Writer index is the Word files you already have in Drive, not a
-        // separate list of Writer documents. Opening one goes to OpenDoc.
-        component: () => import('@/apps/drive/pages/OfficeHome.vue'),
-        props: { kind: 'word', title: 'Writer' },
+        // The index is a Suite Open page backed by Drive. The engine mounts
+        // only on a document route, so no boot page can show through it.
+        component: () => import('@/apps/writer/pages/WriterHome.vue'),
       },
       {
+        // The native Writer Document editor is gone. Old links keep working by
+        // opening the same Drive file in OpenDoc instead.
         path: 'w/:id/:slug?',
-        name: 'writer-document',
-        component: () => import('@/apps/writer/pages/Document.vue'),
-        props: true,
-        meta: { documentPage: true, allowGuest: true },
+        redirect: (route) => ({
+          name: 'writer-docx',
+          params: { id: route.params.id, slug: route.params.slug },
+          query: route.query,
+        }),
       },
       {
-        // DOCX files opened with the OpenDoc engine (owned Rust/WASM static
-        // site + host-I/O bridge). Kept as its own route while we verify the
-        // engine against the compatibility corpus.
+        // DOCX files opened with the OpenDoc engine over the shared
+        // `suiteOffice` transport (same as Present).
         path: 'docx/:id/:slug?',
         name: 'writer-docx',
-        component: () => import('@/apps/writer/pages/OpenDocDocument.vue'),
+        component: () => import('@/apps/writer/pages/OpenDocDocumentOffice.vue'),
         props: true,
-        meta: { documentPage: true },
+        meta: { documentPage: true, allowGuest: true },
       },
     ],
   },

@@ -8,8 +8,11 @@ no_cache = 1
 APK_FILES = (
     # (public file, context key for the date the page prints)
     ("HomeOffice-debug.apk", "updated"),
-    ("HomeOffice-Desk.apk", "desk_updated"),
 )
+
+# Keep in step with mobile/android/app/build.gradle so a phone can tell which
+# build it has and whether it points at the single site.
+OFFICE_VERSION = "1.15 (build 16)"
 
 
 def _stamp(path: str) -> str:
@@ -24,6 +27,7 @@ def get_context(context):
     from suite import __version__
 
     context.version = __version__ or "latest"
+    context.office_version = OFFICE_VERSION
     context.title = "Download Home Office for Android"
 
     for name, key in APK_FILES:

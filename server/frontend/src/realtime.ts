@@ -23,8 +23,8 @@ const socketUrl = () => {
 
 /**
  * One way to reach the site's socket.io server, shared by every app's socket
- * module — they each keep their own options (meet insists on websocket-first,
- * for one), but the URL arithmetic lives once.
+ * module — they each keep their own options (meet opens with polling first so
+ * mobile networks can establish a session), but the URL arithmetic lives once.
  */
 export function createSiteSocket(options: Parameters<typeof io>[1] = {}): Socket {
 	ensureSuiteSocket()

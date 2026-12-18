@@ -1,5 +1,5 @@
 import calendarLogo from '@/assets/app-logos/calendar.svg'
-import converterLogo from '@/assets/app-logos/converter.svg'
+import pdfLogo from '@/assets/app-logos/pdf.svg'
 import driveLogo from '@/assets/app-logos/drive.svg'
 import mailLogo from '@/assets/app-logos/mail.svg'
 import meetLogo from '@/assets/app-logos/meet.png'
@@ -9,7 +9,7 @@ import writerLogo from '@/assets/app-logos/writer.png'
 
 const APP_LOGOS: Record<string, string> = {
   Calendar: calendarLogo,
-  Converter: converterLogo,
+  PDF: pdfLogo,
   Drive: driveLogo,
   Mail: mailLogo,
   Meet: meetLogo,

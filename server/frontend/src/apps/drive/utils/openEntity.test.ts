@@ -21,7 +21,7 @@ vi.mock('@/apps/drive/data/currentFolder', () => ({ currentFolder: { value: null
 vi.mock('@/apps/drive/emitter', () => ({ default: { emit: vi.fn(), on: vi.fn() } }))
 vi.mock('@/apps/drive/utils/toasts.js', () => ({ toast: vi.fn() }))
 vi.mock('idb-keyval', () => ({ set: vi.fn() }))
-vi.mock('frappe-ui', () => ({ useFileUpload: () => ({}), toast: vi.fn() }))
+vi.mock('frappe-ui', () => ({ useFileUpload: () => ({}), toast: vi.fn(), call: vi.fn() }))
 
 import { openEntity, folderRoute } from './files'
 
@@ -50,7 +50,7 @@ describe('openEntity', () => {
     })
   })
 
-  it('opens a native presentation by its content docname', () => {
+  it('opens a presentation in OpenPresent by its Drive file name', () => {
     openEntity(
       entity({
         file_type: 'Presentation',
@@ -60,8 +60,8 @@ describe('openEntity', () => {
       })
     )
     expect(mocks.routerPush).toHaveBeenCalledWith({
-      name: 'slides-editor',
-      params: { presentationId: 'pres-9' },
+      name: 'slides-open-present',
+      params: { id: 'file-1' },
     })
   })
 
@@ -79,7 +79,7 @@ describe('openEntity', () => {
     })
   })
 
-  it('opens a native sheet by its content docname', () => {
+  it('opens a sheet in OpenCalc by its Drive file name', () => {
     openEntity(
       entity({
         file_type: 'Spreadsheet',
@@ -88,8 +88,8 @@ describe('openEntity', () => {
       })
     )
     expect(mocks.routerPush).toHaveBeenCalledWith({
-      name: 'sheets-editor',
-      params: { id: 'sheet-4' },
+      name: 'sheets-open-calc',
+      params: { id: 'file-1' },
     })
   })
 
@@ -110,7 +110,7 @@ describe('openEntity', () => {
       })
     )
     expect(mocks.routerPush).toHaveBeenCalledWith({
-      name: 'writer-document',
+      name: 'writer-docx',
       params: { id: 'file-1' },
     })
   })
