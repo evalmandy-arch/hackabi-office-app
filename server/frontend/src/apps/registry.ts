@@ -18,6 +18,7 @@ import settingsLogo from '@/assets/app-logos/settings.svg'
 import teamsLogo from '@/assets/app-logos/teams.svg'
 import formsLogo from '@/assets/app-logos/forms.svg'
 import { appEnabledByTenant } from '@/boot/tenantConfig'
+import { flowEnabled } from '@/apps/flow/availability'
 import { appUrl } from '@/utils/runtimeConfig'
 import sheetsLogo from '@/assets/app-logos/sheets.svg'
 import slidesLogo from '@/assets/app-logos/slides.svg'
@@ -28,6 +29,7 @@ import writerLogo from '@/assets/app-logos/writer.svg'
 import pdfLogo from '@/assets/app-logos/pdf.svg'
 import aiLogo from '@/assets/app-logos/ai.svg'
 import signLogo from '@/assets/app-logos/sign.svg'
+import flowLogo from '@/assets/app-logos/flow.svg'
 import bookingLogo from '@/assets/app-logos/booking.svg'
 import { jmapUser, systemUser } from '@/boot/session'
 import { appEnabled, isDeskAdmin } from '@/apps/admin/access'
@@ -101,6 +103,10 @@ export const SUITE_EXTERNAL_APPS: SuiteApp[] = [
       { id: 'teams', name: 'Teams', prefix: '/g', href: '/g', logo: teamsLogo },
     { id: 'raven', name: 'Chat', prefix: '/raven', href: '/raven', logo: ravenLogo },
   { id: 'sign', name: 'Sign', prefix: '/sign', href: '/sign?auto=1', logo: signLogo },
+  // Assistant. Shown only when the tenant's enabled_apps includes "flow"
+  // (appAvailable -> appEnabledByTenant) and the app is not closed for the
+  // account. Rendered by the server at /flow, like Teams and Chat.
+  { id: 'flow', name: 'Assistant', prefix: '/flow', href: '/flow', logo: flowLogo },
   // Booking may be deployed on its own host; that host comes from tenant
   // runtime config. The default is a same-origin path, never a fixed host.
   {
@@ -134,6 +140,8 @@ function appAccessible(appId: string): boolean {
     appEnabled(appId) &&
     // The tenant's plan/entitlements (public_config) hide apps it does not buy.
     appEnabledByTenant(appId) &&
+    // Assistant also needs Flow's own answer (it applies its role check).
+    (appId !== 'flow' || flowEnabled.value) &&
     (!adminOnly || isDeskAdmin.value)
   )
 }
