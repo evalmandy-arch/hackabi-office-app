@@ -8,10 +8,11 @@ adoption can remove them.
 
 from __future__ import annotations
 
+from urllib.parse import urlparse
+
 import frappe
 
 from ho_tenant.oauth import allowed_redirect_uris
-from suite.suite_core.tenant_context import oauth_redirect_uris
 
 CLIENT_APP_NAME = "Home Office"
 # Keys that must not describe a login client at bench level.
@@ -25,9 +26,26 @@ COMMON_OAUTH_KEYS = (
 DEFAULT_CALLBACK_PATH = "/api/method/frappe.integrations.oauth2.app_authorize"
 
 
+def tenant_domains() -> list[str]:
+    """This site's hostname plus every configured tenant domain.
+
+    The same rule as the suite's tenant context, kept here so ho_tenant does not
+    depend on the suite app.
+    """
+    current = urlparse(frappe.utils.get_url()).hostname
+    hosts = {current.lower()} if current else set()
+    for key in ("tenant_domains", "suite_tenant_domains"):
+        raw = frappe.conf.get(key) or ""
+        items = [item.strip().lower().lstrip(".") for item in str(raw).replace(",", " ").split()]
+        hosts.update(item for item in items if item and "/" not in item)
+    return sorted(hosts)
+
+
 def redirect_uris(callback_path: str = DEFAULT_CALLBACK_PATH) -> list[str]:
     """Every tenant domain's callback, with non-web schemes filtered."""
-    return allowed_redirect_uris(oauth_redirect_uris(callback_path))
+    scheme = urlparse(frappe.utils.get_url()).scheme or "https"
+    path = "/" + callback_path.lstrip("/")
+    return allowed_redirect_uris([f"{scheme}://{host}{path}" for host in tenant_domains()])
 
 
 def ensure_oauth_client(callback_path: str = DEFAULT_CALLBACK_PATH) -> str:
