@@ -346,7 +346,7 @@ oauth_two_site() {
     cd "$BENCH_DIR" || exit 1
     bench=$(bench_bin)
     SITE_B=${SITE_B:-t0second.internal}
-    BASE=http://127.0.0.1:8000
+    BASE=http://127.0.0.1:8000  # ho-host-allow: local scratch services
 
     if [ ! -d "sites/$SITE_B" ]; then
       "$bench" new-site "$SITE_B" --db-root-username "$DB_ROOT_USERNAME" \

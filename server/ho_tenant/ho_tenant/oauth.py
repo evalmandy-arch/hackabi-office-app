@@ -81,7 +81,8 @@ def verify_oauth_state(state: str, expected_domain: str, now: int | None = None)
 
 
 RAVEN_REDIRECT_FLAG = "allow_raven_redirect"
-RAVEN_SCHEME = "raven.thecommit.company"
+# The foreign Raven deep-link scheme this module filters out by default.
+RAVEN_SCHEME = "raven.thecommit.company"  # ho-host-allow: the scheme being filtered
 
 
 def raven_redirect_allowed() -> bool:
