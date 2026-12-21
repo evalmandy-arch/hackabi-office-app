@@ -89,6 +89,12 @@ jobs:
         working-directory: mobile
         run: npx cap sync android
 
+      # JUnit tests first: DiscoveryTest proves an entered origin is normalised
+      # and verified, and the build must not hide a failing test.
+      - name: Unit tests (JUnit)
+        working-directory: mobile/android
+        run: ./gradlew testDebugUnitTest --no-daemon --stacktrace
+
       - name: Build ${{ matrix.flavor }} release APK
         working-directory: mobile/android
         run: ./gradlew "${{ matrix.task }}" --no-daemon --stacktrace

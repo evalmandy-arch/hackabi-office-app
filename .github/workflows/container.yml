@@ -18,10 +18,9 @@ on:
   # digest-pinned image is only published from a release tag (or manually).
   push:
     tags: [ 'v*' ]
+  # No workflow-level path filter on the required gates: a filtered-out
+  # required check never reports, so each job decides inside instead.
   pull_request:
-    paths:
-      - 'server/**'
-      - '.github/workflows/container.yml'
   workflow_dispatch:
     inputs:
       version:
