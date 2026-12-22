@@ -201,7 +201,7 @@ jobs:
           retention-days: 90
 
       - name: Publish to android-latest
-        if: ${{ startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch' }}
+        if: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'workflow_dispatch' }}
         uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
         with:
           tag_name: android-latest
@@ -213,7 +213,7 @@ jobs:
       # Immutable companion tag: `android-latest` above is mutable by design
       # (the download page needs it), so any pinned consumer uses this one.
       - name: Publish immutable Android tag
-        if: ${{ startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch' }}
+        if: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'workflow_dispatch' }}
         uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
         with:
           tag_name: android-v${{ steps.verify.outputs.version_name }}-${{ steps.verify.outputs.version_code }}-sha-${{ github.sha }}
@@ -225,14 +225,14 @@ jobs:
       # `app-debug.apk` was the legacy shell's asset. Leaving it in the release
       # would let anyone with the release URL download the build these replace.
       - name: Retire the legacy asset
-        if: (startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch') && matrix.flavor == 'office'
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && matrix.flavor == 'office'
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release delete-asset android-latest app-debug.apk --yes || true
 
   # The only required check: every gate reports, skipped counts as ok.
-  mobile-gate:
-    name: mobile-gate
+  gate:
+    name: gate
     if: always()
     needs: [changes, apk]
     runs-on: ubuntu-latest
