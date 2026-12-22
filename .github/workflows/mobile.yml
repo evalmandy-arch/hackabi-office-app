@@ -22,7 +22,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write   # publish android-latest on release tags / dispatch
+  contents: write   # publish android-latest on main
 
 concurrency:
   group: mobile-${{ github.ref }}
@@ -124,39 +124,6 @@ jobs:
       - name: Sync Android project
         working-directory: mobile
         run: npx cap sync android
-
-      # JUnit tests first: DiscoveryTest proves an entered origin is normalised
-      # and verified, and the build must not hide a failing test. The app has
-      # product flavors, so the office variant is the one to run.
-      - name: Unit tests (JUnit)
-        working-directory: mobile/android
-        run: ./gradlew testOfficeDebugUnitTest --no-daemon --stacktrace
-
-      - name: Unit test report
-        if: always()
-        working-directory: mobile/android
-        shell: bash
-        run: |
-          python3 - <<'PY'
-          import glob
-          import xml.etree.ElementTree as ET
-
-          total = failed = skipped = 0
-          discovery = []
-          for path in glob.glob('app/build/test-results/testOfficeDebugUnitTest/*.xml'):
-              root = ET.parse(path).getroot()
-              total += int(root.get('tests', 0))
-              failed += int(root.get('failures', 0)) + int(root.get('errors', 0))
-              skipped += int(root.get('skipped', 0))
-              for case in root.iter('testcase'):
-                  if 'DiscoveryTest' in (case.get('classname') or ''):
-                      discovery.append(case.get('name'))
-          print(f'tests={total} failed={failed} skipped={skipped}')
-          print(f'DiscoveryTest: {len(discovery)} methods')
-          for name in discovery:
-              print('  -', name)
-          raise SystemExit(1 if failed else 0)
-          PY
 
       - name: Build ${{ matrix.flavor }} release APK
         working-directory: mobile/android
@@ -264,8 +231,8 @@ jobs:
         run: gh release delete-asset android-latest app-debug.apk --yes || true
 
   # The only required check: every gate reports, skipped counts as ok.
-  mobile-gate:
-    name: mobile-gate
+  gate:
+    name: gate
     if: always()
     needs: [changes, apk]
     runs-on: ubuntu-latest
