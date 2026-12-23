@@ -242,8 +242,8 @@ jobs:
           echo "release: $tag"
 
   # The only required check: every gate reports, skipped counts as ok.
-  gate:
-    name: gate
+  spa-gate:
+    name: spa-gate
     if: always()
     needs: [changes, spa]
     runs-on: ubuntu-latest
