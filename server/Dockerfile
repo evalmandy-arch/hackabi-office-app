@@ -114,6 +114,14 @@ RUN SP=$(/home/frappe/frappe-bench/env/bin/python -c "import site; print(site.ge
 COPY image_setup.py /tmp/image_setup.py
 RUN /home/frappe/frappe-bench/env/bin/python /tmp/image_setup.py && rm -f /tmp/image_setup.py
 
+# Assets must match the code in this image (base Frappe + suite sources).
+# The frontend container serves its own /assets, so assets built only at
+# runtime would diverge from the manifest the site uses (broken CSS).
+USER frappe
+RUN --mount=type=cache,target=/home/frappe/.cache/yarn,sharing=locked,uid=1000,gid=0 \
+    bench build
+USER root
+
 # Fail the build instead of publishing a broken image.
 COPY check.py /tmp/check.py
 RUN /home/frappe/frappe-bench/env/bin/python /tmp/check.py && rm -f /tmp/check.py
