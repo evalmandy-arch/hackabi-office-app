@@ -1,0 +1,502 @@
+diff --git a/webapp/src/editor_file_page.mjs b/webapp/src/editor_file_page.mjs
+index 79ddcb5..42167c0 100644
+--- a/webapp/src/editor_file_page.mjs
++++ b/webapp/src/editor_file_page.mjs
+@@ -59,8 +59,8 @@ export function createFilePage(ed) {
+     { pane: "new", icon: "description", label: "New" },
+     { command: "file.open", icon: "folder_open", label: "Open" },
+     { pane: "properties", icon: "info", label: "Info" },
++    // PDF export is one of the Save As formats, so it has no second rail row.
+     { pane: "export", icon: "save", label: "Save As" },
+-    { pane: "pdf", icon: "picture_as_pdf", label: "Export" },
+     { command: "file.print", icon: "print" },
+     { command: "collab.share", icon: "person_add" },
+     // Present calls this destination Options; the pane is still the engine's
+diff --git a/webapp/src/icon_harmonise.mjs b/webapp/src/icon_harmonise.mjs
+index ffd9509..5730479 100644
+--- a/webapp/src/icon_harmonise.mjs
++++ b/webapp/src/icon_harmonise.mjs
+@@ -1,216 +1,267 @@
+-/**
+- * Present's icon set for OpenDoc's chrome (0021).
+- *
+- * OpenDoc paints Material Symbols ligatures; OpenPresent paints the Fluent
+- * sprite in `icons.fluent.svg`. Same sizes and weights are not enough: the
+- * glyphs themselves have to be the same for the three editors to read as one
+- * product. This module swaps every chrome glyph for its Fluent counterpart and
+- * keeps the original aria/title on the button that owns it. The sprite is
+- * fetched from this build's own directory, so there is no network dependency
+- * beyond the editor itself; if it fails, the Material glyphs stay put.
+- */
+-const ICONS = {
+-  "accessibility_new": "accessibility_checkmark",
+-  "add": "add",
+-  "add_box": "document_add",
+-  "add_column_left": "table_insert_column",
+-  "add_column_right": "table_insert_column",
+-  "add_comment": "comment",
+-  "add_link": "link_square",
+-  "add_row_above": "table_insert_row",
+-  "add_row_below": "table_insert_row",
+-  "arrow_back": "arrow_previous",
+-  "arrow_downward": "arrow_down",
+-  "arrow_drop_down": "chevron_down",
+-  "arrow_upward": "chevron_up",
+-  "auto_awesome": "sparkle",
+-  "auto_fix_high": "sparkle",
+-  "auto_stories": "book_open",
+-  "bar_chart": "data_bar_horizontal",
+-  "bookmark": "book_open",
+-  "border_all": "border_all",
+-  "border_outer": "border_outside",
+-  "border_style": "border_all",
+-  "branding_watermark": "document",
+-  "calendar_today": "document",
+-  "cell_merge": "table_cells_merge",
+-  "check": "checkmark",
+-  "check_box": "checkmark",
+-  "check_circle": "checkmark",
+-  "checklist": "checkmark",
+-  "close": "dismiss",
+-  "closed_caption": "closed_caption",
+-  "content_copy": "copy",
+-  "content_cut": "cut",
+-  "content_paste": "clipboard_paste",
+-  "crop_landscape": "image",
+-  "crop_portrait": "image",
+-  "data_object": "table",
+-  "delete": "dismiss",
+-  "difference": "text_edit_style",
+-  "done_all": "checkmark",
+-  "draft": "document",
+-  "draw": "ink_stroke",
+-  "edit": "edit",
+-  "expand_circle_down": "chevron_down",
+-  "extension": "apps_add_in",
+-  "find_replace": "search",
+-  "fit_page": "document_one_page",
+-  "fit_width": "text_wrap",
+-  "flip_to_back": "position_backward",
+-  "flip_to_front": "position_forward",
+-  "format_align_center": "text_align_center",
+-  "format_align_justify": "text_align_justify",
+-  "format_align_left": "text_align_left",
+-  "format_align_right": "text_align_right",
+-  "format_clear": "text_clear_formatting",
+-  "format_color_fill": "color_fill",
+-  "format_indent_decrease": "text_indent_decrease",
+-  "format_indent_increase": "text_indent_increase",
+-  "format_line_spacing": "text_line_spacing",
+-  "format_list_bulleted": "text_bullet_list_ltr",
+-  "format_list_numbered": "text_number_list_ltr",
+-  "format_paint": "paint_brush",
+-  "format_paragraph": "document",
+-  "format_quote": "text_edit_style",
+-  "format_size": "text_font_size",
+-  "functions": "math_symbols",
+-  "grading": "text_proofing_tools",
+-  "grid_on": "grid",
+-  "height": "table_resize_row",
+-  "history": "history",
+-  "horizontal_split": "table_insert_column",
+-  "image": "image",
+-  "import_contacts": "book_open",
+-  "indeterminate_check_box": "checkmark",
+-  "info": "info",
+-  "insert_page_break": "document_page_break",
+-  "interests": "sparkle",
+-  "keyboard_arrow_down": "chevron_down",
+-  "keyboard_arrow_up": "chevron_up",
+-  "language": "local_language",
+-  "legend_toggle": "grid_dots",
+-  "link": "link",
+-  "lock": "lock_closed",
+-  "looks_one": "number_symbol",
+-  "low_priority": "asterisk",
+-  "manage_accounts": "people_team",
+-  "match_word": "text_proofing_tools",
+-  "menu": "more_horizontal",
+-  "menu_book": "book_open",
+-  "mood": "person_feedback",
+-  "more_horiz": "more_horizontal",
+-  "my_location": "cursor",
+-  "navigate_before": "chevron_left",
+-  "navigate_next": "chevron_right",
+-  "notes": "document",
+-  "open_in_full": "arrow_maximize",
+-  "open_with": "cursor",
+-  "palette": "color_fill",
+-  "photo_library": "image",
+-  "playlist_add": "add",
+-  "playlist_remove": "subtract",
+-  "preview": "eye",
+-  "rate_review": "person_feedback",
+-  "redo": "arrow_redo",
+-  "refresh": "arrow_clockwise",
+-  "remove": "dismiss",
+-  "remove_done": "dismiss",
+-  "restart_alt": "arrow_reset",
+-  "rotate_right": "arrow_rotate_clockwise",
+-  "save": "save",
+-  "search": "search",
+-  "select_all": "select_object",
+-  "settings": "settings",
+-  "shield_person": "shield",
+-  "sort_by_alpha": "text_sort_ascending",
+-  "space_bar": "text_wrap",
+-  "spellcheck": "text_proofing_tools",
+-  "splitscreen": "layout_row_two_split_top",
+-  "stay_current_portrait": "document_one_page",
+-  "straighten": "ruler",
+-  "subscript": "text_subscript",
+-  "superscript": "text_superscript",
+-  "swap_calls": "arrow_clockwise",
+-  "table_chart": "table",
+-  "table_rows": "table",
+-  "table_view": "table",
+-  "tag": "document",
+-  "text_fields": "textbox",
+-  "text_rotate_vertical": "text_direction_rotate_270_right",
+-  "text_rotation_angleup": "text_direction_rotate_270_right",
+-  "text_rotation_none": "text_direction_rotate_270_right",
+-  "toc": "book_letter",
+-  "track_changes": "edit",
+-  "translate": "local_language",
+-  "tune": "settings",
+-  "undo": "arrow_undo",
+-  "vertical_align_bottom": "align_bottom",
+-  "vertical_align_top": "align_top",
+-  "view_column": "table",
+-  "view_week": "table",
+-  "visibility": "eye",
+-  "workspaces": "grid",
+-  "workspaces_outline": "grid",
+-  "wrap_text": "text_wrap"
+-};
+-
+-const NS = "http://www.w3.org/2000/svg";
+-let sprite = null;
+-let observer = null;
+-
+-function convert(root = document) {
+-  if (!sprite) return 0;
+-  let count = 0;
+-  for (const glyph of [...root.querySelectorAll(".ms")]) {
+-    // Three chrome glyphs are rewritten by their own owner after boot: the
+-    // document-state pill, a fold chevron and the ribbon-collapse toggle.
+-    // Replacing those would break `querySelector(".ms").textContent = ...`.
+-    if (glyph.closest("#documentState, .fold-body-chevron, #ribbonViewToggle")) continue;
+-    const name = (glyph.textContent || "").trim();
+-    const id = ICONS[name];
+-    if (!id) continue;
+-    const icon = document.createElementNS(NS, "svg");
+-    icon.setAttribute("class", "rb-ico");
+-    icon.setAttribute("viewBox", "0 0 20 20");
+-    icon.setAttribute("aria-hidden", "true");
+-    const use = document.createElementNS(NS, "use");
+-    use.setAttribute("href", `#fi-${id}`);
+-    icon.appendChild(use);
+-    glyph.replaceWith(icon);
+-    count += 1;
+-  }
+-  return count;
+-}
+-
+-function watch() {
+-  if (observer) return;
+-  observer = new MutationObserver(() => {
+-    if (!observer) return;
+-    observer.disconnect();
+-    convert();
+-    observer.observe(document.body, { childList: true, subtree: true });
+-  });
+-  observer.observe(document.body, { childList: true, subtree: true });
+-}
+-
+-export async function harmoniseIcons() {
+-  if (sprite) return convert();
+-  try {
+-    const response = await fetch("./icons.fluent.svg");
+-    if (!response.ok) return 0;
+-    const parsed = new DOMParser().parseFromString(await response.text(), "image/svg+xml");
+-    const holder = document.createElement("div");
+-    holder.appendChild(document.importNode(parsed.documentElement, true));
+-    sprite = holder.firstElementChild;
+-    document.body.appendChild(sprite);
+-    sprite.style.cssText = "position:absolute;width:0;height:0;overflow:hidden";
+-    sprite.setAttribute("aria-hidden", "true");
+-    const n = convert();
+-    watch();
+-    return n;
+-  } catch {
+-    sprite = null;
+-    return 0;
+-  }
+-}
++/**
++ * Present's icon set for OpenDoc's chrome (0021).
++ *
++ * OpenDoc paints Material Symbols ligatures; OpenPresent paints the Fluent
++ * sprite in `icons.fluent.svg`. Same sizes and weights are not enough: the
++ * glyphs themselves have to be the same for the three editors to read as one
++ * product. This module swaps every chrome glyph for its Fluent counterpart and
++ * keeps the original aria/title on the button that owns it. The sprite is
++ * fetched from this build's own directory, so there is no network dependency
++ * beyond the editor itself; if it fails, the Material glyphs stay put.
++ */
++const ICONS = {
++  "accept": "checkmark",
++  "accessibility_new": "accessibility_checkmark",
++  "add": "add",
++  "add_box": "document_add",
++  "add_column_left": "table_insert_column",
++  "add_column_right": "table_insert_column",
++  "add_comment": "comment",
++  "add_link": "link_square",
++  "add_row_above": "table_insert_row",
++  "add_row_below": "table_insert_row",
++  "arrow_back": "arrow_previous",
++  "arrow_downward": "arrow_down",
++  "arrow_drop_down": "chevron_down",
++  "arrow_drop_down_circle": "chevron_down",
++  "arrow_forward": "arrow_next",
++  "arrow_upward": "chevron_up",
++  "article": "document",
++  "auto_awesome": "sparkle",
++  "auto_fix_high": "sparkle",
++  "auto_stories": "book_open",
++  "bar_chart": "data_bar_horizontal",
++  "book": "book_open",
++  "bookmark": "book_open",
++  "border_all": "border_all",
++  "border_outer": "border_outside",
++  "border_style": "border_all",
++  "branding_watermark": "document",
++  "calendar_today": "document",
++  "cell_merge": "table_cells_merge",
++  "chat_bubble_outline": "comment",
++  "check": "checkmark",
++  "check_box": "checkmark",
++  "check_circle": "checkmark",
++  "checklist": "checkmark",
++  "chevron_right": "chevron_right",
++  "close": "dismiss",
++  "closed_caption": "closed_caption",
++  "code": "code",
++  "comment": "comment",
++  "content_copy": "copy",
++  "content_cut": "cut",
++  "content_paste": "clipboard_paste",
++  "crop": "image",
++  "crop_landscape": "image",
++  "crop_portrait": "image",
++  "cut": "cut",
++  "data_object": "table",
++  "delete": "dismiss",
++  "description": "document",
++  "difference": "text_edit_style",
++  "done_all": "checkmark",
++  "download": "arrow_download",
++  "download_done": "arrow_download",
++  "draft": "document",
++  "draw": "ink_stroke",
++  "edit": "edit",
++  "event": "document",
++  "event_note": "document",
++  "expand_circle_down": "chevron_down",
++  "extension": "apps_add_in",
++  "file_copy": "copy",
++  "find_replace": "search",
++  "fit_page": "document_one_page",
++  "fit_width": "text_wrap",
++  "flip_to_back": "position_backward",
++  "flip_to_front": "position_forward",
++  "folder_open": "folder_open",
++  "format": "text_font",
++  "format_align_center": "text_align_center",
++  "format_align_justify": "text_align_justify",
++  "format_align_left": "text_align_left",
++  "format_align_right": "text_align_right",
++  "format_bold": "text_bold",
++  "format_clear": "text_clear_formatting",
++  "format_color_fill": "color_fill",
++  "format_color_text": "text_color",
++  "format_image_left": "image",
++  "format_indent_decrease": "text_indent_decrease",
++  "format_indent_increase": "text_indent_increase",
++  "format_italic": "text_italic",
++  "format_line_spacing": "text_line_spacing",
++  "format_list_bulleted": "text_bullet_list_ltr",
++  "format_list_numbered": "text_number_list_ltr",
++  "format_paint": "paint_brush",
++  "format_paragraph": "document",
++  "format_quote": "text_edit_style",
++  "format_size": "text_font_size",
++  "format_underlined": "text_underline",
++  "functions": "math_symbols",
++  "grading": "text_proofing_tools",
++  "grid_on": "grid",
++  "group": "people_team",
++  "height": "table_resize_row",
++  "help": "question_circle",
++  "history": "history",
++  "horizontal_split": "table_insert_column",
++  "image": "image",
++  "image_inset": "image",
++  "import_contacts": "book_open",
++  "indeterminate_check_box": "checkmark",
++  "info": "info",
++  "ink_highlighter": "highlight",
++  "insert_page_break": "document_page_break",
++  "interests": "sparkle",
++  "keyboard_arrow_down": "chevron_down",
++  "keyboard_arrow_up": "chevron_up",
++  "lab_profile": "text_proofing_tools",
++  "language": "local_language",
++  "layers": "grid",
++  "legend_toggle": "grid_dots",
++  "link": "link",
++  "list": "text_bullet_list_ltr",
++  "lock": "lock_closed",
++  "looks_one": "number_symbol",
++  "low_priority": "asterisk",
++  "mail": "mail",
++  "manage_accounts": "people_team",
++  "match_word": "text_proofing_tools",
++  "menu": "more_horizontal",
++  "menu_book": "book_open",
++  "mood": "person_feedback",
++  "more": "more_horizontal",
++  "more_horiz": "more_horizontal",
++  "my_location": "cursor",
++  "navigate_before": "chevron_left",
++  "navigate_next": "chevron_right",
++  "notes": "document",
++  "open_in_full": "arrow_maximize",
++  "open_with": "cursor",
++  "palette": "color_fill",
++  "paragraph": "text_edit_style",
++  "person": "people",
++  "person_add": "people",
++  "photo_library": "image",
++  "picture": "image",
++  "picture_as_pdf": "document_pdf",
++  "playlist_add": "add",
++  "playlist_remove": "subtract",
++  "position": "cursor",
++  "preview": "eye",
++  "print": "print",
++  "rate_review": "person_feedback",
++  "redo": "arrow_redo",
++  "refresh": "arrow_clockwise",
++  "reject": "dismiss",
++  "remove": "dismiss",
++  "remove_done": "dismiss",
++  "restart_alt": "arrow_reset",
++  "rotate": "arrow_rotate_clockwise",
++  "rotate_right": "arrow_rotate_clockwise",
++  "save": "save",
++  "schedule": "timer",
++  "search": "search",
++  "select_all": "select_object",
++  "settings": "settings",
++  "shield_person": "shield",
++  "short_text": "text_font",
++  "sort_by_alpha": "text_sort_ascending",
++  "space_bar": "text_wrap",
++  "spellcheck": "text_proofing_tools",
++  "splitscreen": "layout_row_two_split_top",
++  "stay_current_portrait": "document_one_page",
++  "straighten": "ruler",
++  "subject": "document",
++  "subscript": "text_subscript",
++  "superscript": "text_superscript",
++  "swap_calls": "arrow_clockwise",
++  "table_chart": "table",
++  "table_rows": "table",
++  "table_view": "table",
++  "tag": "document",
++  "text": "text_font",
++  "text_fields": "textbox",
++  "text_format": "text_font",
++  "text_rotate_vertical": "text_direction_rotate_270_right",
++  "text_rotation_angleup": "text_direction_rotate_270_right",
++  "text_rotation_none": "text_direction_rotate_270_right",
++  "text_snippet": "document",
++  "texture": "color_fill",
++  "toc": "book_letter",
++  "track_changes": "edit",
++  "translate": "local_language",
++  "tune": "settings",
++  "undo": "arrow_undo",
++  "vertical_align_bottom": "align_bottom",
++  "vertical_align_top": "align_top",
++  "view_column": "table",
++  "view_week": "table",
++  "visibility": "eye",
++  "warning": "error_circle",
++  "workspaces": "grid",
++  "workspaces_outline": "grid",
++  "wrap": "text_wrap",
++  "wrap_text": "text_wrap"
++};
++
++const NS = "http://www.w3.org/2000/svg";
++let sprite = null;
++let observer = null;
++
++function convert(root = document) {
++  if (!sprite) return 0;
++  let count = 0;
++  for (const glyph of [...root.querySelectorAll(".ms")]) {
++    // Three chrome glyphs are rewritten by their own owner after boot: the
++    // document-state pill, a fold chevron and the ribbon-collapse toggle.
++    // Replacing those would break `querySelector(".ms").textContent = ...`.
++    if (glyph.closest("#documentState, .fold-body-chevron, #ribbonViewToggle")) continue;
++    const name = (glyph.textContent || "").trim();
++    const id = ICONS[name];
++    if (!id) continue;
++    const icon = document.createElementNS(NS, "svg");
++    icon.setAttribute("class", "rb-ico");
++    icon.setAttribute("viewBox", "0 0 20 20");
++    icon.setAttribute("aria-hidden", "true");
++    const use = document.createElementNS(NS, "use");
++    use.setAttribute("href", `#fi-${id}`);
++    icon.appendChild(use);
++    glyph.replaceWith(icon);
++    count += 1;
++  }
++  return count;
++}
++
++function watch() {
++  if (observer) return;
++  observer = new MutationObserver(() => {
++    if (!observer) return;
++    observer.disconnect();
++    convert();
++    observer.observe(document.body, { childList: true, subtree: true });
++  });
++  observer.observe(document.body, { childList: true, subtree: true });
++}
++
++export async function harmoniseIcons() {
++  if (sprite) return convert();
++  try {
++    const response = await fetch("./icons.fluent.svg");
++    if (!response.ok) return 0;
++    const parsed = new DOMParser().parseFromString(await response.text(), "image/svg+xml");
++    const holder = document.createElement("div");
++    holder.appendChild(document.importNode(parsed.documentElement, true));
++    sprite = holder.firstElementChild;
++    document.body.appendChild(sprite);
++    sprite.style.cssText = "position:absolute;width:0;height:0;overflow:hidden";
++    sprite.setAttribute("aria-hidden", "true");
++    const n = convert();
++    watch();
++    return n;
++  } catch {
++    sprite = null;
++    return 0;
++  }
++}

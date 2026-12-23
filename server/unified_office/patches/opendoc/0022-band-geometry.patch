@@ -1,0 +1,40 @@
+diff --git a/webapp/src/suite.css b/webapp/src/suite.css
+index 8e56443..c3b968f 100644
+--- a/webapp/src/suite.css
++++ b/webapp/src/suite.css
+@@ -545,3 +545,35 @@ select {
+ .font-menu-item {
+   padding: 0.375rem 0.5rem;
+ }
++
++/* ---- Ribbon band geometry (0022) ------------------------------------------ */
++/* Measured against Present at 912x626. Its band panel is inset 9px, 894px
++   wide and 100px tall, with a 90px group, a 24px small control, and the
++   caption at 17px on the last line. Port those numbers onto Doc's markup so
++   controls land on the same pixels. The full-window File page keeps its own
++   geometry (it is not a band). */
++.ribbon-panel:not(.file-page) {
++  margin: 0 0.5625rem;
++  padding: 0.4375rem 0.25rem 0.1875rem;
++  min-height: 6.25rem;
++}
++.ribbon-panel:not(.file-page) .rgroup {
++  min-height: 5.375rem;
++  padding: 0 0.25rem;
++}
++.ribbon-panel:not(.file-page) .rgroup-label {
++  height: 1.0625rem;
++  line-height: 1.0625rem;
++  margin-top: 0.25rem;
++}
++.ribbon-panel:not(.file-page) .fmt:not(.fmt-big) {
++  padding: 0 0.25rem;
++}
++.ribbon-panel:not(.file-page) .fmt-big {
++  padding: 0.375rem 0.1875rem 0.125rem;
++}
++
++/* Present's File pane has more breathing room than Doc's old 24/32. */
++#filePageDetail {
++  padding: 2.25rem 3.5rem;
++}

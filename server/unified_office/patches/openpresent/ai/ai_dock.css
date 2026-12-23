@@ -196,3 +196,8 @@
 /* `display: contents` for the form wrapper, as a class: an inline `style=`
    assignment from script would be blocked by the same CSP. */
 .casual-ai-contents { display: contents; }
+
+/* The Suite host draws the one AI drawer; this engine keeps only its write
+   path, exposed to the host by ai_panel.mjs. */
+.casual-ai-rail,
+.casual-ai-dock { display: none !important; }

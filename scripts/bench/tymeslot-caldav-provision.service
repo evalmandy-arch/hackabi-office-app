@@ -1,0 +1,6 @@
+[Unit]
+Description=Provision Tymeslot CalDAV integrations for Suite users
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /usr/local/bin/tymeslot-caldav-provision.py

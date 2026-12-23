@@ -1,7 +1,14 @@
 // shared by the service worker, so nothing here may import app modules
 export const MEDIA_CACHE_NAME = 'slides-media'
 export const API_CACHE_NAME = 'slides-api'
-export const ASSETS_CACHE_NAME = 'slides-assets'
+// Engine host scripts and the AI dock are patched in place at the same URL;
+// bump this name when they change so browsers do not keep the old modules for
+// the cache's full 30-day lifetime.
+export const ASSETS_CACHE_NAME = 'slides-assets-v7'
+// Any versioned asset cache that is not the current one is dropped on activate.
+// Without this, a browser that kept an old service worker keeps serving the
+// old router chunks (including the removed native editors).
+export const LEGACY_ASSET_CACHE_PATTERN = /^slides-assets(?:-v\d+)?$/
 export const SHELL_CACHE_NAME = 'slides-shell'
 export const PINNED_CACHE_NAME = 'slides-pinned'
 

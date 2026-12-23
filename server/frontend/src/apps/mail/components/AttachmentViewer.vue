@@ -31,7 +31,7 @@
 					</div>
 					<div class="shrink-0 space-x-2 sm:space-x-4">
 						<button
-							v-if="previewUrl && !fetchAttachment.loading && canPrint"
+							v-if="previewUrl && !fetchAttachment.loading && canPrint && !isPDF"
 							class="rounded-4 p-1.5 hover:bg-white/20"
 							@click="printAttachment"
 						>
@@ -69,37 +69,18 @@
 							:alt="currentAttachment?.filename"
 							class="max-h-[85vh] max-w-full object-contain"
 						/>
-						<!--
-							PDF Preview. iOS renders nothing for an <embed>ed PDF — in a PWA
-							least of all — so the mobile tree draws the pages itself with pdf.js
-							rather than sending the reader out to a browser tab.
-						-->
-						<template v-else-if="isPDF && !pdfFailed">
-							<div
-								v-if="isMobile"
-								class="relative flex h-[85vh] w-full max-w-6xl justify-center"
-							>
-								<LoaderCircle
-									v-if="!pdfLoaded"
-									class="absolute top-1/2 h-8 w-8 animate-spin"
-								/>
-								<VuePdfEmbed
-									annotation-layer
-									text-layer
-									:source="previewUrl"
-									class="h-full w-full space-y-2 overflow-auto"
-									@loaded="pdfLoaded = true"
-									@loading-failed="onPdfError"
-									@rendering-failed="onPdfError"
-								/>
-							</div>
-							<embed
-								v-else
-								:src="previewUrl"
-								type="application/pdf"
-								class="h-[85vh] w-full max-w-6xl"
+						<!-- PDFs are opened by the Suite PDF app (pdfcraft), never by a
+						     second browser-side PDF engine in Mail. -->
+						<div v-else-if="isPDF" class="flex flex-col items-center justify-center space-y-4">
+							<FileIcon class="h-16 w-16" />
+							<p class="text-sm">{{ __('This PDF opens in the Suite PDF app.') }}</p>
+							<Button
+								variant="solid"
+								:label="__('Open in PDF')"
+								:loading="openingInPdf"
+								@click="openInPdfCraft"
 							/>
-						</template>
+						</div>
 
 						<!-- Video Preview -->
 						<video
@@ -120,13 +101,7 @@
 						<!-- Unsupported Preview, and the PDF renderer's fallback -->
 						<div v-else class="flex flex-col items-center justify-center space-y-4">
 							<FileIcon class="h-16 w-16" />
-							<p class="text-sm">
-								{{
-									pdfFailed
-										? __('This PDF could not be displayed here.')
-										: __('Preview not available for this file type')
-								}}
-							</p>
+							<p class="text-sm">{{ __('Preview not available for this file type') }}</p>
 							<Button
 								:label="__('Download')"
 								:icon-left="Download"
@@ -176,19 +151,8 @@
 </template>
 
 <script setup lang="ts">
-import 'vue-pdf-embed/dist/styles/annotationLayer.css'
-import 'vue-pdf-embed/dist/styles/textLayer.css'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 
-import { computed, defineAsyncComponent, onMounted, onUnmounted, ref, watch } from 'vue'
-
-// pdf.js is megabytes — keep it lazy/code-split so it does not bloat the MailboxView route chunk
-// (only loaded when a PDF attachment is opened). The "essential" entry is the build that imports
-// pdf.js rather than inlining its own copy, which is what lets @/utils/pdfjs point the worker at an
-// asset the bundle actually emits; without that the render fails and the viewer shows a black box.
-const VuePdfEmbed = defineAsyncComponent(async () => {
-	await import('@/utils/pdfjs')
-	return import('vue-pdf-embed/dist/index.essential.mjs')
-})
 import {
 	ChevronLeft,
 	ChevronRight,
@@ -198,12 +162,10 @@ import {
 	Printer,
 	X,
 } from 'lucide-vue-next'
-import { Button } from 'frappe-ui'
+import { Button, call } from 'frappe-ui'
 
 import { fetchAttachment, getAttachmentUrl } from '@/apps/mail/resources'
 import { getFileIcon, revokeObjectUrlAfterDownload } from '@/apps/mail/utils'
-import { useScreenSize } from '@/apps/mail/utils/composables'
-
 import type { Attachment } from '@/apps/mail/types'
 
 const { attachments, initialIndex, account } = defineProps<{
@@ -213,21 +175,37 @@ const { attachments, initialIndex, account } = defineProps<{
 	account?: string
 }>()
 
-const { isMobile } = useScreenSize()
-
 const show = defineModel<boolean>()
 const currentIndex = ref(initialIndex || 0)
 const isDownloading = ref(false)
 const previewUrl = ref<string | null>(null)
-// pdf.js reports both a document that will not open and a page that will not draw as events rather
-// than exceptions, so the failure has to be caught here or it reads as a viewer that never loaded.
-const pdfLoaded = ref(false)
-const pdfFailed = ref(false)
+const openingInPdf = ref(false)
 
-const onPdfError = (error: unknown) => {
-	pdfFailed.value = true
-	// The reader gets the download fallback; the reason only exists here.
-	console.error('[mail] PDF preview failed', error)
+function toBase64(bytes: ArrayBuffer): string {
+	const view = new Uint8Array(bytes)
+	let binary = ''
+	const chunk = 0x8000
+	for (let i = 0; i < view.length; i += chunk) {
+		binary += String.fromCharCode(...view.subarray(i, i + chunk))
+	}
+	return btoa(binary)
+}
+
+async function openInPdfCraft() {
+	if (!previewUrl.value || openingInPdf.value) return
+	openingInPdf.value = true
+	try {
+		const response = await fetch(previewUrl.value)
+		const bytes = await response.arrayBuffer()
+		const result = (await call('suite.suite_core.api.pdf.save_bytes', {
+			name: currentAttachment.value?.filename || 'attachment.pdf',
+			data: toBase64(bytes),
+			parent: null,
+		})) as { name?: string; file_name?: string }
+		window.location.href = `/pdf?file=${encodeURIComponent(result.name || result.file_name || '')}`
+	} finally {
+		openingInPdf.value = false
+	}
 }
 
 const currentAttachment = computed(() => attachments?.[currentIndex.value])
@@ -268,8 +246,6 @@ const loadAttachment = async () => {
 	if (!currentAttachment.value?.blob_id) return
 
 	releasePreview()
-	pdfLoaded.value = false
-	pdfFailed.value = false
 
 	try {
 		previewUrl.value = await getAttachmentUrl(

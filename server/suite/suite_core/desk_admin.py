@@ -44,7 +44,7 @@ ACCESS = "Desk Access"
 # Chat on or off here also grants or revokes the role.
 DESK_APPS = [
 	{"id": "drive", "name": "Drive", "description": "Files, folders and sharing"},
-	{"id": "converter", "name": "Converter", "description": "Convert documents and images"},
+	{"id": "pdf", "name": "PDF", "description": "One engine for PDF organize, edit, privacy and conversion"},
 	{"id": "forms", "name": "Forms", "description": "Forms and responses"},
 	{"id": "slides", "name": "Slides", "description": "Presentations"},
 	{"id": "writer", "name": "Writer", "description": "Documents"},
@@ -52,8 +52,10 @@ DESK_APPS = [
 	{"id": "meet", "name": "Meet", "description": "Calls and meetings"},
 	{"id": "mail", "name": "Mail", "description": "Email"},
 	{"id": "calendar", "name": "Calendar", "description": "Calendars and events"},
-		{"id": "teams", "name": "Teams", "description": "Chat and channels"},
+	{"id": "teams", "name": "Teams", "description": "Chat and channels"},
 	{"id": "raven", "name": "Chat", "description": "Chat and direct messages"},
+	{"id": "sign", "name": "Sign", "description": "Send, sign and seal agreements"},
+	{"id": "tymeslot", "name": "Booking", "description": "Meeting scheduling with two-way calendar sync"},
 ]
 APP_IDS = [app["id"] for app in DESK_APPS]
 
@@ -750,6 +752,66 @@ def get_overview() -> dict:
 		),
 		"current_user": frappe.session.user,
 	}
+
+
+# Pinned service served under a path on this site. Its admin switch is in
+# DESK_APPS above; this list is what the Admin console reports as deployment
+# state. Keys are read from site config (`bench set-config ...`), never from
+# the image, and are never returned to the browser.
+APP_SERVICES = [
+	{
+		"id": "sign",
+		"name": "Sign",
+		"path": "/sign",
+		"description": "Send, sign and seal agreements",
+		"any_keys": ["suite_sign_url", "suite_sign_resend_key"],
+		"url_key": "suite_sign_url",
+		"default_url": "http://office-signudoc:3000",
+	},
+	{
+		"id": "tymeslot",
+		"name": "Booking",
+		"path": "/tymeslot",
+		"description": "Meeting scheduling with two-way calendar sync",
+		"url_key": "suite_tymeslot_url",
+		"default_url": "http://office-tymeslot-1:4000",
+	},
+]
+
+
+def app_services() -> list[dict]:
+	"""Deployment state of the service-backed app, for the Admin console.
+
+	`configured` is a site-config question (are the keys present); `reachable`
+	is a short, best-effort probe of the internal service URL. A failure here
+	never breaks the console: it is a status card, not a login gate.
+	"""
+	require_admin()
+	result = []
+	for service in APP_SERVICES:
+		if service.get("any_keys"):
+			configured = any(frappe.conf.get(key) for key in service["any_keys"])
+		else:
+			configured = all(frappe.conf.get(key) for key in service.get("required_keys", []))
+		url = frappe.conf.get(service["url_key"]) or service["default_url"]
+		reachable = False
+		try:
+			reachable = httpx.get(url, timeout=1.5, follow_redirects=False).status_code < 500
+		except Exception:
+			reachable = False
+		status = "Ready" if configured and reachable else ("Needs setup" if not configured else "Offline")
+		result.append(
+			{
+				"id": service["id"],
+				"name": service["name"],
+				"path": service["path"],
+				"description": service["description"],
+				"configured": bool(configured),
+				"reachable": bool(reachable),
+				"status": status,
+			}
+		)
+	return result
 
 
 def _mail_domains() -> list[dict]:

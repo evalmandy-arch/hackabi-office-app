@@ -1,0 +1,348 @@
+diff --git a/webapp/editor.html b/webapp/editor.html
+index b7ffff8..8879d2d 100644
+--- a/webapp/editor.html
++++ b/webapp/editor.html
+@@ -142,6 +142,9 @@
+          by ordinary cascade order, with no !important and no script. The shipped
+          file overrides nothing; a white-labelled deployment regenerates it. -->
+     <link rel="stylesheet" href="./src/brand.css" />
++    <!-- Sheets/Present chrome parity: geometry and the File backstage,
++         with OpenDoc's own accent colours. After style.css and brand.css. -->
++    <link rel="stylesheet" href="./src/suite.css" />
+     <!-- Start the engine download at parse time. `init()` lives at the bottom of
+          a 500 KB module graph, so without these the ~9 MB (gzipped) wasm did not
+          begin downloading until main.js had been fetched, parsed and evaluated —
+@@ -263,6 +266,13 @@
+           <button data-i18n="documentChrome.references" id="tabReferences" type="button" class="ribbon-tab" data-tab="references" role="tab" aria-controls="panelReferences" aria-selected="false" tabindex="-1">References</button>
+           <button data-i18n="documentChrome.review" id="tabReview" type="button" class="ribbon-tab" data-tab="review" role="tab" aria-controls="panelReview" aria-selected="false" tabindex="-1">Review</button>
+           <button data-i18n="documentChrome.view" id="tabView" type="button" class="ribbon-tab" data-tab="view" role="tab" aria-controls="panelView" aria-selected="false" tabindex="-1">View</button>
++          <!-- PDF and Help are bands of their own in Word's web ribbon and in
++               OpenPresent, not rows on the File page: a command with a whole
++               surface's worth of content belongs in the horizontal strip. The
++               File dropdown keeps both bands for the compact chrome, which has
++               no tab strip. -->
++          <button id="tabPdf" type="button" class="ribbon-tab" data-tab="pdf" role="tab" aria-controls="panelPdf" aria-selected="false" tabindex="-1">PDF</button>
++          <button id="tabHelp" type="button" class="ribbon-tab" data-tab="help" role="tab" aria-controls="panelHelp" aria-selected="false" tabindex="-1">Help</button>
+           <!-- Table is CONTEXTUAL, so it goes last. Both references put contextual
+                tabs at the right-hand end: ONLYOFFICE's Header & Footer and Chart
+                design sit after View (their chart tab is declared `aux: true`,
+@@ -326,6 +336,16 @@
+                `role="status"` gave — the count is still announced when it
+                changes — without taking the button's role away. -->
+           <button id="compatibilityStatus" class="compatibility-status" type="button" aria-haspopup="dialog" aria-live="polite" hidden></button>
++          <!-- Save, where Word's Quick Access Toolbar and both sibling engines
++               put it: the action a person reaches for without opening File. The
++               engine has always had the command and the handler; this is the
++               control it looked up by id and never found. It starts disabled
++               (nothing is open) and `editor_file_open.mjs` enables it with the
++               first document, withholding it where the host did not grant
++               `save`. -->
++          <button id="save" type="button" class="btn icon-only" title="Save (Ctrl+S)" aria-label="Save" disabled>
++            <span class="ms" aria-hidden="true">save</span>
++          </button>
+         </div>
+         <!-- Row 2, with the tab strip: how the APPLICATION is presented. -->
+         <div class="controls-app">
+@@ -361,16 +381,6 @@
+           </div>
+           <input id="file" type="file" accept=".docx,.odt,.rtf,.pdf,.json,.txt,.md,.markdown,.html,.htm,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.oasis.opendocument.text,application/rtf,text/rtf,application/pdf,application/json,text/plain,text/markdown,text/html" hidden />
+           <select data-i18n-title="ui.saveFormat.title" data-i18n-label="ui.saveFormat.label" id="saveFormat" class="save-format" aria-label="Save format" title="Save format" disabled hidden></select>
+-          <!-- Save, where Word's Quick Access Toolbar and both sibling engines
+-               put it: the action a person reaches for without opening File. The
+-               engine has always had the command and the handler; this is the
+-               control it looked up by id and never found. It starts disabled
+-               (nothing is open) and `editor_file_open.mjs` enables it with the
+-               first document, withholding it where the host did not grant
+-               `save`. -->
+-          <button id="save" type="button" class="btn icon-only" title="Save (Ctrl+S)" aria-label="Save" disabled>
+-            <span class="ms" aria-hidden="true">save</span>
+-          </button>
+           <button data-i18n-title="ui.documentProperties.title" data-i18n-label="ui.documentProperties.label" id="propertiesBtn" type="button" class="btn icon-only" title="Document properties" aria-label="Document properties" aria-haspopup="dialog" aria-expanded="false" disabled>
+             <span class="ms" aria-hidden="true">info</span>
+           </button>
+@@ -1617,6 +1627,11 @@
+             <span data-i18n="panelHeaderFooter.closeGroup" class="rgroup-label">Close</span>
+           </div>
+         </div>
++        <!-- Promoted from the File page: the two bands are built from the same
++             command registry the File rows use, so a command cannot be on one
++             surface and missing from the other. Filled on first selection. -->
++        <div id="panelPdf" class="ribbon-panel" data-panel="pdf" role="tabpanel" aria-labelledby="tabPdf" hidden></div>
++        <div id="panelHelp" class="ribbon-panel" data-panel="help" role="tabpanel" aria-labelledby="tabHelp" hidden></div>
+         <!-- Overflow: groups that don't fit the current width move here instead
+              of the ribbon ever showing a horizontal scrollbar (docs/64). -->
+         <button data-i18n-title="ui.moreCommands.title" data-i18n-label="ui.moreCommands.label" id="ribbonOverflowBtn" type="button" class="fmt ribbon-overflow-btn" title="More commands" aria-label="More commands" aria-haspopup="dialog" aria-controls="ribbonOverflowMenu" aria-expanded="false" hidden><span class="ms" aria-hidden="true">more_horiz</span></button>
+diff --git a/webapp/src/command_taxonomy.mjs b/webapp/src/command_taxonomy.mjs
+index 73a956f..8ee0af1 100644
+--- a/webapp/src/command_taxonomy.mjs
++++ b/webapp/src/command_taxonomy.mjs
+@@ -167,6 +167,11 @@ export const RIBBON_TABS = [
+   { tab: "references", label: "References" },
+   { tab: "review", label: "Review" },
+   { tab: "view", label: "View" },
++  // Promoted out of the File page's bands. Both stay in `FILE_SURFACE`
++  // for the compact chrome's dropdown: a phone has no tab strip, so
++  // removing the bands there would hide two whole command groups.
++  { tab: "pdf", label: "PDF" },
++  { tab: "help", label: "Help" },
+   { tab: "table", label: "Table", contextual: true },
+   // Named in the markup (`documentChrome.chart`), which is the label a reader
+   // sees in every locale; nothing reads a label here.
+@@ -181,6 +186,14 @@ export function fileMenuSections() {
+   return FILE_SURFACE;
+ }
+ 
++/** The File PAGE's bands: the File roster minus the two that now have
++ *  ribbon tabs of their own. Only the page filters; the compact chrome's
++ *  File dropdown still calls `fileMenuSections()` and lists everything. */
++const FILE_PAGE_OWN_TABS = new Set(["menuGroup.pdf", "menuGroup.help"]);
++export function filePageSections() {
++  return FILE_SURFACE.filter((section) => !FILE_PAGE_OWN_TABS.has(section.nameKey));
++}
++
+ /** Every command id the File surface offers, in page order. */
+ export function fileSurfaceCommandIds() {
+   return FILE_SURFACE.flatMap((section) => section.ids);
+diff --git a/webapp/src/editor_file_page.mjs b/webapp/src/editor_file_page.mjs
+index 4575eaf..62ba1c2 100644
+--- a/webapp/src/editor_file_page.mjs
++++ b/webapp/src/editor_file_page.mjs
+@@ -2,10 +2,11 @@
+ // out of `main.js` unchanged (docs/177); it reaches the rest of the editor only
+ // through the context `ed`.
+ import { EXPORT_COMMANDS } from "./export_commands.mjs";
++import { t } from "./i18n.mjs";
+ import { formatInfo } from "./format_io.mjs";
+ import { formatShortcut } from "./keyboard.mjs";
+ import { onButton } from "./popover_manager.mjs";
+-import { APP_MENU_SECTIONS, fileMenuSections } from "./command_taxonomy.mjs";
++import { APP_MENU_SECTIONS, fileMenuSections, filePageSections } from "./command_taxonomy.mjs";
+ import { createMenuBar, renderCommandRows } from "./command_menu.mjs";
+ import { fileCategoryRowFor, renderFilePane, setFilePane } from "./file_pane.mjs";
+ import { announceSettings } from "./settings_refresh.mjs";
+@@ -48,6 +49,66 @@ export function createFilePage(ed) {
+   // because a full-window route has the room to say what a group is and a dropdown
+   // does not. Rebuilt on every open rather than kept in sync — the same reason the
+   // compact toolbar is — so a row can never hold a stale `enabled`.
++  /** One ribbon band, built from the File band it was promoted from.
++   *
++   *  The buttons are created from the live command registry rather than authored
++   *  in markup: the label, the enabled state and the reason a command gives for
++   *  being unavailable are the same words the File dropdown and the palette use,
++   *  so the tab cannot drift into offering a disabled command with no reason.
++   *  Rebuilt on every selection, like the File page, so enablement is never stale.
++   */
++  const OWN_TAB_BANDS = Object.freeze({ pdf: "menuGroup.pdf", help: "menuGroup.help" });
++  const OWN_TAB_ICONS = Object.freeze({
++    "file.pdf.keepExactLayout": "picture_as_pdf",
++    "file.pdf.recogniseText": "document_scanner",
++    "file.pdf.convertToFlowing": "article",
++    "help.commands": "search",
++    "help.shortcuts": "keyboard",
++    "help.about": "info",
++  });
++
++  function renderCommandBand(name) {
++    const host = document.getElementById(`panel${name[0].toUpperCase()}${name.slice(1)}`);
++    if (!host) return 0;
++    const section = fileMenuSections().find((entry) => entry.nameKey === OWN_TAB_BANDS[name]);
++    if (!section) return 0;
++    const registry = menuRegistry();
++    const group = document.createElement("div");
++    group.className = "rgroup";
++    group.dataset.group = section.nameKey;
++    const controls = document.createElement("div");
++    controls.className = "rgroup-ctl";
++    let count = 0;
++    for (const id of section.ids) {
++      const command = registry.get(id);
++      if (!command) continue;
++      const button = document.createElement("button");
++      button.type = "button";
++      button.className = "fmt fmt-big";
++      button.dataset.command = id;
++      button.disabled = command.enabled === false;
++      button.title = button.disabled ? (command.disabledReason || command.label) : command.label;
++      button.setAttribute("aria-label", command.label);
++      const icon = document.createElement("span");
++      icon.className = "ms";
++      icon.setAttribute("aria-hidden", "true");
++      icon.textContent = OWN_TAB_ICONS[id] ?? "apps";
++      const label = document.createElement("span");
++      label.className = "fmt-big-label";
++      label.textContent = command.label;
++      button.append(icon, label);
++      if (!button.disabled) onButton(button, command.run);
++      controls.append(button);
++      count += 1;
++    }
++    const caption = document.createElement("span");
++    caption.className = "rgroup-label";
++    caption.textContent = t(section.nameKey);
++    group.append(controls, caption);
++    host.replaceChildren(group);
++    return count;
++  }
++
+   function renderFilePage() {
+     if (!ed.filePageBody) return 0;
+     renderFilePane({
+@@ -97,7 +158,7 @@ export function createFilePage(ed) {
+     // be proved to offer the same roster.
+     const count = renderCommandRows(
+       ed.filePageBody,
+-      fileMenuSections(),
++      filePageSections(),
+       menuRegistry(),
+       {
+         itemClass: "file-page-item",
+@@ -141,5 +202,5 @@ export function createFilePage(ed) {
+     return ed.editorCommands({ surface: "palette" });
+   }
+ 
+-  return { buildCommands, closeAppMenu, renderFilePage };
++  return { buildCommands, closeAppMenu, renderCommandBand, renderFilePage };
+ }
+diff --git a/webapp/src/main.js b/webapp/src/main.js
+index 66813e4..863a65c 100644
+--- a/webapp/src/main.js
++++ b/webapp/src/main.js
+@@ -1061,6 +1061,10 @@ function selectRibbonTab(name) {
+   for (const p of ribbonPanels) p.hidden = p.dataset.panel !== name;
+   document.body.classList.toggle("file-page-open", name === "file");
+   if (name === "file" && typeof renderFilePage === "function") renderFilePage();
++  // PDF and Help are bands in the strip now, built from the same File
++  // bands the compact dropdown still lists. Render on entry so a command
++  // cannot be stale by the time somebody reaches for it.
++  if ((name === "pdf" || name === "help") && typeof renderCommandBand === "function") renderCommandBand(name);
+   // Recompute overflow synchronously (not on a later frame) so a control is
+   // already in its final inline-or-overflow location the moment the panel shows —
+   // the newly shown panel reflows and the previous panel's groups are restored.
+@@ -2882,7 +2886,7 @@ const {
+ // same grouped/move-aware decision path as the sidebar and context menu.
+ let reviewInlineCard = null;
+ const { cmdInput, cmdList, cmdPalette, editorCommands, searchTrigger } = createPalette(ed);
+-const { buildCommands, closeAppMenu, renderFilePage } = createFilePage(ed);
++const { buildCommands, closeAppMenu, renderCommandBand, renderFilePage } = createFilePage(ed);
+ const {
+   bookmarkManager, buildShortcutsReference, dropCapDialog, insertFieldAtCaret, insertImageFromBlob,
+   insertImageFromFile, insertShapeObject, insertTextBoxObject, openBookmarkManager, openEmojiPicker,
+diff --git a/webapp/src/suite.css b/webapp/src/suite.css
+new file mode 100644
+index 0000000..cb8675c
+--- /dev/null
++++ b/webapp/src/suite.css
+@@ -0,0 +1,113 @@
++/* Sheets/Present chrome parity for OpenDoc.
++ *
++ * Loaded after style.css and brand.css. Every measurement is in REM so the
++ * engine's design-scale and chrome-unit gates keep passing. OpenDoc's accent
++ * stays its own: what is ported is the neighbours' geometry and design style,
++ * not their brand.
++ */
++:root {
++  /* The sibling engines spend 44px on the title row and 34px on the tab strip;
++     OpenDoc used to spend 63px on both and 90px on the band. Same total height,
++     redistributed so the title can hold Save and Share like their headers do. */
++  --h-header-title: 2.75rem;
++  --h-tab: 2.125rem;
++  --h-header: 4.875rem;
++  --ribbon-band-h: 5rem;
++}
++
++/* The siblings put the header's gutter inside its rows, not between them. */
++.bar {
++  padding: 0 0.875rem;
++}
++
++.ribbon-tabs {
++  align-items: flex-end;
++}
++
++.ribbon-tab {
++  height: 1.875rem;
++  border-bottom: 0;
++  border-radius: 0.375rem 0.375rem 0 0;
++  font-size: 0.8125rem;
++}
++
++.ribbon-tab[aria-selected="true"] {
++  background: transparent;
++  box-shadow: inset 0 -0.1875rem 0 var(--accent-text);
++}
++
++/* File is a navigation tab, so it names itself in the accent throughout, not
++   only while selected — the same treatment the sibling engines give theirs. */
++.ribbon-tab-file,
++.ribbon-tab-file[aria-selected="true"] {
++  background: transparent;
++  color: var(--accent-text);
++}
++
++/* Group captions stay in the accessibility tree but are not painted: in the
++   sibling ribbons the rule between groups is the boundary. */
++.ribbon-panel .rgroup-label {
++  position: absolute;
++  width: 1px;
++  height: 1px;
++  margin: -1px;
++  padding: 0;
++  overflow: hidden;
++  clip: rect(0 0 0 0);
++  white-space: nowrap;
++  border: 0;
++}
++
++/* Save moved up into this row beside Share; both are 30px controls at 13px/600,
++   the Quick Access / Share pair the siblings put at the header's right end. */
++.btn.share-btn {
++  height: 1.875rem;
++  padding: 0 0.875rem 0 0.75rem;
++  font-size: 0.8125rem;
++  font-weight: 600;
++}
++
++.share-btn .ms {
++  font-size: 1.125rem;
++}
++
++/* The File page reads as the siblings' backstage: a narrow tinted rail beside
++   a roomy white pane, with the selected row filled in the OpenDoc accent. */
++.file-page-inner {
++  flex-basis: 15.75rem;
++  padding: 0.75rem 0.625rem 1.5rem;
++}
++
++.file-page-item {
++  min-height: 2.5rem;
++  padding: 0 0.875rem;
++  border-radius: 0.375rem;
++  font-size: 0.875rem;
++  font-weight: 600;
++}
++
++.file-page-item[aria-pressed="true"] {
++  background: var(--accent);
++  color: var(--accent-ink);
++}
++
++.file-page-item[aria-pressed="true"] :is(.file-page-item-hint, .ms) {
++  color: inherit;
++}
++
++.file-page-item-heading {
++  margin: 1rem 0 0.25rem;
++  padding: 0 0.875rem;
++  font-size: 0.625rem;
++  letter-spacing: 0.08em;
++}
++
++.file-page-detail {
++  padding: 1.5rem 2rem;
++}
++
++.file-page-detail h2 {
++  margin-bottom: 1.5rem;
++  font-size: 1.75rem;
++  font-weight: 600;
++}

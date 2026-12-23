@@ -94,5 +94,79 @@ git diff --cached --binary > 0001-host-io-contract.patch
 
 Keep the sequence above; the build script applies it on top of the pin and
 fails loudly if it does not apply cleanly. Their unit suite (`node --test
-webapp/tests/*.test.mjs`) passes with the patch — including the contract
+webapp/tests/*.test.mjs`) passes with the patch - including the contract
 parity test and the embedding/package freshness tests.
+
+## The other patches in this directory
+
+Applied in filename order by `scripts/build-opendoc.sh`, so they must stay
+`git apply`-clean against the pin *in that order*.
+
+| Patch | What it does | Why |
+|---|---|---|
+| `0002-header-save-button.patch` | the header's Save runs the host write path instead of a download | a host-owned document is saved to Drive, never to the Downloads folder |
+| `0003-about-hackabi.patch` | About says Home Office / Hackabi, not OpenDoc upstream | the editor is the Suite's, not a link back to the project that wrote it |
+| `0004-settings-under-file.patch` | hides `#settingsBtn` (CSS only) while the File band is present | Settings is a File-page pane, exactly as in Present; the gear was a second door. It cannot be composed away with `?chrome=-settings`, because that region owns `#settingsPanel` too and would empty File > Settings |
+| `0005-suite-file-page-landing.patch` | boot selects the File tab when `start`/`suiteLanding` asks for it | a suite app entry lands on the engine's own File page backed by Drive, not on an empty document |
+| `0006-suite-chrome.patch` | PDF and Help become horizontal ribbon tabs; Save moves into the title row beside Share; `src/suite.css` ports the Sheets/Present chrome geometry and backstage styling | the three editors must read as one product: same tab strip, title row and File page, with OpenDoc keeping its own blue |
+| `0007-present-file-page.patch` | the File page becomes a flat, accent-filled icon rail plus a white tile pane; Save goes to the left of the document name as a borderless QAT icon | the File page must mirror present's backstage, not a nested list of repeated band names and chevrons |
+| `0008-calm-rail.patch` | lightens the rail from the full accent toward white and left-aligns every icon+label pair | the sibling's rail is a muted teal with a single left text column, not a saturated blue band with labels pushed to the right edge |
+| `0009-file-options.patch` | the File page's Settings destination is labelled Options | Present and Sheets both call this File destination Options, so one word should not differ across the three editors |
+| `0010-present-ribbon.patch` | restores visible group captions, 24px control rows, a 78px band, a wider font list and removes the Writer-only A−/A+ steppers | the Home ribbon must use Present's typography, icon scale and group composition, not a reskinned docs toolbar |
+| `0011-file-fonts.patch` | the File backstage covers the whole window like Present, a fresh editor opens on File instead of the drop card, and the font menu carries Present's common faces | an empty editor must not show a local-file drop page, and the font list must match the other editors |
+| `0012-word-file-rail.patch` | the File rail gains Present's New / Save As / Export rows and the font list is normal weight | the Word File page must show the same eight navigation rows as Present, and font specimens must read as regular faces |
+| `0013-present-typography.patch` | aligns the chrome's font stack, caption/line heights, button label weight, tab radius and File-page text metrics with Present | font and line weight must be the same across the three editors, not merely similar geometry |
+| `0014-export-pane-getter.patch` | the Export rail row reads the active File pane through its exported getter | the pane state lives in `file_pane.mjs`; reading a module-local name threw at boot |
+| `0015-rail-data.patch` | each File rail row carries `data-rail` so the SPA host can bind New and Open | the host looked for the attribute the renderer never wrote, so those rows were inert |
+| `0016-open-cancel.patch` | a cancelled or blocked local file picker returns to the File page instead of stranding the visitor on the drop card | an empty editor must always have a way back into File |
+| `0017-rule-weights.patch` | group rules use Present's `#e1e4e6`, control edges `#cbd1d4`, and ribbon buttons lose their transparent border | line weight must match Present, not just the font stack |
+| `0018-file-rail-no-doc.patch` | Print and Share stay in the File rail on an empty editor, disabled with "Open a document first" instead of vanishing | Present's backstage always shows its eight rows; dropping two of them silently broke parity |
+| `0019-present-parity.patch` | pane headings match their rail labels (New / Info / Save As / Export / Options), File opens on New, QAT gains Undo/Redo, Present's Open-page typography is applied, and Writer-only header switches are hidden | the File page and title row must read as the same product as Present, not just share a rail shape |
+| `0020-icon-text-weight.patch` | small ribbon icons are 16px at `opsz 20 / wght 400`, combo labels 12px, captions `#5f6364` — the same size and stroke weight as Present's 16px SVG glyphs | 0017 matched rules and 0013 matched the font stack, but the Material Symbols were still 20px/opsz 24 and read heavier |
+| `0021-icon-set-and-menus.patch` | ships Present's Fluent sprite and maps 143 Doc glyphs onto it; menu surfaces take Present's hairline edge, radius, shadow, padding and 13px body | same size and weight is not enough — the glyph shapes and menu chrome must be the same too |
+| `0022-band-geometry.patch` | the band panel is inset 9px / 894px wide / 100px tall, groups 90px, small controls 24px, File pane padding 36px 56px — measured against Present at 912x626 | positions and sizes must match, not just weights and faces |
+| `0023-rail-and-icons.patch` | removes the Export rail row (PDF is already a Save As format) and extends the Fluent mapping to all 194 icon names used in markup and scripts | a mixed Material/Fluent rail reads with uneven line weight, and Save As already covers PDF |
+| `0024-rail-order-and-weight.patch` | rail order is New · Open · Share · Save As · Print · Info · Options, and only the selected row is 600 (others 400) | Present bolds only the current destination; bolding all seven made the text read unevenly |
+| `0025-phone-backstage.patch` | at 600px or less the File rail becomes a horizontal scrollable row and the pane takes the full width; the phone header drops Present's absent properties/mode controls | Doc kept a 252px column on a 390px phone, leaving 138px of content — unlike Present's and Sheets' mobile flow |
+| `0026-phone-ribbon.patch` | phones keep the tab strip and sideways-scrolling band instead of switching to a second compact chrome with a bottom toolbar | Present's mobile flow is one scrollable ribbon axis; Doc's forced compact mode was a different product |
+| `0027-phone-header.patch` | phone header is Present's 44px title row + 34px tab strip, no app-menu button or state chip, doc name fills the row | the phone grid gave the tab strip an undefined area and overlapped the band |
+| `0028-present-home-ribbon.patch` | Home is Present's nine folded groups — 42px wide, 72px tall, 24px Fluent icon + label + caret — with Doc's real controls in each group's popover | arrangement and icons must mirror Present, not just the line weights and band geometry |
+| `0029-folded-ribbon-tight.patch` | one label per group (no duplicate caption row), 54px buttons, and menus positioned fixed below the band instead of clipped inside it | the first folded ribbon painted the group name twice and wasted band height |
+| `0030-no-drop-card.patch` | the Suite landing stays in ribbon chrome even with a saved Compact preference, and the standalone "drop a DOCX here" card is never painted | compact mode closed the File page and exposed a local-file surface hosted documents never use |
+| `0031-present-font-list.patch` | the font menu carries Present's 36-family inventory with a prefilled search box, flat rows in each face, and the current face in weight 600 instead of checkmarks | font availability and menu format must match Present, not just the visible specimen |
+| `0033-folded-popover-and-startup.patch` | folded-group icons resolve to real Fluent symbols instead of `#fi-#name`, controls with no aria-label get human labels instead of raw element ids, popovers paint above the title bar, and a missing `sample.docx` opens a blank document instead of an error banner | blank glyphs, `insertImageBtn`-style labels, clipped menus and a 404 on the standalone editor were visible breaks |
+| `0034-phone-rail-scrollbar.patch` | the horizontal phone File rail hides its desktop scrollbar without losing sideways scrolling | the grey bar ate touch room in the 54px band |
+| `0035-shared-ribbon-shell.patch` | replaces the permanently folded Home tab with Present/Calc's ribbon shell: a standalone renderer (`suite_ribbon.mjs`) that paints real control rows, group captions and combos, folds groups by width priority via `fit()`, and moves folded controls into a body-level menu | `0028` copied only the folded appearance: nine 52px labelled tiles in a 1183px band, ~700px of empty space, wrapped labels, hidden captions and no adaptive state at any width |
+| `0036-ribbon-ux.patch` | gives every hidden engine control a visible proxy anchor so popovers open under the button that was pressed (not at the window corner), widens the font/size combos, stops the current face from filtering the font list to one row, hides the size spinner, and closes an open popover before `fit()` moves its items | the shared ribbon hid the original controls; the engine's popover manager then measured an empty rect and painted menus over the tab strip, while the 42px size box and prefilled search made the Font pane look broken |
+
+`0036` adds `webapp/tests/suite_ribbon_anchor.test.mjs`. That test is the proof
+of the gap it closes: with the engine's original control hidden, the popover
+manager must measure the visible ribbon proxy instead of the empty rect that
+used to paint the font menu in the window's top-left corner.
+
+`0004` is deliberately one rule and no JavaScript: `#settingsBtn` stays in the
+DOM (so `editor_settings.mjs`'s `aria-expanded` bookkeeping and the
+`view.settings` command keep working), it is only not painted. A host that
+withholds `band.file` keeps the gear, because then File > Settings is not a way
+in.
+
+`0006` keeps the two promoted bands in `FILE_SURFACE`: the compact chrome's
+File **dropdown** (the only navigation axis on a phone) still lists PDF and
+Help, while the File **page** renders `filePageSections()`, which omits them.
+Their ribbon bands are built at tab-selection time from the same live command
+registry the dropdown uses (`help.commands`, `help.shortcuts`, `help.about`,
+`file.pdf.*`), so labels, enablement and each disabled command's reason cannot
+drift between the surfaces. `suite.css` is loaded last: 44px title row + 34px
+tab strip + 80px band, 30px tabs with a 6px top radius and a 3px accent
+underline, captions visually hidden but still named for assistive technology,
+and a tinted File rail with a filled selected row. Every measurement is in
+`rem`, so the engine's design-scale and chrome-unit gates still pass; the
+accent remains OpenDoc's `#3355c4`.
+
+`0007` replaces the File page's generated list with the sibling engine's
+navigation shape: a 252px accent rail of flat icon-and-label items (New, Open,
+Info, Export, Print, Share, Settings) and a white pane of titled tiles. No band
+headings, no `chevron_right` category rows, and no Save row — the QAT icon sits
+to the LEFT of the document name, where OpenPresent puts it, while Share stays
+the accent pill at the far right. The compact chrome's File dropdown remains
+the full `FILE_SURFACE` roster; only the page's navigation changed.

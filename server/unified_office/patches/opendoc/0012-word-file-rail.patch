@@ -1,0 +1,49 @@
+diff --git a/webapp/src/editor_file_page.mjs b/webapp/src/editor_file_page.mjs
+index cbe94b8..4819665 100644
+--- a/webapp/src/editor_file_page.mjs
++++ b/webapp/src/editor_file_page.mjs
+@@ -56,10 +56,11 @@ export function createFilePage(ed) {
+    *  here — it is in the header's Quick Access Toolbar now, like theirs.
+    */
+   const FILE_RAIL = Object.freeze([
+-    { pane: "new", icon: "description" },
+-    { command: "file.open", icon: "folder_open" },
++    { pane: "new", icon: "description", label: "New" },
++    { command: "file.open", icon: "folder_open", label: "Open" },
+     { pane: "properties", icon: "info", label: "Info" },
+-    { pane: "export", icon: "arrow_forward" },
++    { pane: "export", icon: "save", label: "Save As" },
++    { pane: "pdf", icon: "picture_as_pdf", label: "Export" },
+     { command: "file.print", icon: "print" },
+     { command: "collab.share", icon: "person_add" },
+     // Present calls this destination Options; the pane is still the engine's
+@@ -168,7 +169,12 @@ export function createFilePage(ed) {
+     if (!ed.filePageBody) return 0;
+     renderFilePane({
+       menuRegistry,
+-      exportRows: EXPORT_COMMANDS,
++      // Present's Export page is only the PDF copy; Save As keeps the
++      // full format grid that this pane used to show under one name.
++      exportRows:
++        filePane === "pdf"
++          ? EXPORT_COMMANDS.filter((row) => row.id === "file.export.pdf")
++          : EXPORT_COMMANDS,
+       formatInfoOf: formatInfo,
+       closeFilePage: ed.closeFilePage,
+       templates: DOCUMENT_TEMPLATES,
+diff --git a/webapp/src/suite.css b/webapp/src/suite.css
+index 2c183f5..f586664 100644
+--- a/webapp/src/suite.css
++++ b/webapp/src/suite.css
+@@ -341,3 +341,11 @@ body.file-page-open .ribbon {
+   font-size: 0.75rem;
+   color: var(--muted);
+ }
++
++/* ---- Normal-weight font menu (0012) --------------------------------------- */
++/* Present lists each face at its regular weight so the specimen reads as the
++   font itself, not as a run of bold labels. */
++.font-menu-item,
++.font-menu-name {
++  font-weight: 400;
++}

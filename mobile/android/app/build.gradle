@@ -7,15 +7,14 @@ android {
     namespace = "com.hackabi.office"
     compileSdk = rootProject.ext.compileSdkVersion
     defaultConfig {
-        // Two builds ship from this one module, chosen by flavor:
+        // One build ships from this module, pointed at the one site:
         //   office ÔÇö org.hackabi.suite, the package that is already on your phone
-        //            (versionCode 7, the legacy shell was 4)
-        //   desk   ÔÇö org.hackabi.desk, opens desk.hackabi.com, installs side by side
+        //            (versionCode 16, the legacy shell was 4)
         applicationId "org.hackabi.suite"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 7
-        versionName "1.6"
+        versionCode 16
+        versionName "1.15"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -29,14 +28,8 @@ android {
         office {
             dimension "target"
             applicationId "org.hackabi.suite"
-            versionCode 7
-            versionName "1.6"
-        }
-        desk {
-            dimension "target"
-            applicationId "org.hackabi.desk"
-            versionCode 3
-            versionName "1.2"
+            versionCode 16
+            versionName "1.15"
         }
     }
 

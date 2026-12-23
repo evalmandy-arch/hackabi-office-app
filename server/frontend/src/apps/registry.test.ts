@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { jmapUser, systemUser } from '@/boot/session'
 import { disabledApps, isDeskAdmin } from '@/apps/admin/access'
 import {
+	SUITE_EXTERNAL_APPS,
 	getAppSwitcherItems,
 	getLauncherApps,
 	getPhoneAppSwitcherItems,
@@ -41,6 +42,13 @@ describe('getPhoneAppSwitcherItems', () => {
 	it('can include the current app for the command palette', () => {
 		jmapUser.value = true
 		expect(getAppSwitcherItems('mail', true).map((app) => app.name)).toContain('mail')
+	})
+})
+
+describe('the AI tile', () => {
+	it('opens the New API dashboard, whose own OIDC button starts Suite SSO', () => {
+		const ai = SUITE_EXTERNAL_APPS.find((app) => app.id === 'ai')
+		expect(ai?.href).toBe('/ai/')
 	})
 })
 

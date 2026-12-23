@@ -13,21 +13,19 @@
 //
 // THE ONE DELIBERATE DEVIATION, and why: OpenDoc refuses BYOK inside a frame
 // (`framed` → `?aiProvider=off`), because a host that frames an editor is
-// expected to lend its own model over `postMessage`. The Suite frames these
-// engines but implements no `aiProvider` channel, so taking `framed` from
-// `window.top !== window.self` would not delegate AI to the host — it would
-// delete the feature. This seam therefore reports `framed: false` and lets the
-// engine hold the key itself, which is exactly the standalone case OpenDoc was
-// designed for. If the Suite ever grows a channel, flip `HOST_LENDS_MODEL` and
-// pass `remote` here; nothing else changes.
+// expected to lend its own model over `postMessage`. The Suite now IS that host:
+// `hosts/opencalc/suite-host.js` installs `globalThis.suiteAiProvider`, which
+// asks the Suite page over `suiteOffice`; the page calls the central LiteLLM
+// gateway with the org key. Framed editors therefore report `framed: true` and
+// use the host callback, while a standalone page keeps its own settings.
 import { setCatalogue, setLocale } from "./i18n.mjs";
 import { AI_STRINGS } from "./ai_strings.mjs";
 import { AI_DOCK_STRINGS } from "./ai_dock_strings.mjs";
 import { createAiProviders } from "./ai_provider_channel.mjs";
 import { loadAiSettings } from "./ai_settings.mjs";
 
-/** See the header: the Suite lends no model today. */
-const HOST_LENDS_MODEL = false;
+/** See the header: the Suite lends its central gateway to framed editors. */
+const HOST_LENDS_MODEL = true;
 
 let catalogued = false;
 
@@ -78,6 +76,9 @@ export function createProviders() {
     config,
     framed: !!config.framed,
     settings: () => loadAiSettings(),
+    // The Suite page lends the model over a host callback, so the
+    // engine never holds a provider key.
+    hostFn: () => globalThis.suiteAiProvider ?? null,
   });
 }
 

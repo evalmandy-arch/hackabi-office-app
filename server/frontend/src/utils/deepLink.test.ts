@@ -34,9 +34,10 @@ describe('parseDeepLink', () => {
     })
   })
 
-  it('accepts verified links on the tenant host only', () => {
+  it('accepts verified links on the tenant hosts only', () => {
     expect(parseDeepLink('https://office.hackabi.com/suite')).toEqual({ path: '/suite' })
-    expect(parseDeepLink('https://office.hackabi.com/drive/f/abc?s=1')).toEqual({
+    expect(parseDeepLink('https://desk.hackabi.com/suite')).toEqual({ path: '/suite' })
+    expect(parseDeepLink('https://desk.hackabi.com/drive/f/abc?s=1')).toEqual({
       path: '/drive/f/abc?s=1',
     })
     expect(parseDeepLink('https://evil.example/drive/f/abc')).toBeNull()

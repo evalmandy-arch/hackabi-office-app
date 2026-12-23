@@ -14,7 +14,7 @@ import {
   getDocuments,
 } from '@/apps/drive/resources/files'
 import { set } from 'idb-keyval'
-import { useFileUpload, toast as nToast } from 'frappe-ui'
+import { call, useFileUpload, toast as nToast } from 'frappe-ui'
 import emitter from '@/apps/drive/emitter'
 import { getSessionUser } from '@/utils/session'
 import writerIcon from '@/assets/app-logos/writer.png'
@@ -153,24 +153,15 @@ export const openEntity = (entity, new_tab = false) => {
     )
       window.open(entity.file_url, '_blank')
   } else if (isPresentation(entity)) {
-    router.push({
-      name: 'slides-editor',
-      params: { presentationId: entity.content_docname },
-    })
+    router.push({ name: 'slides-open-present', params: { id: entity.name } })
   } else if (isWriterDocument(entity)) {
-    // Only a real Writer document lives at /writer/w/<id>. An uploaded .docx is
-    // also file_type 'Document', but it is an ordinary file with no Writer
-    // document behind it, so sending it to the editor left the page waiting on
-    // a document that can never load (the endless skeleton). Markdown is kept
-    // below because Writer reads those straight off disk.
-    router.push({ name: 'writer-document', params: { id: entity.name } })
+    // Every document now opens in OpenDoc by its Drive file name. Uploaded
+    // .docx and Markdown files take the same path as native Writer documents.
+    router.push({ name: 'writer-docx', params: { id: entity.name } })
   } else if (entity.file_type === 'Markdown') {
-    router.push({ name: 'writer-document', params: { id: entity.name } })
+    router.push({ name: 'writer-docx', params: { id: entity.name } })
   } else if (isSheet(entity)) {
-    router.push({
-      name: 'sheets-editor',
-      params: { id: entity.content_docname || entity.name },
-    })
+    router.push({ name: 'sheets-open-calc', params: { id: entity.name } })
   } else {
     router.push({
       name: 'drive-File',
@@ -537,28 +528,14 @@ export const pasteObj = (e) => {
 }
 
 export const newExternal = async (type) => {
-  if (type === 'Presentation') {
-    router.push({
-      name: 'slides-editor-new',
-      query: { parent: currentFolder.value.name },
-    })
-    return
-  }
-  if (type === 'Spreadsheet') {
-    // Sheets owns its own doctype + editor, so — like Slides — we create the
-    // sheet (its after_insert backs it with the Drive File in this folder)
-    // then hand off to the Sheets SPA.
-    const name = await createSheet.submit({ parent: currentFolder.value.name })
-    router.push({ name: 'sheets-editor', params: { id: name } })
-    return
-  }
-  const data = await createDocument.submit({
+  // One create path for every format: a blank Drive file, then its WASM editor.
+  const kind = type === 'Presentation' ? 'pptx' : type === 'Spreadsheet' ? 'xlsx' : 'docx'
+  const route = kind === 'pptx' ? 'slides-open-present' : kind === 'xlsx' ? 'sheets-open-calc' : 'writer-docx'
+  const data = await call('suite.drive.api.office.create', {
+    kind,
     parent: currentFolder.value.name,
   })
-  prettyData([data])
-  data.file_type = type
-  getDocuments.data?.push?.(data)
-  router.push({ name: 'writer-document', params: { id: data.name } })
+  router.push({ name: route, params: { id: data.name } })
 }
 
 export function isApple() {

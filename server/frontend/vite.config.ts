@@ -21,6 +21,24 @@ import { VitePWA } from 'vite-plugin-pwa'
 const frappeUIPath = path.resolve(__dirname, '../frappe-ui/src/index.ts')
 const frappeUIExperimentalPath = path.resolve(__dirname, '../frappe-ui/experimental.ts')
 
+/**
+ * Vite keeps every previously emitted hashed file in outDir (emptyOutDir:false
+ * makes each deploy a cheap copy). Over time that tarball carried the removed
+ * native editors and every older router chunk. Clear just the generated asset
+ * directory before a build: pdfcraft/, pwa/ and sw.js come from other steps
+ * and must survive.
+ */
+const cleanGeneratedAssets = () => ({
+  name: 'clean-generated-assets',
+  apply: 'build' as const,
+  buildStart() {
+    fs.rmSync(path.resolve(__dirname, '../suite/public/frontend/assets'), {
+      recursive: true,
+      force: true,
+    })
+  },
+})
+
 const emitSlidesServiceWorker = () => ({
   name: 'slides-service-worker',
   apply: 'build' as const,
@@ -29,6 +47,36 @@ const emitSlidesServiceWorker = () => ({
     const swOutput = path.resolve(__dirname, '../suite/www/service-worker.js')
     fs.mkdirSync(path.dirname(swOutput), { recursive: true })
     fs.copyFileSync(swSource, swOutput)
+  },
+})
+
+/**
+ * Register the worker from the shell itself with a versioned URL. A cached
+ * shell holding old JS cannot update its own registration; this line can,
+ * so a release reaches an already-installed phone WebView.
+ */
+// Deterministic worker version: the release identity, never a clock read.
+// `Date.now()` here changed suite.html on every build, which invalidated the
+// image COPY layer downstream of it and made warm rebuilds as slow as cold.
+const workerVersion = String(
+  (globalThis as any).process?.env?.GITHUB_SHA || '',
+).slice(0, 7) || 'dev'
+
+const injectWorkerVersion = () => ({
+  name: 'inject-suite-worker-version',
+  apply: 'build' as const,
+  writeBundle() {
+    const shell = path.resolve(__dirname, '../suite/www/suite.html')
+    if (!fs.existsSync(shell)) return
+    const text = fs.readFileSync(shell, 'utf-8')
+    const tag = `<script>
+      if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.register('/service-worker.js?v=${workerVersion}', { updateViaCache: 'none' })
+          .catch(function () {})
+      }
+    </script>`
+    if (text.includes("serviceWorker.register('/service-worker.js?v=")) return
+    fs.writeFileSync(shell, text.replace('    <script type="module"', `    ${tag}\n    <script type="module"`), 'utf-8')
   },
 })
 
@@ -93,6 +141,7 @@ export default defineConfig(({ mode }) => ({
     // Do not reintroduce @workadventure/noise-suppression/vite — that path
     // re-pulls the processor into the Rollup graph via import.meta.url.
     serveNoiseSuppressionAssets(),
+    cleanGeneratedAssets(),
     frappeui({
       // frappe-ui/vite wires the dev proxy to the local bench, injects the
       // CSRF/boot data, and emits the Jinja-templated index html.
@@ -105,7 +154,9 @@ export default defineConfig(({ mode }) => ({
         indexHtmlPath: '../suite/www/suite.html',
         // Left in place between builds: chunk names are content-hashed, so an
         // incremental deploy copies only what changed and browsers keep every
-        // unchanged chunk cached. Wiping it forced a full re-copy each build.
+        // unchanged chunk cached. cleanGeneratedAssets() clears the stale
+        // hashed files in assets/ before the build instead of wiping outDir,
+        // which would also remove pdfcraft/ and pwa/.
         emptyOutDir: false,
         // 966 files with ~966 maps doubled the peak memory on a 12 GB host
         // and took the site down. Production does not serve them anyway.
@@ -114,6 +165,8 @@ export default defineConfig(({ mode }) => ({
     }),
     vue(),
     emitSlidesServiceWorker(),
+    // Must run after frappeui writes suite.html.
+    injectWorkerVersion(),
     // Bundles mail's Firebase Cloud Messaging service worker (src/apps/mail/sw.ts)
     // into sw.js at the build root -> served at /assets/suite/frontend/sw.js, which
     // MailLayout.registerServiceWorker() registers. Scoped to FCM only: precaching
@@ -157,15 +210,15 @@ export default defineConfig(({ mode }) => ({
           ]
         : []),
     ],
-    // Keep single ProseMirror / Yjs / reka-ui / vue singletons across the 7
-    // merged editors (drive/writer/sheets/mail collab) — see _resolved.json.
+    // Keep single ProseMirror / reka-ui / vue singletons across the editors
+    // that still use Tiptap (mail, forms) — see _resolved.json. Yjs/Hocuspocus
+    // were removed with the native editors; the WASM engines use opendoc-share.
     // @vueuse/core must NOT be deduped: frappe-ui needs v10 while reka-ui
     // ships with its own nested v14, and collapsing them onto one copy breaks
     // reka-ui (e.g. TabsIndicator's useResizeObserver call under vueuse 10).
     dedupe: [
       'vue',
       'vue-router',
-      'yjs',
       '@tiptap/pm',
       // The frappe-ui submodule's editor imports @tiptap/pm/* subpaths directly;
       // without deduping each one, its copy of prosemirror-tables registers the
@@ -209,7 +262,6 @@ export default defineConfig(({ mode }) => ({
       // pre-bundle it so Vite provides the interop instead of serving raw CJS as ESM.
       'feather-icons',
       'frappe-ui > lowlight',
-      'yjs',
       'tailwind.config.js',
       // Pre-bundle these so the aliased frappe-ui source and the app share ONE
       // instance. Vite serves bare imports from a linked/aliased dep raw, while

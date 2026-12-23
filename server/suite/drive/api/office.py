@@ -3,7 +3,8 @@
 A file opened from Drive is edited by the Suite's own engines: OpenDoc for
 Word documents (`/writer/docx/<id>`), OpenCalc for spreadsheets
 (`/sheets/xlsx/<id>`) and OpenPresent for presentations
-(`/slides/pptx/<id>`). Saving is a write over the bytes the reader opened, through
+(`/slides/pptx/<id>`) and PdfCraft for PDFs (`/pdf?file=<id>`). Saving is a write
+over the bytes the reader opened, through
 `suite.drive.api.unified` with the file's SHA-256 as the optimistic
 concurrency check, so a stale tab can never overwrite somebody else's save.
 
@@ -14,7 +15,7 @@ The same module also drives the tools the editors cannot do alone:
                    new file never depends on an external service
 * ``open_url``   - the engine that owns a file, for ``/office?file=<id>`` and
                    anything else holding an old link
-* ``list_files`` - the Drive files of one kind, for the Writer/Slides/Sheets pages
+* ``list_files`` - the Drive files of one kind, for the Writer/Slides/Sheets/PDF pages
 * ``ai_status`` / ``ai_assist`` - AI actions, live once a provider key is set
 * ``sign_status`` / ``sign_request`` - e-signature, live once a key is set
 """
@@ -42,16 +43,12 @@ from suite.drive.utils import (
 	update_file_size,
 )
 from suite.drive.utils.files import FileManager, storage_key
+from suite.suite_core.ai import gateway, workflows
+
 
 def _ai_config() -> dict:
-	"""The AI provider settings, or an empty dict when none are configured."""
-	config = frappe.conf.get(AI_CONFIG_KEY) or {}
-	if isinstance(config, str):
-		try:
-			config = json.loads(config)
-		except ValueError:
-			config = {}
-	return config if isinstance(config, dict) else {}
+	"""Central AI config (kept for callers that only need metadata)."""
+	return gateway.settings()
 
 
 def _sign_config() -> dict:
@@ -95,77 +92,46 @@ def _file_type(doc) -> str:
 
 @frappe.whitelist()
 def ai_status():
-	"""Whether an AI provider is configured, and what it can do."""
-	config = _ai_config()
-	return {
-		"configured": bool(config.get("api_key")),
-		"model": config.get("model") or "",
-		"provider": config.get("provider") or ("openai-compatible" if config else ""),
-		"actions": ["rewrite", "summarise", "translate", "continue", "fix-grammar"],
-	}
+	"""Whether the central AI gateway is configured, and what it can do."""
+	status = frappe.call("suite.suite_core.api.ai.status")
+	status["actions"] = [
+		"rewrite", "summarise", "translate", "continue", "fix-grammar",
+		"key-points", "todos", "review", "ask",
+	]
+	return status
 
 
-def _ai_completion(system: str, user: str, config: dict) -> str:
-	base = (config.get("base_url") or "https://api.openai.com/v1").rstrip("/")
-	model = config.get("model") or "gpt-4o-mini"
-	try:
-		response = requests.post(
-			f"{base}/chat/completions",
-			headers={
-				"Authorization": "Bearer " + config["api_key"],
-				"Content-Type": "application/json",
-			},
-			json={
-				"model": model,
-				"messages": [
-					{"role": "system", "content": system},
-					{"role": "user", "content": user[:12000]},
-				],
-			},
-			timeout=90,
-		)
-	except Exception as error:  # noqa: BLE001
-		frappe.throw(f"The AI provider could not be reached: {error}")
-
-	if response.status_code != 200:
-		frappe.throw(f"The AI provider answered {response.status_code}.")
-
-	try:
-		return response.json()["choices"][0]["message"]["content"]
-	except (ValueError, KeyError, IndexError):
-		frappe.throw("The AI provider returned something unexpected.")
+def _ai_completion(system: str, user: str, config: dict = None, workflow: str = "") -> str:
+	"""Run a text workflow through the one central gateway."""
+	result = gateway.complete(
+		[
+			{"role": "system", "content": system},
+			{"role": "user", "content": user[:12000]},
+		],
+		workflow=workflow,
+		user=frappe.session.user,
+	)
+	return result["text"]
 
 
 @frappe.whitelist()
 def ai_assist(text: str, action: str = "rewrite", language: str = "en", file: str = None):
-	"""Send a piece of text to the configured AI provider and return the answer.
+	"""Run a text workflow through the central AI gateway.
 
-	Nothing here runs until ``office_ai`` is in the site config, e.g.
-
-	    bench --site office.hackabi.com set-config office_ai \
-	      '{"api_key": "sk-...", "base_url": "https://api.openai.com/v1",
-	        "model": "gpt-4o-mini"}'
+	The old per-app ``office_ai`` site key is gone: configuration, prompts,
+	tools and audit all live in Suite AI Settings now.
 	"""
-	config = _ai_config()
-	if not config.get("api_key"):
-		frappe.throw(
-			"AI is not set up yet. Add the provider key in the site config first.",
-			frappe.ValidationError,
-		)
-
+	definition = workflows.get(action) or workflows.get("rewrite")
 	if file and not user_has_permission(frappe.get_doc("File", file), "read"):
 		frappe.throw("You do not have access to this file.", frappe.PermissionError)
 
-	prompts = {
-		"rewrite": "Rewrite the following text so it reads more clearly, keeping the meaning and the tone.",
-		"summarise": "Summarise the following text in a short paragraph.",
-		"translate": f"Translate the following text into {language}.",
-		"continue": "Continue the following text naturally, in the same voice.",
-		"fix-grammar": "Correct the spelling and grammar of the following text, changing nothing else.",
+	instruction = definition["system"].replace("{language}", language)
+	answer = _ai_completion(instruction, text, workflow=action)
+	return {
+		"text": answer,
+		"model": gateway.settings().get("model") or "",
+		"action": action,
 	}
-	instruction = prompts.get(action) or prompts["rewrite"]
-	answer = _ai_completion(instruction, text, config)
-	return {"text": answer, "model": config.get("model") or "gpt-4o-mini", "action": action}
 
 
 def _xml_text(data: bytes) -> str:
@@ -274,31 +240,14 @@ def _file_text(doc) -> str:
 	return ""
 
 
-_AI_SYSTEM = {
-	"summarise": "You are summarising an Office document for the person who opened it. Be brief and factual.",
-	"key-points": "List the key points of this Office document as a short bullet list.",
-	"ask": "Answer the question about this Office document. If the answer is not in the document, say so plainly.",
-	"todos": "Extract a checklist of action items and open questions from this Office document.",
-	"review": "Review this Office document: what is wrong, unclear or missing? Be concrete and short.",
-	"translate": "Translate this Office document into {language}. Keep names, numbers and layout cues intact.",
-}
-
-
 @frappe.whitelist()
 def ai_file(file: str, action: str = "summarise", question: str = "", language: str = "en"):
-	"""Ask the configured AI provider about a Drive file.
+	"""Ask the central AI gateway about a Drive file.
 
-	The file's text is extracted server-side (DOCX paragraph text, XLSX cell
-	values, PPTX slide text) and only that text goes to the provider — never
-	the file bytes and never anything outside the readable part of the
-	document. The caller needs read permission on the file.
+	Only text extracted server-side goes to the model; file bytes never leave
+	Drive. The caller needs read permission on the file.
 	"""
-	config = _ai_config()
-	if not config.get("api_key"):
-		frappe.throw(
-			"AI is not set up yet. Add the provider key in the site config first.",
-			frappe.ValidationError,
-		)
+	definition = workflows.get(action) or workflows.get("summarise")
 	doc = _readable(file)
 	text = _file_text(doc)
 	if not text.strip():
@@ -306,14 +255,14 @@ def ai_file(file: str, action: str = "summarise", question: str = "", language: 
 			"This file has no readable text for the AI to use.",
 			frappe.ValidationError,
 		)
-	system = (_AI_SYSTEM.get(action) or _AI_SYSTEM["summarise"]).replace("{language}", language)
+	system = definition["system"].replace("{language}", language)
 	if action == "ask":
 		system = f"{system}\n\nQuestion: {(question or '').strip() or 'What is this document about?'}"
 	prompt = f"<{doc.file_name}>\n{text[:12000]}"
-	answer = _ai_completion(system, prompt, config)
+	answer = _ai_completion(system, prompt, workflow=action)
 	return {
 		"text": answer,
-		"model": config.get("model") or "gpt-4o-mini",
+		"model": gateway.settings().get("model") or "",
 		"action": action,
 		"file_name": doc.file_name,
 	}
@@ -330,13 +279,20 @@ def sign_status():
 	one that sends the bytes inline.
 	"""
 	config = _sign_config()
+	# Production signing is the pinned SignuDoc service at /sign. The old
+	# external-file-source path is still unavailable, but the app itself is a
+	# first-class suite app and reports itself configured once its site keys
+	# are set (see suite.suite_core.desk_admin.app_services).
+	signudoc_ready = bool(frappe.conf.get("suite_sign_url") or frappe.conf.get("suite_sign_resend_key"))
 	return {
-		"configured": False,
-		"provider": config.get("provider") or "",
+		"configured": signudoc_ready,
+		"provider": config.get("provider") or ("signudoc" if signudoc_ready else ""),
 		"mode": config.get("mode") or "pdf-signature-fields",
+		"path": "/sign" if signudoc_ready else "",
 		"note": (
-			"PDF signature fields work in the editor today; sending a file to an "
-			"external e-signature provider is not available in this build."
+			"SignuDoc is installed at /sign. Open it to send, sign and seal envelopes."
+			if signudoc_ready
+			else "SignuDoc is not configured on this site yet."
 		),
 	}
 
@@ -351,9 +307,8 @@ def sign_request(file: str):
 			frappe.ValidationError,
 		)
 	frappe.throw(
-		"Sending a file to an external e-signature provider is not available "
-		"in this build: the external file source that provider would need is "
-		"not implemented.",
+		"Use the Sign app at /sign to send this PDF for signature. The older "
+		"inline Drive sign_request path is not implemented.",
 		frappe.ValidationError,
 	)
 
@@ -464,9 +419,9 @@ def _open_url(doc) -> str:
 	"""Where the browser should land after a file is created.
 
 	Each format opens in the engine that owns it: Word in OpenDoc,
-	spreadsheets in OpenCalc, presentations in OpenPresent. A format with no
-	engine has no editor in the Suite, so the file itself is the destination
-	and the browser decides what to do with it.
+	spreadsheets in OpenCalc, presentations in OpenPresent, PDFs in PdfCraft.
+	A format with no engine has no editor in the Suite, so the file itself is
+	the destination and the browser decides what to do with it.
 	"""
 	extension = _file_type(doc)
 	if extension in ("docx", "docm"):
@@ -475,6 +430,10 @@ def _open_url(doc) -> str:
 		return f"/sheets/xlsx/{doc.name}"
 	if extension == "pptx":
 		return f"/slides/pptx/{doc.name}"
+	if extension == "pdf":
+		# PdfCraft owns PDFs: the PDF app reads the bytes itself, so Drive must
+		# not hand the file to the browser (which prompts to download it).
+		return f"/pdf?file={doc.name}"
 	return (
 		"/api/method/suite.drive.api.files.get_file_content"
 		f"?entity_name={doc.name}&trigger_download=0"

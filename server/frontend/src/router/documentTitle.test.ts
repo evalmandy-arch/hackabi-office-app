@@ -4,7 +4,7 @@ import type { RouteLocationNormalizedLoaded } from 'vue-router'
 import { setDocumentTitle } from './index'
 
 const HOME = { name: 'slides-home' }
-const EDITOR = { name: 'slides-editor' }
+const EDITOR = { name: 'slides-open-present' }
 
 const at = (record: object, title = 'Frappe Slides') =>
   ({

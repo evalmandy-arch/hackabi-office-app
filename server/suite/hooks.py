@@ -86,10 +86,15 @@ website_route_rules = [
     {"from_route": "/admin/<path:app_path>", "to_route": "suite"},
     {"from_route": "/calendar", "to_route": "suite"},
     {"from_route": "/calendar/<path:app_path>", "to_route": "suite"},
-    {"from_route": "/converter", "to_route": "suite"},
-    {"from_route": "/converter/<path:app_path>", "to_route": "suite"},
+    {"from_route": "/pdf", "to_route": "suite"},
+    {"from_route": "/pdf/<path:app_path>", "to_route": "suite"},
+    # Old Sign links land on the SPA, which redirects them to /pdf.
+    {"from_route": "/sign", "to_route": "suite"},
+    {"from_route": "/sign/<path:app_path>", "to_route": "suite"},
     {"from_route": "/forms", "to_route": "suite"},
     {"from_route": "/forms/<path:app_path>", "to_route": "suite"},
+    # Service-backed app: Traefik overrides this path once Sign is up. Until
+    # then the suite SPA answers with its setup page.
     # Public form links (/f/<slug>) are rendered by the same SPA so they work
     # for visitors without a session.
     {"from_route": "/f/<path:app_path>", "to_route": "suite"},
@@ -234,6 +239,8 @@ override_doctype_class = {
 # Override whitelisted methods (mail)
 # ============================================================================
 override_whitelisted_methods = {
+    # OIDC: stable `sub` and explicit `email_verified` for external Suite apps.
+    "frappe.integrations.oauth2.openid_profile": "suite.suite_core.oauth.openid_profile",
     "frappe.core.doctype.user.user.update_password": "suite.mail.events.update_password",
     # Auth
     "mail.api.auth.validate": "suite.mail.api.auth.validate",
@@ -497,6 +504,9 @@ ALLOWED_WILDCARD_PATHS = [
     "/api/v2/method/suite.meet.api.test_helpers.",
     "/api/v2/document/Meet%20Room/",
     "/api/method/suite.drive.api.",
+    "/api/method/suite.suite_core.api.pdf.",
+    "/api/method/suite.suite_core.api.ai.",
+    "/api/method/suite.suite_core.api.admin.service_gate",
     "/api/method/suite.writer.api.",
     # writer â€” backward-compatible prefix for embed URLs stored in old documents
     # (see override_whitelisted_methods).

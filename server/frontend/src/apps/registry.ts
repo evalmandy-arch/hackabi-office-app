@@ -23,6 +23,10 @@ import appIcon from '@/assets/brand/app-icon.png'
 import logoLockupDark from '@/assets/brand/logo-lockup-dark.png'
 import logoLockupLight from '@/assets/brand/logo-lockup-light.png'
 import writerLogo from '@/assets/app-logos/writer.svg'
+import pdfLogo from '@/assets/app-logos/pdf.svg'
+import aiLogo from '@/assets/app-logos/ai.svg'
+import signLogo from '@/assets/app-logos/sign.svg'
+import bookingLogo from '@/assets/app-logos/booking.svg'
 import { jmapUser, systemUser } from '@/boot/session'
 import { appEnabled, isDeskAdmin } from '@/apps/admin/access'
 
@@ -67,6 +71,7 @@ export const SUITE_LOGO_DARK = logoLockupDark
 
 export const SUITE_APPS: SuiteApp[] = [
   { id: 'drive', name: 'Drive', prefix: '/drive', logo: driveLogo },
+  { id: 'pdf', name: 'PDF', prefix: '/pdf', logo: pdfLogo },
   { id: 'forms', name: 'Forms', prefix: '/forms', logo: formsLogo, pwa: true },
   { id: 'slides', name: 'Slides', prefix: '/slides', logo: slidesLogo },
   { id: 'writer', name: 'Writer', prefix: '/writer', logo: writerLogo },
@@ -82,15 +87,29 @@ export const SUITE_APPS: SuiteApp[] = [
  * mounted at `/g`; it is linked rather than routed so the suite bundle does not
  * carry a second copy of it.
  */
+/**
+ * New API owns its own OIDC sign-in at /ai/ (the "Continue with Desk SSO"
+ * button), so the admin tile opens the dashboard directly. The old
+ * /ai/sso/key/generate handshake belonged to LiteLLM and 404s on New API.
+ */
+const aiHref = '/ai/'
+
 export const SUITE_EXTERNAL_APPS: SuiteApp[] = [
+      { id: 'ai', name: 'AI', prefix: '/ai', href: aiHref, logo: aiLogo },
       { id: 'teams', name: 'Teams', prefix: '/g', href: '/g', logo: teamsLogo },
     { id: 'raven', name: 'Chat', prefix: '/raven', href: '/raven', logo: ravenLogo },
+  { id: 'sign', name: 'Sign', prefix: '/sign', href: 'https://desk.hackabi.com/sign?auto=1', logo: signLogo },
+  // Tymeslot has no subpath support, so it runs on its own host. Starting at
+  // /auth/oauth begins Desk SSO immediately, so there is no second login page.
+  { id: 'tymeslot', name: 'Booking', prefix: '/tymeslot', href: 'https://book.hackabi.com/auth/oauth', logo: bookingLogo },
+    // Pinned upstream service, served by Traefik under a path on this site.
+    // It has an Admin app-access switch like every other app.
 ]
 
 /** What the '/suite' launcher shows, in order. */
 export const SUITE_LAUNCHER_APPS: SuiteApp[] = [
   SUITE_APPS[0], // Drive
-  SUITE_APPS[1], // Converter
+  SUITE_APPS[1], // PDF (the single PDF engine; Converter was removed)
   ...SUITE_EXTERNAL_APPS,
   ...SUITE_APPS.slice(2), // Forms â€¦ Admin
 ]
@@ -100,7 +119,10 @@ export const SUITE_LAUNCHER_APPS: SuiteApp[] = [
  * Admin is offered only to a Desk Admin.
  */
 function appAccessible(appId: string): boolean {
-  return appEnabled(appId) && (appId !== 'admin' || isDeskAdmin.value)
+  // The AI gateway dashboard is an admin tool, like Admin itself: it is never
+  // advertised to other accounts even though the URL is on the same site.
+  const adminOnly = appId === 'admin' || appId === 'ai'
+  return appEnabled(appId) && (!adminOnly || isDeskAdmin.value)
 }
 
 /**

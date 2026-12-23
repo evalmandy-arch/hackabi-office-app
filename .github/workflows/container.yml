@@ -14,17 +14,24 @@ name: Build container image
 # would burn ~15 Actions minutes per build) and on demand.
 
 on:
+  # No publish on a push to main until the T0.7 gate: the digest-pinned image
+  # is only published from a release tag (or manually).
   push:
-    branches: [ main ]
-    paths:
-      - 'server/**'
-      - '!server/**/*.md'
-      - '.github/workflows/container.yml'
+    tags: [ 'v*' ]
   pull_request:
     paths:
       - 'server/**'
       - '.github/workflows/container.yml'
   workflow_dispatch:
+    inputs:
+      version:
+        description: 'Release version to verify (must match VERSION)'
+        required: false
+        default: '0.1.0'
+      smoke_digest:
+        description: 'Digest of the published image the site smoke runs (empty = frozen :latest)'
+        required: false
+        default: ''
 
 permissions:
   contents: read
@@ -36,9 +43,14 @@ concurrency:
 
 env:
   IMAGE: ghcr.io/evalmandy-arch/hackabi-office-backend
+  # The tag is only a lookup key: the build itself uses an immutable digest.
+  BASE_IMAGE: ghcr.io/evalmandy-arch/hackabi-suite-base:v3
 
 jobs:
   frontend:
+    # A release-verify dispatch runs only the verification job; the normal
+    # publish path must not race it or fail the run for unrelated reasons.
+    if: github.event_name != 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 30
 
@@ -46,10 +58,14 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      # Must match the Node major the production image runs (apps.json
+      # toolchain: node 24.14.0), not an older local default.
       - name: Set up Node
         uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version: '24'
+          cache: 'yarn'
+          cache-dependency-path: server/yarn.lock
 
       - name: Install dependencies
         working-directory: server
@@ -133,6 +149,8 @@ jobs:
             server/unified_office/unified_office/public/frontend
 
   build:
+    # Publish only from a release tag; PRs and dispatch never push an image.
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     needs: frontend
     runs-on: ubuntu-latest
     timeout-minutes: 60
@@ -145,6 +163,10 @@ jobs:
       # the uploaded list. With the Unified Office bundle in the list that
       # ancestor is `server/`, so the download root must be `server/` too -
       # otherwise the SPA lands one directory too deep and check.py fails.
+      - name: Commit timestamp for SOURCE_DATE_EPOCH
+        id: commit
+        run: echo "epoch=$(git log -1 --format=%ct)" >> "$GITHUB_OUTPUT"
+
       - name: Download built SPA
         uses: actions/download-artifact@v4
         with:
@@ -185,28 +207,385 @@ jobs:
           username: evalmandy-arch
           password: ${{ secrets.GHCR_TOKEN }}
 
+      # The immutable tag is what a cell or tenant references. `latest` is kept
+      # only for the current live host until tenant #0 adoption (T1.8) moves it
+      # to a registry record; nothing in the platform may reference it.
+      - name: Read release version
+        id: version
+        run: echo "version=$(cat VERSION)" >> "$GITHUB_OUTPUT"
+
+      # Never build FROM a mutable tag: resolve it to a digest after the GHCR
+      # login so the image is reproducible and the digest can be published in
+      # the release manifest. Fail closed if resolution returns nothing.
+      - name: Resolve base image digest
+        id: base
+        # PRs cannot read the private base (login is skipped for them); the
+        # digest-pinned image build is validated by the dispatch gate instead.
+        if: github.event_name != 'pull_request'
+        shell: bash
+        run: |
+          set -euo pipefail
+          digest=$(docker buildx imagetools inspect "$BASE_IMAGE" --format '{{.Manifest.Digest}}')
+          test -n "$digest" && test "$digest" != '<no value>'
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+          echo "base: $BASE_IMAGE@$digest"
+
       - name: Build and push
         id: build
+        if: github.event_name != 'pull_request'
         uses: docker/build-push-action@v6
         with:
           context: ./server
           file: ./server/Dockerfile
           platforms: linux/arm64
+          build-args: |
+            BASE_IMAGE=${{ env.BASE_IMAGE }}@${{ steps.base.outputs.digest }}
+            SOURCE_DATE_EPOCH=${{ steps.commit.outputs.epoch }}
           push: ${{ github.event_name != 'pull_request' }}
+          # No moving tag: cells and tenants reference an immutable tag or a
+          # digest only. `latest` was the pre-adoption convenience tag.
           tags: |
-            ${{ env.IMAGE }}:latest
             ${{ env.IMAGE }}:sha-${{ github.sha }}
+            ${{ env.IMAGE }}:v${{ steps.version.outputs.version }}
+            ${{ env.IMAGE }}:v${{ steps.version.outputs.version }}-sha-${{ github.sha }}
           labels: |
             org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.version=${{ steps.version.outputs.version }}
           provenance: false
+          cache-from: type=registry,ref=${{ env.IMAGE }}:buildcache
+          cache-to: type=registry,ref=${{ env.IMAGE }}:buildcache,mode=max
 
       - name: Summary
         run: |
           {
             echo "### Image built"
             echo ""
-            echo "- \`${IMAGE}:latest\`"
             echo "- \`${IMAGE}:sha-${GITHUB_SHA}\`"
+            echo "- \`${IMAGE}:v${{ steps.version.outputs.version }}-sha-${GITHUB_SHA}\`"
             echo "- digest: \`${{ steps.build.outputs.digest }}\`"
+            echo "- base: \`${{ env.BASE_IMAGE }}@${{ steps.base.outputs.digest }}\`"
             echo "- platform: linux/arm64"
           } >> "$GITHUB_STEP_SUMMARY"
+
+  # T0.1 acceptance gate. Manually dispatched; the release is built cold and
+  # then warm in this one run with the same persisted cache, so the ratio is
+  # measured under identical source and environment conditions. Never runs on
+  # a push: it builds two full images and boots a throwaway site.
+  release-verify:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+
+    services:
+      mariadb:
+        image: mariadb:11.8
+        env:
+          MARIADB_ROOT_PASSWORD: t0-verify
+          MARIADB_DATABASE: t0verify
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=10s --health-timeout=5s --health-retries=10
+      redis:
+        image: redis:8.6-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd="redis-cli ping" --health-interval=5s
+          --health-timeout=3s --health-retries=10
+
+    env:
+      VERSION: ${{ inputs.version || '0.1.0' }}
+      NODE_IMAGE: node:24-bookworm-slim
+      BASE_IMAGE: ghcr.io/evalmandy-arch/hackabi-suite-base:v3
+      IMAGE: ghcr.io/evalmandy-arch/hackabi-office-backend
+
+    steps:
+      - uses: actions/checkout@v4
+
+      # `runner` context is not available in job-level env; export it here.
+      - name: Set persisted cache directory
+        shell: bash
+        run: echo "CACHE_DIR=$RUNNER_TEMP/ho-release-cache" >> "$GITHUB_ENV"
+
+      - name: amd64 runner guard
+        shell: bash
+        run: |
+          set -euo pipefail
+          arch=$(uname -m)
+          echo "runner architecture: $arch"
+          test "$arch" = "x86_64" || { echo "release-verify is amd64-only"; exit 1; }
+
+      # The arm64 base is >10 GB once extracted. GitHub runners ship with
+      # ~14 GB free; the publish job already reclaims toolchains, this gate
+      # must do the same or the runner is killed mid-build (step stays
+      # "in_progress" with no command error, as seen in run 48757862043).
+      - name: Free disk space
+        uses: jlumbroso/free-disk-space@main
+        with:
+          tool-cache: true
+          android: true
+          dotnet: true
+          haskell: true
+          large-packages: false
+          docker-images: true
+          swap-storage: true
+
+      - name: Show free disk
+        run: df -h /
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Commit timestamp for SOURCE_DATE_EPOCH
+        id: commit
+        shell: bash
+        run: echo "epoch=$(git log -1 --format=%ct)" >> "$GITHUB_OUTPUT"
+
+      - name: Unit tests
+        run: python -m unittest discover -s tests -v
+
+      - name: Set up QEMU + Buildx (arm64 base image)
+        run: |
+          docker run --rm --privileged multiarch/qemu-user-static --reset -p yes
+          docker buildx create --use --driver docker-container
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: evalmandy-arch
+          password: ${{ secrets.GHCR_TOKEN }}
+
+      - name: Resolve production base digest (publish path)
+        id: base
+        shell: bash
+        run: |
+          set -euo pipefail
+          digest=$(docker buildx imagetools inspect "$BASE_IMAGE" --format '{{.Manifest.Digest}}')
+          test -n "$digest" && test "$digest" != '<no value>'
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+
+      # The real base is arm64-only. Under QEMU on an amd64 runner, Node's
+      # `yarn install --check-files` inside `bench get-app raven` dies with
+      # SIGSEGV (verified in run 48761079206). The gate therefore builds the
+      # SAME Dockerfile against this clearly labelled test-only base; the
+      # publish job still uses the real digest-pinned arm64 base.
+      - name: Build TEST-ONLY stand-in base for the image half
+        id: standin
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker build -t ho-standin-base:ci scripts/standin
+          docker image inspect ho-standin-base:ci >/dev/null
+          echo "base=ho-standin-base:ci" >> "$GITHUB_OUTPUT"
+          echo "digest=standin" >> "$GITHUB_OUTPUT"
+
+      # Warm/cold definition (T0.1): same commit, same VERSION, same runner,
+      # same SOURCE_DATE_EPOCH. The cold build starts with no cache at all;
+      # the warm build is the second full `make release` with the persisted
+      # Yarn/workspace and BuildKit caches from the cold build. Both include
+      # dependency install, SPA build, asset hashing and the image build.
+      - name: Build release COLD
+        id: cold
+        shell: bash
+        run: |
+          set -euo pipefail
+          # True cold: remove both the persisted local caches and everything
+          # BuildKit has accumulated in its daemon-level store.
+          rm -rf "$CACHE_DIR"
+          docker builder prune --all --force
+          start=$(date +%s)
+          SOURCE_DATE_EPOCH="${{ steps.commit.outputs.epoch }}" \
+          STANDIN=1 COPY_ASSETS_TO_CONTEXT=1 IMAGE_PLATFORM=linux/amd64 \
+          EXPORT_BUILD_CACHE=1 \
+          BASE_IMAGE="${{ steps.standin.outputs.base }}" \
+          BASE_IMAGE_DIGEST="${{ steps.standin.outputs.digest }}" \
+          BUILD_IMAGE=1 \
+            make release VERSION="$VERSION"
+          echo "seconds=$(( $(date +%s) - start ))" >> "$GITHUB_OUTPUT"
+          cp dist/release-$VERSION/asset-hashes.json "$CACHE_DIR/cold-assets.json"
+          cp dist/release-$VERSION/suite.html "$CACHE_DIR/cold-suite.html"
+          cp dist/release-$VERSION/service-worker.js "$CACHE_DIR/cold-service-worker.js"
+
+      - name: Build release WARM (same sources, cache present)
+        id: warm
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -d "$CACHE_DIR/yarn-cache"
+          test -d "$CACHE_DIR/buildkit"
+          start=$(date +%s)
+          SOURCE_DATE_EPOCH="${{ steps.commit.outputs.epoch }}" \
+          STANDIN=1 COPY_ASSETS_TO_CONTEXT=1 IMAGE_PLATFORM=linux/amd64 \
+          EXPORT_BUILD_CACHE=0 CACHE_IMAGE="$IMAGE" \
+          BASE_IMAGE="${{ steps.standin.outputs.base }}" \
+          BASE_IMAGE_DIGEST="${{ steps.standin.outputs.digest }}" \
+          BUILD_IMAGE=1 \
+            make release VERSION="$VERSION"
+          echo "seconds=$(( $(date +%s) - start ))" >> "$GITHUB_OUTPUT"
+
+      # Evidence for the warm measurement: with no source change the SPA must
+      # be byte-identical, otherwise the image context differs and no layer
+      # after COPY can ever be reused.
+      - name: Compare cold and warm SPA outputs
+        shell: bash
+        run: |
+          set -euo pipefail
+          diff -u "$CACHE_DIR/cold-assets.json" dist/release-$VERSION/asset-hashes.json
+          diff -u "$CACHE_DIR/cold-suite.html" dist/release-$VERSION/suite.html
+          diff -u "$CACHE_DIR/cold-service-worker.js" dist/release-$VERSION/service-worker.js
+          echo "SPA output identical between the cold and warm builds"
+
+      - name: Timing summary and 30% gate
+        shell: bash
+        run: |
+          set -euo pipefail
+          cold=${{ steps.cold.outputs.seconds }}
+          warm=${{ steps.warm.outputs.seconds }}
+          ratio=$(python3 -c "print(f'{$warm/$cold:.2%}')")
+          {
+            echo "### T0.1 warm-cache timing"
+            echo ""
+            echo "- cold build: ${cold}s"
+            echo "- warm build: ${warm}s"
+            echo "- warm/cold: ${ratio} (target < 30%)"
+          } >> "$GITHUB_STEP_SUMMARY"
+          python3 -c "import sys; sys.exit(0 if $warm/$cold < 0.30 else 1)"
+
+      # The image half: two builds from the same digest, no source change,
+      # fixed SOURCE_DATE_EPOCH, full file-tree hashes compared byte for byte.
+      - name: Build backend image twice and compare file trees
+        shell: bash
+        run: |
+          set -euo pipefail
+          for n in 1 2; do
+            DOCKER_BUILDKIT=1 docker build \
+              --cache-from "type=local,src=$CACHE_DIR/buildkit" \
+              --cache-to "type=local,dest=$CACHE_DIR/buildkit-next-$n,mode=max" \
+              --build-arg "BASE_IMAGE=${{ steps.standin.outputs.base }}" \
+              --build-arg "SOURCE_DATE_EPOCH=${{ steps.commit.outputs.epoch }}" \
+              --platform linux/amd64 \
+              -t "ho-verify:$n" server
+            docker run --rm --platform linux/amd64 --entrypoint bash "ho-verify:$n" -c \
+              'cd /home/frappe/frappe-bench && bench version && \
+               find /home/frappe/frappe-bench /etc/home-office-image-versions.txt \
+                 -type f -print0 | sort -z | xargs -0 sha256sum' \
+              > "/tmp/image-tree-$n.txt"
+          done
+          diff -u /tmp/image-tree-1.txt /tmp/image-tree-2.txt
+          echo "image file trees identical (SOURCE_DATE_EPOCH=${{ steps.commit.outputs.epoch }})"
+          docker run --rm --platform linux/amd64 --entrypoint bench ho-verify:1 version
+
+      # The .dockerignore change must not starve the image of the built SPA.
+      # Hash the exact files inside the image and compare them with the
+      # manifest produced by `make release`, path for path.
+      - name: Assert image SPA assets match the manifest
+        shell: bash
+        run: |
+          set -euo pipefail
+          # No per-run build-info file may be baked into the image: its only
+          # purpose was metadata, which now lives in release-manifest.json.
+          docker run --rm --platform linux/amd64 --entrypoint bash ho-verify:1 -c \
+            'test ! -f /home/frappe/frappe-bench/apps/suite/suite/build-info.txt'
+          docker run --rm --platform linux/amd64 --entrypoint bash ho-verify:1 -c \
+            'cd /home/frappe/frappe-bench/apps/suite/suite/public/frontend && \
+             find . -type f -print0 | sort -z | xargs -0 sha256sum' \
+            > /tmp/image-spa-hashes.txt
+          python3 - <<'PY'
+          import json
+          manifest = json.load(open("dist/release-%s/asset-hashes.json" % "${{ env.VERSION }}"))
+          image = {}
+          for line in open("/tmp/image-spa-hashes.txt"):
+              digest, path = line.strip().split(None, 1)
+              image[path.lstrip("./")] = digest
+          problems = [key for key, value in manifest.items()
+                      if value != "<allowlisted>" and image.get(key) != value]
+          extra = sorted(set(image) - set(manifest))
+          build_meta = json.load(open("release-manifest.json"))["build"]
+          assert build_meta.get("source_date_epoch"), "manifest lost source_date_epoch"
+          assert build_meta.get("git_commit_timestamp"), "manifest lost commit timestamp"
+          print("manifest assets:", len(manifest), "image assets:", len(image))
+          if problems or extra:
+              print("mismatched:", problems[:10], "extra:", extra[:10])
+              raise SystemExit(1)
+          print("PASS: image SPA assets match the release manifest")
+          PY
+
+      - name: Create and start throwaway site (real published image)
+        shell: bash
+        run: |
+          set -euo pipefail
+          # The site smoke uses a real app image pinned by digest, not the
+          # stand-in used for build timing, so bench and HTTP are genuine.
+          # `:latest` is no longer pushed; it is only a frozen fallback until the
+          # adoption records a digest, so prefer an explicit one.
+          if [ -n "${{ inputs.smoke_digest }}" ]; then
+            prod_digest="${{ inputs.smoke_digest }}"
+          else
+            echo "::warning::no smoke_digest given; using the frozen :latest image"
+            prod_digest=$(docker buildx imagetools inspect "$IMAGE:latest" --format '{{.Manifest.Digest}}')
+          fi
+          test -n "$prod_digest" && test "$prod_digest" != '<no value>'
+          echo "real image: $IMAGE@$prod_digest"
+          docker rm -f ho-verify-site >/dev/null 2>&1 || true
+          docker run -d --name ho-verify-site --network host --platform linux/arm64 \
+            --entrypoint sleep "$IMAGE@$prod_digest" infinity
+          # The image's common_site_config points at the production service
+          # names (db, redis-cache). Point it at the ephemeral service
+          # containers for this scratch site only.
+          docker exec ho-verify-site bash -c 'cat > sites/common_site_config.json <<EOF
+          {"db_host": "127.0.0.1", "db_port": 3306, "db_type": "mariadb",
+           "default_site": "t0verify.internal",
+           "redis_cache": "redis://127.0.0.1:6379",
+           "redis_queue": "redis://127.0.0.1:6379",
+           "redis_socketio": "redis://127.0.0.1:6379",
+           "socketio_port": 9000}
+          EOF'
+          docker exec ho-verify-site bench new-site t0verify.internal \
+            --db-root-password t0-verify --admin-password t0-verify \
+            --no-mariadb-socket
+          docker exec ho-verify-site bench --site t0verify.internal list-apps
+          # Database-level check first: proves the site itself is usable even
+          # if the HTTP server has a problem.
+          docker exec ho-verify-site bench --site t0verify.internal execute frappe.ping
+
+          # `bench start` needs a Procfile the app image does not ship; run the
+          # web server directly and keep its output for diagnosis on failure.
+          docker exec -d ho-verify-site bash -c \
+            'cd /home/frappe/frappe-bench && bench serve --port 8000 --noreload > /tmp/bench-serve.log 2>&1'
+          # /api/status is not a real Frappe route (it 502s); /api/method/ping is.
+          # Every request must carry the site header T2.2 will set at the edge.
+          header='X-Frappe-Site-Name: t0verify.internal'
+          code=000
+          for attempt in $(seq 1 60); do
+            code=$(curl -s -H "$header" -o /tmp/ping.json -w '%{http_code}' \
+                     http://127.0.0.1:8000/api/method/ping || true)
+            [ "$code" = "200" ] && break
+            sleep 2
+          done
+          echo "health endpoint: $code $(cat /tmp/ping.json 2>/dev/null)"
+          if [ "$code" != "200" ]; then
+            echo "--- bench serve log ---"
+            docker exec ho-verify-site cat /tmp/bench-serve.log || true
+          fi
+          test "$code" = "200"
+          grep -q '"pong"' /tmp/ping.json
+
+          # SPA entry page: /suite is served by the frontend nginx, not by
+          # `bench serve`, and this scratch site has only frappe installed.
+          # Check the shipped shell instead: it must reference a hashed entry
+          # chunk that exists in the image. (The chunk bytes themselves are
+          # already compared with the manifest in the previous step.)
+          docker exec ho-verify-site bash -c '
+            set -e
+            shell=/home/frappe/frappe-bench/apps/suite/suite/public/frontend/index.html
+            entry=$(grep -oE "index-[A-Za-z0-9_-]+\.js" "$shell" | head -1)
+            echo "SPA entry chunk referenced by index.html: $entry"
+            test -n "$entry"
+            test -f "/home/frappe/frappe-bench/apps/suite/suite/public/frontend/assets/$entry"
+          '
+          docker rm -f ho-verify-site >/dev/null

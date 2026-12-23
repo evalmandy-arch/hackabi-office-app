@@ -20,8 +20,9 @@ import org.json.JSONObject;
  * the shared WebView cookie store, so you minimise, switch between and co-use
  * the apps the same way as any other app on this phone.
  *
- * The route is a path on this site's origin, never an arbitrary URL (the
- * plugin validates it again): every task loads the same host the launcher does.
+ * The route is either a path on this site's origin or an absolute URL on one
+ * of the Suite's own hosts (desk or book); the plugin validates it again. No
+ * arbitrary URL can start a task.
  *
  * The window draws behind the system bars (Android 15+ default, no opt-out on
  * Android 16), so the edge-to-edge fit — and the back gesture: step through the
@@ -30,7 +31,7 @@ import org.json.JSONObject;
 public class AppTaskActivity extends BridgeActivity {
     public static final String EXTRA_URL = "org.hackabi.suite.EXTRA_URL";
     public static final String EXTRA_TITLE = "org.hackabi.suite.EXTRA_TITLE";
-    private static final String DEFAULT_URL = "https://office.hackabi.com/suite";
+    private static final String DEFAULT_URL = "https://desk.hackabi.com/suite";
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -40,6 +41,7 @@ public class AppTaskActivity extends BridgeActivity {
         setTaskLabel(title == null || title.isEmpty() ? "Home Office" : title);
         // Same web layer, plugins and session as the launcher.
         registerPlugin(SuiteNativePlugin.class);
+        registerPlugin(MeetNativePlugin.class);
         super.onCreate(savedInstanceState);
         SuiteChrome.installEdgeToEdgeBars(this);
         SuiteChrome.installBackGesture(this);

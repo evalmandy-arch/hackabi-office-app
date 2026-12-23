@@ -18,7 +18,7 @@ import { computed, defineAsyncComponent } from 'vue'
 
 const MSOfficePreview = defineAsyncComponent(() => import('@/apps/drive/components/FileTypePreview/MSOfficePreview.vue'))
 const ImagePreview = defineAsyncComponent(() => import('@/apps/drive/components/FileTypePreview/ImagePreview.vue'))
-const PDFPreview = defineAsyncComponent(() => import('./FileTypePreview/PDFPreview.vue'))
+const PDFPreview = defineAsyncComponent(() => import('./FileTypePreview/PdfCraftPreview.vue'))
 const VideoPreview = defineAsyncComponent(() => import('./FileTypePreview/VideoPreview.vue'))
 const TextPreview = defineAsyncComponent(() => import('./FileTypePreview/TextPreview.vue'))
 const AudioPreview = defineAsyncComponent(() => import('@/apps/drive/components/FileTypePreview/AudioPreview.vue'))

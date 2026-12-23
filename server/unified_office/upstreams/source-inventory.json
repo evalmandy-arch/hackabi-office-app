@@ -206,6 +206,23 @@
       "keyword_hits": {}
     },
     {
+      "name": "signudoc",
+      "repo": "NYLLON-SOFTWARE/SignuDoc",
+      "url": "https://github.com/NYLLON-SOFTWARE/SignuDoc.git",
+      "path": "upstreams/signudoc",
+      "branch": "main",
+      "commit": "4d16b882ae87a227fccb062a03244a4399473606",
+      "commit_date": "2026-11-22T19:40:47Z",
+      "license": "MIT",
+      "maturity": "active; release 0.9.0 e-signature service",
+      "role": "Pinned service-backed suite app at /sign.",
+      "present": false,
+      "manifests": [],
+      "licenses": [],
+      "source_file_count": 0,
+      "keyword_hits": {}
+    },
+    {
       "name": "openseal",
       "repo": "CasualOffice/openseal",
       "url": "https://github.com/CasualOffice/openseal.git",

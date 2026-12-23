@@ -1,0 +1,94 @@
+diff --git a/webapp/src/editor_font_menu.mjs b/webapp/src/editor_font_menu.mjs
+index 47700ff..e20025f 100644
+--- a/webapp/src/editor_font_menu.mjs
++++ b/webapp/src/editor_font_menu.mjs
+@@ -19,7 +19,10 @@ export function createFontMenu(ed) {
+     "Arial", "Calibri", "Cambria", "Comic Sans MS", "Consolas", "Courier New",
+     "Georgia", "Helvetica", "Lato", "Montserrat", "Noto Sans", "Noto Serif",
+     "Open Sans", "Roboto", "Segoe UI", "Tahoma", "Times New Roman",
+-    "Trebuchet MS", "Verdana",
++    "Trebuchet MS", "Verdana", "Aptos", "Aptos Display", "Calibri Light",
++    "Candara", "Century Gothic", "Constantia", "Corbel", "Franklin Gothic Medium",
++    "Garamond", "Lucida Console", "Lucida Sans Unicode", "Palatino Linotype",
++    "Segoe Print", "Segoe Script", "Sylfaen",
+   ];
+   const recentFonts = [];
+   let fontMenuActiveIndex = -1;
+diff --git a/webapp/src/main.js b/webapp/src/main.js
+index 863a65c..7940095 100644
+--- a/webapp/src/main.js
++++ b/webapp/src/main.js
+@@ -2979,6 +2979,9 @@ if (openBtn) openBtn.disabled = true;
+ // point — see `openBytes` — so `selection` tracks the document, not the click.)
+ updateToolbar();
+ boot();
++// A fresh editor with nothing entered opens its File page, not the
++// local drop card. A host that wants a document sends one via open().
++if (!doc) selectRibbonTab("file");
+ createChromeModes(ed);
+ startDockManager(ed);
+ // ---- The host contract: one session, two transports (`docs/126` phase 2) ----
+diff --git a/webapp/src/suite.css b/webapp/src/suite.css
+index 299854f..2c183f5 100644
+--- a/webapp/src/suite.css
++++ b/webapp/src/suite.css
+@@ -285,3 +285,59 @@
+ .ribbon-panel .font-family-trigger {
+   width: 8.75rem;
+ }
++
++/* ---- Full-window File backstage (0011) ------------------------------------ */
++/* Present's backstage covers the whole window: no title bar, no tab strip, no
++   band. OpenDoc's page used to sit below the chrome, which left a ribbon
++   floating above a route that should own the screen. */
++body.file-page-open .bar,
++body.file-page-open .ribbon {
++  display: none !important;
++}
++
++.ribbon-panel.file-page {
++  inset: 0 0 0 0;
++}
++
++/* Drive-backed rows use the sibling engine's page-item shape. */
++.rb-page-item.suite-drive-row {
++  display: flex;
++  align-items: center;
++  gap: 0.75rem;
++  width: 100%;
++  padding: 0.75rem 0.875rem;
++  border: 1px solid var(--line-strong);
++  border-radius: 0.375rem;
++  background: var(--surface);
++  color: var(--ink);
++  font: inherit;
++  text-align: left;
++  cursor: pointer;
++}
++
++.rb-page-item.suite-drive-row:hover {
++  background: var(--bg-2);
++  border-color: var(--accent-text);
++}
++
++.rb-page-item.suite-drive-row .rb-item-icon {
++  font-size: 1.125rem;
++  color: var(--muted);
++}
++
++.rb-page-item.suite-drive-row .rb-item-text {
++  display: flex;
++  flex-direction: column;
++  gap: 0.125rem;
++  min-width: 0;
++}
++
++.rb-page-item.suite-drive-row .rb-item-label {
++  font-size: 0.875rem;
++  font-weight: 600;
++}
++
++.rb-page-item.suite-drive-row .rb-item-desc {
++  font-size: 0.75rem;
++  color: var(--muted);
++}

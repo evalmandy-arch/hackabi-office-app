@@ -1,0 +1,279 @@
+diff --git a/webapp/editor.html b/webapp/editor.html
+index 8879d2d..cf66308 100644
+--- a/webapp/editor.html
++++ b/webapp/editor.html
+@@ -181,6 +181,12 @@
+            header keeps its final geometry from the first frame (UX-064). -->
+       <div id="documentChrome" class="document-chrome" inert data-boot-inert>
+         <div class="document-title-row">
++          <!-- Quick Access Toolbar's Save, where OpenPresent puts it: before
++               the document name, not in the right-hand status cluster. `Share`
++               stays at the far right of the same row. -->
++          <button id="save" type="button" class="btn icon-only qat-save" title="Save (Ctrl+S)" aria-label="Save" disabled>
++            <span class="ms" aria-hidden="true">save</span>
++          </button>
+           <input data-i18n-title="documentChrome.renameDocument.title" data-i18n-label="documentChrome.documentName.label"
+             class="doc-title"
+             id="docTitle"
+@@ -336,16 +342,6 @@
+                `role="status"` gave — the count is still announced when it
+                changes — without taking the button's role away. -->
+           <button id="compatibilityStatus" class="compatibility-status" type="button" aria-haspopup="dialog" aria-live="polite" hidden></button>
+-          <!-- Save, where Word's Quick Access Toolbar and both sibling engines
+-               put it: the action a person reaches for without opening File. The
+-               engine has always had the command and the handler; this is the
+-               control it looked up by id and never found. It starts disabled
+-               (nothing is open) and `editor_file_open.mjs` enables it with the
+-               first document, withholding it where the host did not grant
+-               `save`. -->
+-          <button id="save" type="button" class="btn icon-only" title="Save (Ctrl+S)" aria-label="Save" disabled>
+-            <span class="ms" aria-hidden="true">save</span>
+-          </button>
+         </div>
+         <!-- Row 2, with the tab strip: how the APPLICATION is presented. -->
+         <div class="controls-app">
+diff --git a/webapp/src/editor_file_page.mjs b/webapp/src/editor_file_page.mjs
+index 62ba1c2..4783d67 100644
+--- a/webapp/src/editor_file_page.mjs
++++ b/webapp/src/editor_file_page.mjs
+@@ -8,7 +8,7 @@ import { formatShortcut } from "./keyboard.mjs";
+ import { onButton } from "./popover_manager.mjs";
+ import { APP_MENU_SECTIONS, fileMenuSections, filePageSections } from "./command_taxonomy.mjs";
+ import { createMenuBar, renderCommandRows } from "./command_menu.mjs";
+-import { fileCategoryRowFor, renderFilePane, setFilePane } from "./file_pane.mjs";
++import { activeFilePane, fileCategoryRowFor, paneLabel, renderFilePane, setFilePane } from "./file_pane.mjs";
+ import { announceSettings } from "./settings_refresh.mjs";
+ import { DOCUMENT_TEMPLATES, templateBytes, templateName, templateThumbnail } from "./blank_document.mjs";
+ 
+@@ -49,6 +49,59 @@ export function createFilePage(ed) {
+   // because a full-window route has the room to say what a group is and a dropdown
+   // does not. Rebuilt on every open rather than kept in sync — the same reason the
+   // compact toolbar is — so a row can never hold a stale `enabled`.
++  /** The File page's navigation is a FLAT rail of icon and label, as in
++   *  OpenPresent's backstage: no band headings, no chevrons, no row that repeats
++   *  its heading's name. Four destinations are panes; three are the commands the
++   *  sibling engines also keep in their rail (Open, Print, Share). Save is NOT
++   *  here — it is in the header's Quick Access Toolbar now, like theirs.
++   */
++  const FILE_RAIL = Object.freeze([
++    { pane: "new", icon: "description" },
++    { command: "file.open", icon: "folder_open" },
++    { pane: "properties", icon: "info", label: "Info" },
++    { pane: "export", icon: "arrow_forward" },
++    { command: "file.print", icon: "print" },
++    { command: "collab.share", icon: "person_add" },
++    { pane: "settings", icon: "settings" },
++  ]);
++
++  function renderFileRail(host, registry) {
++    host.replaceChildren();
++    let count = 0;
++    for (const item of FILE_RAIL) {
++      const command = item.command ? registry.get(item.command) : null;
++      if (item.command && !command) continue;
++      const button = document.createElement("button");
++      button.type = "button";
++      button.className = "file-page-item file-rail-item";
++      button.setAttribute("aria-current", String(!item.command && activeFilePane() === item.pane));
++      if (command && command.enabled === false) {
++        button.disabled = true;
++        button.title = command.disabledReason || "";
++      }
++      const icon = document.createElement("span");
++      icon.className = "ms";
++      icon.setAttribute("aria-hidden", "true");
++      icon.textContent = item.icon;
++      const label = document.createElement("span");
++      label.className = "file-page-item-label";
++      label.textContent = item.label ?? (command ? command.label : paneLabel(item.pane));
++      button.append(icon, label);
++      button.addEventListener("click", () => {
++        if (item.pane) {
++          setFilePane(item.pane);
++          renderFilePage();
++        } else {
++          ed.closeFilePage();
++          command.run();
++        }
++      });
++      host.append(button);
++      count += 1;
++    }
++    return count;
++  }
++
+   /** One ribbon band, built from the File band it was promoted from.
+    *
+    *  The buttons are created from the live command registry rather than authored
+@@ -144,51 +197,10 @@ export function createFilePage(ed) {
+         if (pane === "settings") announceSettings("open");
+       },
+     });
+-    // The rail lists every File command, but three kinds of them are rendered as
+-    // a CATEGORY row that opens a pane instead of a row that runs: the six export
+-    // formats collapse into one `Export`, and the rows that used to open a dialog
+-    // over the page — Settings, Document properties, the Help rows, New — open
+-    // panes. The owner asked for exactly this — "basically in this view replace
+-    // dialogs with this space", and for export, "one export on left and right
+-    // list of them with icons, like in onlyoffice".
+-    //
+-    // `fileMenuSections()` itself is untouched, so the compact chrome's File
+-    // DROPDOWN — which has no pane to open — still runs all of them directly, and
+-    // each category row records the ids it stands in for so the two surfaces can
+-    // be proved to offer the same roster.
+-    const count = renderCommandRows(
+-      ed.filePageBody,
+-      filePageSections(),
+-      menuRegistry(),
+-      {
+-        itemClass: "file-page-item",
+-        headings: true,
+-        formatShortcut,
+-        rowFor: (id, ids) =>
+-          fileCategoryRowFor(id, ids, {
+-            itemClass: "file-page-item",
+-            onSelect: (pane) => {
+-              setFilePane(pane);
+-              renderFilePage();
+-            },
+-          }),
+-        onRun: (command) => {
+-          // Every File row returns to the document first, which is what a dropdown
+-          // does implicitly by closing and what ONLYOFFICE's page does through its
+-          // own "Back to Document". One rule, no exception list: Settings and the
+-          // Help rows open dialogs, and a modal over a full-window page is two
+-          // layers of chrome between the user and the document they came for.
+-          //
+-          // Through `closeFilePage` rather than `selectRibbonTab` alone, because
+-          // the row the click landed on is about to be hidden: without moving the
+-          // keyboard somewhere real first, focus falls to <body> and a dialog
+-          // opened from here has nowhere to hand it back to on Escape — the
+-          // HF-062 failure, where the editor looked frozen after a dialog closed.
+-          ed.closeFilePage();
+-          command.run();
+-        },
+-      },
+-    );
++    // A flat rail, as in the sibling engine's backstage. The compact chrome's
++    // File DROPDOWN is untouched: it still renders `fileMenuSections()` and runs
++    // every command directly, because a phone has no pane to navigate.
++    const count = renderFileRail(ed.filePageBody, menuRegistry());
+     return count;
+   }
+ 
+diff --git a/webapp/src/file_pane.mjs b/webapp/src/file_pane.mjs
+index e5edf9e..58be3fc 100644
+--- a/webapp/src/file_pane.mjs
++++ b/webapp/src/file_pane.mjs
+@@ -23,6 +23,9 @@ import {
+  *  (`FileMenu.js:390`: `canDownload ? 'saveas' : 'info'`), and ours always can. */
+ let filePane = "export";
+ 
++/** Which page the backstage rail is showing, for the rail renderer. */
++export const activeFilePane = () => filePane;
++
+ /** The File page's content pane.
+  *
+  *  ONLYOFFICE's page is a rail plus a pane and the pane is never empty; ours
+diff --git a/webapp/src/suite.css b/webapp/src/suite.css
+index cb8675c..5af901d 100644
+--- a/webapp/src/suite.css
++++ b/webapp/src/suite.css
+@@ -111,3 +111,97 @@
+   font-size: 1.75rem;
+   font-weight: 600;
+ }
++
++/* ---- Present-shaped backstage (0007) -------------------------------------- */
++/* The sibling's rail is an accent-filled navigation column, not a tinted list:
++   white icon-and-label items, one 40px pitch, the current page a darker fill.
++   No band headings, no chevrons, no repeated "Export / Export" rows. */
++.file-page-inner {
++  margin: 0;
++  padding: 0.75rem 0.625rem 1.5rem;
++  background: var(--accent);
++  border-right: 0;
++}
++
++.file-page-back {
++  min-height: 2.25rem;
++  margin-bottom: 0.25rem;
++  padding: 0 0.75rem;
++  color: #ffffff;
++}
++
++/* A back chevron, as in the sibling rail; the full name stays in the DOM for
++   assistive technology and for the landing host that hides this control. */
++.file-page-back .file-page-item-label {
++  font-size: 0;
++}
++
++.file-page-back .ms {
++  margin: 0;
++  font-size: 1.125rem;
++}
++
++.file-page-rule {
++  display: none;
++}
++
++.file-page-inner .file-page-item {
++  min-height: 2.5rem;
++  gap: 0.75rem;
++  padding: 0 0.875rem;
++  border-radius: 0.375rem;
++  background: transparent;
++  color: #ffffff;
++  font-size: 0.875rem;
++  font-weight: 600;
++}
++
++.file-page-inner .file-page-item .ms {
++  font-size: 1.125rem;
++}
++
++.file-page-inner .file-page-item:hover:not(:disabled) {
++  background: rgba(255, 255, 255, 0.12);
++}
++
++.file-page-inner .file-page-item[aria-current="true"] {
++  background: rgba(0, 0, 0, 0.22);
++  color: #ffffff;
++}
++
++.file-page-detail {
++  padding: 1.5rem 2rem;
++}
++
++.file-page-detail h2 {
++  margin: 0 0 1.5rem;
++  font-size: 1.75rem;
++  font-weight: 600;
++}
++
++/* Tiles are white cards with a hairline, not grey buttons: the art and its
++   caption read as one object, as they do on the sibling engine's File page. */
++.file-format-tile {
++  border: 1px solid var(--line-strong);
++  border-radius: 0.375rem;
++  background: var(--surface);
++}
++
++.file-format-tile:hover:not(:disabled) {
++  border-color: var(--accent-text);
++}
++
++/* The QAT Save is a borderless 30px icon in the title row, at the LEFT of the
++   document name; Share remains the accent pill at the far right of the row. */
++#save.qat-save {
++  width: 1.875rem;
++  border: 0;
++  border-radius: 0.25rem;
++  background: transparent;
++  color: var(--ink);
++}
++
++#save.qat-save:hover:not(:disabled) {
++  border-color: transparent;
++  background: var(--bg-2);
++}

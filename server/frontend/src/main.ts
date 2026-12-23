@@ -12,6 +12,7 @@ import { userResource, getSessionUser } from '@/boot/session'
 import { initSentry } from '@/boot/sentry'
 import { initNativeApp } from '@/utils/native'
 import { startQueueFlush } from '@/utils/offline'
+import { warmEngines } from '@/utils/engineWarmup'
 
 // One frappe-ui resource/session configuration for the whole suite.
 configureFrappeUI()
@@ -34,6 +35,8 @@ router.isReady().then(() => {
   // server, whichever app the user opens first. The Forms runtime calls this
   // too; it only ever installs one listener per page.
   startQueueFlush()
+  // Prime the engines in the background so the first editor opens in a snap.
+  warmEngines()
 
   // Inside the installed app only: deep links, the back button, and files
   // opened via "Open with"/Share. A no-op in a browser.
@@ -44,6 +47,15 @@ router.isReady().then(() => {
   // open without a connection (document editing still needs the server).
   // SlidesShell registers the same worker; registering twice is a no-op.
   if (import.meta.env.PROD && 'serviceWorker' in navigator) {
-    navigator.serviceWorker.register('/service-worker.js').catch(() => {})
+    navigator.serviceWorker
+      // ignore the HTTP cache for the worker itself: a stale worker keeps an
+      // old shell and old engine assets alive after a release.
+      .register('/service-worker.js', { updateViaCache: 'none' })
+      .then((registration) => {
+        void registration.update()
+        // A backgrounded PWA is often reopened for hours; check on return too.
+        window.addEventListener('focus', () => void registration.update())
+      })
+      .catch(() => {})
   }
 })

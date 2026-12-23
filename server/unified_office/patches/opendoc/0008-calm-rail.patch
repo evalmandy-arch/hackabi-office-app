@@ -1,0 +1,29 @@
+diff --git a/webapp/src/suite.css b/webapp/src/suite.css
+index 5af901d..3ec35e7 100644
+--- a/webapp/src/suite.css
++++ b/webapp/src/suite.css
+@@ -205,3 +205,24 @@
+   border-color: transparent;
+   background: var(--bg-2);
+ }
++
++/* ---- Calmer rail, left-aligned rows (0008) -------------------------------- */
++/* The sibling's rail is a muted teal, not the full brand blue. Keep OpenDoc's
++   accent identity but lift it toward white so the white labels stay legible
++   without the column shouting across the page. */
++.file-page-inner {
++  background: color-mix(in srgb, var(--accent) 76%, #ffffff);
++}
++
++/* The base File row pushes its label to the far right (it used to carry a
++   shortcut hint). A navigation rail has one aligned text column: icon, gap,
++   label — exactly as the sibling engine draws it. Applies to the back chevron
++   too, so it sits at the rail's gutter rather than floating in the middle. */
++.file-page-inner .file-page-item {
++  justify-content: flex-start;
++  gap: 0.75rem;
++}
++
++.file-page-inner .file-page-item[aria-current="true"] {
++  background: rgba(0, 0, 0, 0.18);
++}

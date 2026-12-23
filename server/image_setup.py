@@ -58,6 +58,36 @@ CACHE_LOCATION = """
 	}
 """
 
+# Engine builds are stored under their own content-derived id
+# (`/assets/suite/unified/<engine>/<build>/...`). Without an immutable cache
+# policy every editor open re-fetched the engine's ~28 MB WebAssembly payload.
+# The build scripts now ship a precompressed `*.wasm.gz` beside the wasm;
+# `gzip_static` serves that file instead of compressing 28 MB on every request.
+# These blocks go BEFORE the generic `*.mjs` block: regex locations are tried in
+# order, and the engine's `.mjs` modules need both the JS MIME type and caching.
+ENGINE_CACHE_LOCATION = """
+	# Engine ES modules: same build-id cache, correct JavaScript MIME type.
+	location ~ "^/assets/suite/unified/[^/]+/[0-9a-f]{6,64}/.+\\.mjs$" {
+		types { }
+		default_type application/javascript;
+		try_files $uri =404;
+		add_header Cache-Control "public, max-age=31536000, immutable";
+		include /etc/nginx/snippets/security_headers.conf;
+		gzip_static on;
+	}
+
+	# Everything else in a versioned engine build (wasm, css, js, svg, fonts).
+	# `current.json` has no build-id segment and is deliberately NOT matched:
+	# it is how a page discovers the newest build.
+	location ~ "^/assets/suite/unified/[^/]+/[0-9a-f]{6,64}/" {
+		try_files $uri =404;
+		add_header Cache-Control "public, max-age=31536000, immutable";
+		include /etc/nginx/snippets/security_headers.conf;
+		gzip_static on;
+	}
+
+"""
+
 def _drop_locations(text: str, contains: str) -> tuple[str, int]:
     """Remove every `location` block whose body mentions `contains`.
 
@@ -180,6 +210,19 @@ def patch_nginx() -> None:
         text = text.replace(anchor, block + anchor, 1)
         changed = True
         print(f"nginx: routed *.mjs to application/javascript in {target}")
+
+    # Engine builds are immutable and carry a precompressed wasm. Add these
+    # BEFORE the generic *.mjs location so regex order gives engine modules the
+    # caching/MIME rules above instead of the image's bare JS rule.
+    if "gzip_static on" in text:
+        print(f"nginx: engine build caching already present in {target}")
+    else:
+        anchor = "\tlocation ~* \\.mjs$ {"
+        if anchor not in text:
+            raise SystemExit(f"nginx: could not find the *.mjs location in {target}")
+        text = text.replace(anchor, ENGINE_CACHE_LOCATION + anchor, 1)
+        changed = True
+        print(f"nginx: added immutable caching and precompressed wasm for engine builds in {target}")
 
     text, stripped = strip_onlyoffice(text)
     if stripped:

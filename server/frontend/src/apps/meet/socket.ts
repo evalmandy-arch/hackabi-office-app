@@ -5,7 +5,9 @@ import { createSiteSocket } from "@/realtime";
 let socket: Socket | null = null;
 
 export function initSocket(): Socket {
-	socket = createSiteSocket({ transports: ["websocket", "polling"] });
+	// Polling first: engine.io opens only transports[0], and a WSS upgrade can
+	// stall on mobile data while ordinary HTTPS still works.
+	socket = createSiteSocket({ transports: ["polling", "websocket"] });
 	return socket;
 }
 

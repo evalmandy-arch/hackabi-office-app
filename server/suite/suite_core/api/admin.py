@@ -28,6 +28,39 @@ def get_overview() -> dict:
 
 
 @frappe.whitelist()
+def get_app_services() -> list[dict]:
+	"""Deployment state of the service-backed apps, for the Admin console."""
+	return admin.app_services()
+
+
+@frappe.whitelist(allow_guest=True)
+def service_gate(app: str | None = None) -> dict:
+	"""Traefik forwardAuth gate for the two path-routed suite apps.
+
+	Once `/sign` is served by Traefik, the SPA no longer sees the request, so
+	the per-account switches need an edge check. Traefik allows the
+	request only on a 2xx from here. Guests get 401 and an account with this app
+	disabled gets 403; both are denied by the router.
+	"""
+	app_id = str(app or "").strip()
+	# Traefik judges the HTTP status, not Frappe's RPC `status_code` field.
+	# `http_status_code` is the one Frappe's response builder maps onto the
+	# real HTTP response; without it forwardAuth sees a 200 and lets everyone in.
+	def deny(code: int) -> dict:
+		frappe.local.response["status_code"] = code
+		frappe.local.response["http_status_code"] = code
+		return {"ok": False}
+
+	if app_id not in [service["id"] for service in admin.APP_SERVICES]:
+		return deny(404)
+	if frappe.session.user == "Guest":
+		return deny(401)
+	if app_id in admin.disabled_apps():
+		return deny(403)
+	return {"ok": True}
+
+
+@frappe.whitelist()
 def create_account(
 	email: str,
 	full_name: str,

@@ -39,9 +39,20 @@ type NativePlugin = {
   ) => Promise<ListenerHandle> | ListenerHandle
   minimizeApp?: () => Promise<void> | void
   getLaunchUrl?: () => Promise<{ url?: string } | null | undefined>
+  getInfo?: () => Promise<{ name?: string; id?: string; version?: string; build?: string } | null | undefined>
   pendingShare?: () => Promise<{ items?: SharedItem[] } | null | undefined>
   uploadPending?: (options: { csrfToken: string }) => Promise<UploadResult>
   openApp?: (options: OpenAppOptions) => Promise<void> | void
+  // Meet's Android-only capabilities (mobile/android/…/MeetNativePlugin.java).
+  screenShareSupported?: () => Promise<{ supported?: boolean } | null | undefined>
+  startScreenShare?: () => Promise<{ started?: boolean } | null | undefined>
+  stopScreenShare?: () => Promise<{ stopped?: boolean } | null | undefined>
+  pictureInPictureSupported?: () => Promise<{ supported?: boolean } | null | undefined>
+  enterPictureInPicture?: (options?: {
+    width?: number
+    height?: number
+  }) => Promise<{ entered?: boolean } | null | undefined>
+  enableAutoPictureInPicture?: () => Promise<{ enabled?: boolean } | null | undefined>
 }
 
 type CapacitorGlobal = {
@@ -61,20 +72,57 @@ export function isNativeApp(): boolean {
 }
 
 /**
+ * The installed shell's own version, for surfaces that answer "am I running
+ * the current build?" — the About panel and the launcher's footer. Returns
+ * null outside the shell or when the App plugin is absent.
+ */
+export async function getShellVersion(): Promise<string | null> {
+  const app = plugin('App')
+  if (typeof app?.getInfo !== 'function') return null
+  try {
+    const info = await app.getInfo()
+    if (!info?.version) return null
+    return info.version === info.build ? info.version : `${info.version} (build ${info.build ?? '?'})`
+  } catch {
+    return null
+  }
+}
+
+/**
  * Launch another app inside the installed shell: a separate Android task
  * pinned to `route`, labelled `title`, with the usual minimize/switch/recents
  * treatment and one shared login session. Returns false in a browser so the
  * caller can fall back to `window.open`.
  *
- * The route is validated here and again on the native side: only paths on
- * this site may start a task, never an arbitrary URL.
+ * The destination is validated here and again on the native side: either a
+ * path on this site, or one of the Suite's own hosts (Booking). No arbitrary
+ * external URL can start a task.
  */
+/** Suite hosts that may open as their own in-app task, in addition to this origin. */
+const NATIVE_APP_HOSTS = ['book.hackabi.com']
+
+/** Validate and normalise the destination passed to the native task launcher. */
+function nativeTarget(route: string): string | null {
+  try {
+    // Relative paths are resolved natively against the packaged site origin.
+    if (route.startsWith('/') && !route.includes('://')) return route
+    const url = new URL(route)
+    if (url.protocol !== 'https:') return null
+    const host = url.hostname.toLowerCase()
+    if (host !== window.location.hostname.toLowerCase() && !NATIVE_APP_HOSTS.includes(host)) return null
+    return url.toString()
+  } catch {
+    return null
+  }
+}
+
 export function openNativeApp(options: OpenAppOptions): boolean {
-  if (!options.route.startsWith('/') || options.route.includes('://')) return false
+  const target = nativeTarget(options.route)
+  if (!target) return false
   const suite = plugin('SuiteNative')
   if (typeof suite?.openApp !== 'function') return false
   try {
-    void suite.openApp(options)
+    void suite.openApp({ ...options, route: target })
     return true
   } catch {
     return false
@@ -85,19 +133,144 @@ function plugin(name: string): NativePlugin | null {
   return capacitor()?.Plugins?.[name] ?? null
 }
 
-/** Register a native listener, tolerating a bridge that has none. */
+/** Meet's native plugin exists only in the installed Android shell. */
+export function hasNativeMeet(): boolean {
+  const meet = plugin('MeetNative')
+  return !!meet && typeof meet.startScreenShare === 'function'
+}
+
+export async function nativeMeetScreenShareSupported(): Promise<boolean> {
+  const meet = plugin('MeetNative')
+  if (typeof meet?.screenShareSupported !== 'function') return false
+  try {
+    return !!(await meet.screenShareSupported())?.supported
+  } catch {
+    return false
+  }
+}
+
+export async function nativeMeetStartScreenShare(): Promise<boolean> {
+  const meet = plugin('MeetNative')
+  if (typeof meet?.startScreenShare !== 'function') return false
+  try {
+    return !!(await meet.startScreenShare())?.started
+  } catch (error) {
+    console.warn('Native screen capture was refused:', error)
+    return false
+  }
+}
+
+export async function nativeMeetStopScreenShare(): Promise<void> {
+  const meet = plugin('MeetNative')
+  if (typeof meet?.stopScreenShare !== 'function') return
+  try {
+    await meet.stopScreenShare()
+  } catch {
+    /* stopping is best-effort; the canvas stream still ends locally */
+  }
+}
+
+/** Ask the shell to float the call automatically when the app is backgrounded. */
+export async function nativeEnableAutoPictureInPicture(): Promise<boolean> {
+  const meet = plugin('MeetNative')
+  if (typeof meet?.enableAutoPictureInPicture !== 'function') return false
+  try {
+    return !!(await meet.enableAutoPictureInPicture())?.enabled
+  } catch (error) {
+    console.warn('Automatic picture-in-picture was refused:', error)
+    return false
+  }
+}
+
+export interface NativeMeetResult {
+  entered: boolean
+  reason?: string
+}
+
+/** Detailed variant so the UI can show why Android refused the floating window. */
+export async function nativeMeetEnterPictureInPictureDetailed(
+  width = 16,
+  height = 9,
+): Promise<NativeMeetResult> {
+  const meet = plugin('MeetNative')
+  if (typeof meet?.enterPictureInPicture !== 'function') {
+    return { entered: false, reason: 'This app build has no floating-window support' }
+  }
+  try {
+    const result = await meet.enterPictureInPicture({ width, height })
+    if (!result?.entered) {
+      return { entered: false, reason: 'Android refused to open the floating window' }
+    }
+    return { entered: true }
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error)
+    console.warn('Picture-in-picture was refused:', reason)
+    return { entered: false, reason }
+  }
+}
+
+export async function nativeMeetEnterPictureInPicture(
+  width = 16,
+  height = 9,
+): Promise<boolean> {
+  return (await nativeMeetEnterPictureInPictureDetailed(width, height)).entered
+}
+
+/** JPEG frames from Android MediaProjection, delivered as raw base64. */
+export function onNativeScreenFrame(handler: (base64: string) => void): void {
+  listen(plugin('MeetNative'), 'screenFrame', (data) => {
+    const frame = (data as { data?: string } | null)?.data
+    if (frame) handler(frame)
+  })
+}
+
+/** Capture failed or was stopped by the system, with a reason for the UI. */
+export function onNativeScreenShareError(handler: (message: string) => void): () => void {
+  return listen(plugin('MeetNative'), 'screenShareError', (data) => {
+    const message = (data as { message?: string } | null)?.message
+    if (message) handler(message)
+  })
+}
+
+/** Stage markers from Android so a silent capture failure is diagnosable. */
+export function onNativeScreenShareStatus(handler: (stage: string) => void): () => void {
+  return listen(plugin('MeetNative'), 'screenShareStatus', (data) => {
+    const stage = (data as { stage?: string } | null)?.stage
+    if (stage) handler(stage)
+  })
+}
+
+/**
+ * Register a native listener, tolerating a bridge that has none. Returns a
+ * detach function so a repeated screen share does not stack listeners.
+ */
 function listen(
   target: NativePlugin | null,
   event: string,
   handler: (data: unknown) => void,
-) {
+): () => void {
+  let handle: Promise<ListenerHandle> | ListenerHandle | undefined
   try {
-    const handle = target?.addListener?.(event, handler)
+    handle = target?.addListener?.(event, handler)
     if (handle && typeof (handle as Promise<ListenerHandle>).catch === 'function') {
       void (handle as Promise<ListenerHandle>).catch(() => {})
     }
   } catch {
     /* older bridge: the listener is simply absent */
+    return () => {}
+  }
+  return () => {
+    try {
+      if (handle && typeof (handle as ListenerHandle).remove === 'function') {
+        void (handle as ListenerHandle).remove()
+      } else if (handle && typeof (handle as Promise<ListenerHandle>).then === 'function') {
+        void (handle as Promise<ListenerHandle>)
+          .then((resolved) => resolved?.remove?.())
+          .catch(() => {})
+      }
+    } catch {
+      /* the page is going away; the bridge cleans up with it */
+    }
   }
 }
 

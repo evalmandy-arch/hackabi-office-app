@@ -32,14 +32,12 @@ import requests
 # `hackabi-suite-app` and this constant was never moved with the code, so the
 # daily job fetched a build from before the split.
 RELEASE_API = "https://api.github.com/repos/evalmandy-arch/hackabi-office-app/releases/tags/android-latest"
-# Two Android builds ship from the same release: the Office build, which stays
-# the contract for `/app-download`, and the Desk build, which opens the ERP
-# Desk site. Both install side by side — different application ids, same key.
+# One Android build ships from the release: the single Home Office app. The
+# legacy filename is still accepted so an older release cannot strand the site.
 APK_TARGETS = (
     ("HomeOffice-debug.apk", ("HomeOffice-debug.apk", "app-debug.apk")),
-    ("HomeOffice-Desk.apk", ("HomeOffice-Desk.apk",)),
 )
-LOCAL_NAME = "HomeOffice-debug.apk"  # the Office build; kept for existing callers
+LOCAL_NAME = "HomeOffice-debug.apk"  # kept for existing callers
 
 # Anything smaller is not an APK; the shells build at ~4-8 MB.
 MIN_APK_BYTES = 100_000

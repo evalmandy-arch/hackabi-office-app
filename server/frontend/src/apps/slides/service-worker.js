@@ -1,7 +1,13 @@
 import { createPartialResponse } from 'workbox-range-requests'
 
 import { canonicalMediaKey } from './utils/canonicalMediaKey'
-import { getRequestType, isBundleAsset, isCacheable } from './utils/slidesRequests'
+import {
+	getRequestType,
+	isBundleAsset,
+	isEngineAsset,
+	isPdfcraftAsset,
+	isCacheable,
+} from './utils/slidesRequests'
 import {
 	MEDIA_CACHE_NAME,
 	API_CACHE_NAME,
@@ -13,6 +19,7 @@ import {
 	// outside CACHE_MAX_AGE: a pinned copy must survive the sweep
 	PINNED_CACHE_NAME,
 	PIN_HEADER,
+	LEGACY_ASSET_CACHE_PATTERN,
 } from './utils/slidesCaches'
 
 // one document serves every slides url, so the entry has a fixed key
@@ -27,6 +34,7 @@ const DAY = 24 * 60 * 60 * 1000
 // membership is what makes a cache expiring; the sweep reads straight off this
 const CACHE_MAX_AGE = {
 	[MEDIA_CACHE_NAME]: DAY,
+	[API_CACHE_NAME]: DAY,
 	[ASSETS_CACHE_NAME]: 30 * DAY,
 	[SUITE_SHELL_CACHE_NAME]: 30 * DAY,
 	[FILES_CACHE_NAME]: 7 * DAY,
@@ -92,6 +100,20 @@ const trimFilesCache = async () => {
 const handleSWActivate = async () => {
 	// this takes control of all client pages that are already open
 	await self.clients.claim()
+
+	// A new release ships a new versioned registration URL. Clear old asset
+	// caches and navigation shells so a client cannot keep running the previous
+	// build (which may contain editors that were intentionally removed).
+	const keepShell = new Set([SHELL_CACHE_NAME, SUITE_SHELL_CACHE_NAME])
+	for (const name of await caches.keys()) {
+		if (name === ASSETS_CACHE_NAME) continue
+		if (LEGACY_ASSET_CACHE_PATTERN.test(name) || keepShell.has(name)) {
+			await caches.delete(name).catch(() => {})
+		}
+	}
+
+	// stable-path engine assets (pptx/xlsx) are cache-first; dropping the old
+	// asset cache is what actually delivers a patched dock to an existing user.
 	// a failed sweep must not block activation
 	await Promise.all(
 		Object.entries(CACHE_MAX_AGE).map(([name, maxAge]) =>
@@ -205,9 +227,16 @@ const cacheFirst = async (event, type, cache) => {
 // match, not open: never create the cache for a user who doesn't pin
 const matchPinned = (request) => {
 	const key = canonicalMediaKey(request.url)
-	if (!key) return null
+	if (key) return caches.match(key, { cacheName: PINNED_CACHE_NAME }).catch(() => null)
 
-	return caches.match(key, { cacheName: PINNED_CACHE_NAME }).catch(() => null)
+	// The load-path API reads of a pinned presentation live here too. The
+	// expiring API cache can drop them after a day, but a pinned copy promises
+	// the presentation still opens offline.
+	const url = new URL(request.url)
+	if (url.pathname.startsWith('/api/method/')) {
+		return caches.match(request.url, { cacheName: PINNED_CACHE_NAME }).catch(() => null)
+	}
+	return null
 }
 
 const getPinnedResponse = async (event) => {
@@ -232,7 +261,9 @@ const getAssetResponse = async (event, url) => {
 	const cache = await openCache(ASSETS_CACHE_NAME)
 	if (!cache) return fetch(event.request)
 
-	if (isBundleAsset(url)) return cacheFirst(event, 'asset', cache)
+	if (isBundleAsset(url) || isEngineAsset(url) || isPdfcraftAsset(url)) {
+		return cacheFirst(event, 'asset', cache)
+	}
 	return staleWhileRevalidate(event, cache)
 }
 
@@ -272,9 +303,18 @@ const getFileResponse = async (event) => {
 const getResponseForRequest = async (event, type, url) => {
 	if (type === 'media') return getMediaResponse(event)
 	if (type === 'asset') return getAssetResponse(event, url)
+	if (type === 'manifest') {
+		// current.json is stable while the build id inside it changes: refresh
+		// it online, but let an offline page still find the last known build.
+		const cache = await openCache(ASSETS_CACHE_NAME)
+		return cache ? networkFirst(event, 'asset', cache) : fetch(event.request)
+	}
 	if (type === 'shell') return getShellResponse(event)
 	if (type === 'suite-shell') return getSuiteShellResponse(event)
 	if (type === 'file') return getFileResponse(event)
+
+	const pinned = await getPinnedResponse(event)
+	if (pinned) return pinned
 
 	const cache = await openCache(API_CACHE_NAME)
 	if (!cache) return fetch(event.request)

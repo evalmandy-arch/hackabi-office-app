@@ -1,0 +1,298 @@
+diff --git a/webapp/src/main.js b/webapp/src/main.js
+index bf0ac7f..6f7561e 100644
+--- a/webapp/src/main.js
++++ b/webapp/src/main.js
+@@ -1,3 +1,4 @@
++import { installPresentHomeRibbon } from "./present_home_ribbon.mjs";
+ // OpenDoc WASM viewer — P1G-001 harness.
+ //
+ // Loads `casual-doc-wasm`, opens a local `.docx`, and paints pages on canvas: the
+@@ -2625,6 +2626,7 @@ function updateToolbar() { fontAdvanced.reflect();
+ // is in `ribbon_faces.mjs`.
+ const unstampedFaces = stampRibbonFaces(document);
+ void harmoniseIcons();
++installPresentHomeRibbon();
+ if (unstampedFaces.length) console.warn("ribbon faces with no control:", unstampedFaces.join(", "));
+ 
+ for (const entry of INSERT_SURFACE) {
+diff --git a/webapp/src/present_home_ribbon.mjs b/webapp/src/present_home_ribbon.mjs
+new file mode 100644
+index 0000000..7b5abe5
+--- /dev/null
++++ b/webapp/src/present_home_ribbon.mjs
+@@ -0,0 +1,141 @@
++/**
++ * Present's Home-ribbon arrangement for OpenDoc (0028).
++ *
++ * Present folds each Home group into one labelled 24px Fluent icon button; the
++ * group's controls live in a small popover. Doc had the same tools scattered as
++ * 41 inline buttons. This module re-groups the existing controls — it never
++ * replaces them — so the icon set, group order and pixel positions match the
++ * sibling editor while every command still runs its original handler.
++ */
++const NS = "http://www.w3.org/2000/svg";
++
++const GROUPS = [
++  { label: "Undo", icon: "arrow_undo", ids: ["undoBtn", "redoBtn"] },
++  { label: "Clipboard", icon: "clipboard_paste", ids: ["pasteBtn", "cutBtn", "copyBtn", "formatPainter"] },
++  { label: "Styles", icon: "text_edit_style", ids: ["stylesTrigger", "clearFormatting", "fontAdvancedBtn"] },
++  { label: "Font", icon: "text_font", ids: ["fontFamily", "fontSize", "bold", "italic", "underline", "strike", "subscript", "superscript", "changeCaseBtn", "textColor", "highlight"] },
++  { label: "Paragraph", icon: "text_align_left", ids: ["alignStart", "alignCenter", "alignEnd", "alignJustify", "bulletList", "numberedList", "checkList", "indentDec", "indentInc", "spacingBtn", "paraOptsBtn"] },
++  { label: "Insert", icon: "shapes", ids: ["insertTableBtn", "insertImageBtn", "insertLinkBtn", "insertPageBreakBtn"] },
++  { label: "Editing", icon: "search", ids: ["findBtn", "replaceBtn", "selectAllBtn"] },
++  { label: "AI", icon: "sparkle", ids: ["homeAiBtn"] },
++  { label: "Design", icon: "style_guide", ids: ["viewOptionsBtn", "themeBtn"] },
++];
++
++function icon(href, size) {
++  const svg = document.createElementNS(NS, "svg");
++  svg.setAttribute("class", href.endsWith("caret") ? "rb-ico rb-caret" : "rb-ico");
++  svg.setAttribute("viewBox", "0 0 20 20");
++  svg.setAttribute("width", String(size));
++  svg.setAttribute("height", String(size));
++  svg.setAttribute("aria-hidden", "true");
++  const use = document.createElementNS(NS, "use");
++  use.setAttribute("href", `#fi-${href.replace("fi-", "")}`);
++  svg.appendChild(use);
++  return svg;
++}
++
++function label(text) {
++  const span = document.createElement("span");
++  span.className = "rb-label";
++  span.textContent = text;
++  return span;
++}
++
++function itemFor(id, groupIcon) {
++  const original = document.getElementById(id);
++  const button = document.createElement("button");
++  button.type = "button";
++  button.className = "rb-btn rb-s rb-text present-item";
++  const href = original?.querySelector("use")?.getAttribute("href") || `#fi-${groupIcon}`;
++  button.appendChild(icon(href, 16));
++  const name = document.createElement("span");
++  name.className = "rb-label";
++  name.textContent = original?.getAttribute("aria-label") || original?.title || id;
++  button.appendChild(name);
++  button.addEventListener("click", () => {
++    if (original && !original.disabled) original.click();
++    else if (original?.dataset.command) void window.opendoc?.execute(original.dataset.command);
++    button.closest(".present-group")?.classList.remove("is-open");
++  });
++  return { button, original };
++}
++
++export function installPresentHomeRibbon() {
++  const panel = document.querySelector('#panelHome');
++  if (!panel || panel.dataset.presentHome === "1") return;
++  panel.dataset.presentHome = "1";
++
++  const originals = [...panel.querySelectorAll(".rgroup")];
++  originals.forEach((group) => {
++    group.dataset.presentHidden = "1";
++  });
++
++  const host = document.createElement("div");
++  host.className = "present-home";
++  const items = [];
++
++  for (const spec of GROUPS) {
++    const group = document.createElement("div");
++    group.className = "rb-group present-group";
++    group.setAttribute("role", "group");
++    group.setAttribute("aria-label", spec.label);
++
++    const fold = document.createElement("button");
++    fold.type = "button";
++    fold.className = "rb-btn rb-l rb-folded present-fold";
++    fold.setAttribute("aria-haspopup", "true");
++    fold.setAttribute("aria-expanded", "false");
++    fold.title = spec.label;
++    fold.append(icon(spec.icon, 24), label(spec.label), icon("chevron_down", 10));
++    fold.addEventListener("click", (event) => {
++      event.stopPropagation();
++      const open = group.classList.toggle("is-open");
++      fold.setAttribute("aria-expanded", String(open));
++      if (open) {
++        for (const { button, original } of items) {
++          button.disabled = !!original?.disabled;
++          button.setAttribute("aria-pressed", original?.getAttribute("aria-pressed") || "false");
++        }
++      }
++    });
++
++    const popover = document.createElement("div");
++    popover.className = "rb-items present-items";
++    const groupItems = [];
++    for (const id of spec.ids) {
++      const entry = itemFor(id, spec.icon);
++      popover.appendChild(entry.button);
++      groupItems.push(entry);
++      items.push(entry);
++    }
++    // A group with no local controls still opens: it tells the truth instead
++    // of showing an empty menu.
++    if (!groupItems.length) {
++      const empty = document.createElement("span");
++      empty.className = "present-empty";
++      empty.textContent = "Not available in this editor";
++      popover.appendChild(empty);
++    }
++
++    const cap = document.createElement("div");
++    cap.className = "rb-cap present-cap";
++    const capText = document.createElement("span");
++    capText.className = "rb-cap-text";
++    capText.textContent = spec.label;
++    cap.appendChild(capText);
++
++    group.append(fold, popover, cap);
++    host.appendChild(group);
++  }
++
++  document.addEventListener("click", (event) => {
++    if (!event.target.closest(".present-group")) {
++      document.querySelectorAll(".present-group.is-open").forEach((group) => {
++        group.classList.remove("is-open");
++        group.querySelector(".present-fold")?.setAttribute("aria-expanded", "false");
++      });
++    }
++  });
++
++  panel.prepend(host);
++}
+diff --git a/webapp/src/suite.css b/webapp/src/suite.css
+index 376e653..263b310 100644
+--- a/webapp/src/suite.css
++++ b/webapp/src/suite.css
+@@ -717,3 +717,129 @@ select {
+     width: 100%;
+   }
+ }
++
++/* ---- Present's folded Home groups (0028) --------------------------------- */
++/* Nine 42px groups, one labelled 24px Fluent icon each, with the group's real
++   controls in a popover. Same order, same icons, same 90px/72px geometry as
++   OpenPresent; the underlying Doc controls stay in place and keep their own
++   handlers. */
++#panelHome .rgroup[data-present-hidden="1"] {
++  display: none !important;
++}
++#panelHome.ribbon-panel {
++  padding-top: 0.1875rem;
++}
++#panelHome .present-home {
++  display: flex;
++  align-items: flex-start;
++  min-height: 5.875rem;
++}
++#panelHome .present-group {
++  position: relative;
++  display: flex;
++  flex: none;
++  flex-direction: column;
++  align-items: center;
++  width: 2.625rem;
++  min-width: 2.625rem;
++  height: 5.625rem;
++  margin-top: 0.25rem;
++  padding: 0 0.25rem;
++  border-right: 0.8px solid #e1e4e6;
++}
++#panelHome .present-fold {
++  display: inline-flex;
++  flex-direction: column;
++  align-items: center;
++  justify-content: flex-start;
++  gap: 0.1875rem;
++  width: 2.625rem;
++  height: 4.5rem;
++  padding: 0.375rem 0.1875rem 0.125rem;
++  border: 0;
++  border-radius: 0.25rem;
++  background: transparent;
++  color: #1f1f1f;
++  font: inherit;
++  cursor: pointer;
++}
++#panelHome .present-fold:hover:not(:disabled) {
++  background: #f0f2f3;
++}
++#panelHome .present-fold .rb-ico {
++  width: 1.5rem;
++  height: 1.5rem;
++  margin-top: 0.125rem;
++  fill: currentColor;
++}
++#panelHome .present-fold .rb-caret {
++  width: 0.625rem;
++  height: 0.625rem;
++  color: #5f6364;
++}
++#panelHome .present-fold .rb-label {
++  display: block;
++  font-size: 0.6875rem;
++  line-height: 0.8125rem;
++  text-align: center;
++  white-space: normal;
++  overflow-wrap: break-word;
++}
++#panelHome .present-items {
++  display: none;
++  position: absolute;
++  top: 4.625rem;
++  left: 0;
++  z-index: 60;
++  flex-wrap: wrap;
++  gap: 0.125rem;
++  min-width: 13.75rem;
++  max-width: 20rem;
++  padding: 0.5rem;
++  border: 0.8px solid #cbd1d4;
++  border-radius: 0.5rem;
++  background: #ffffff;
++  box-shadow: rgba(11, 13, 18, 0.06) 0 1px 2px 0, rgba(11, 13, 18, 0.14) 0 14px 34px 0;
++}
++#panelHome .present-group.is-open .present-items {
++  display: flex;
++}
++#panelHome .present-item {
++  display: inline-flex;
++  align-items: center;
++  gap: 0.3125rem;
++  height: 1.5rem;
++  min-width: 1.75rem;
++  padding: 0 0.375rem;
++  border: 0;
++  border-radius: 0.25rem;
++  background: transparent;
++  color: #1f1f1f;
++  font-size: 0.75rem;
++  cursor: pointer;
++}
++#panelHome .present-item .rb-ico {
++  width: 1rem;
++  height: 1rem;
++  fill: currentColor;
++}
++#panelHome .present-item .rb-label {
++  display: block;
++  white-space: nowrap;
++}
++#panelHome .present-item:disabled {
++  opacity: 0.4;
++  cursor: default;
++}
++#panelHome .present-empty {
++  padding: 0.25rem;
++  color: #5f6364;
++  font-size: 0.75rem;
++}
++#panelHome .present-cap {
++  height: 1.0625rem;
++  font-size: 0.6875rem;
++  line-height: 1.03125rem;
++  color: #5f6364;
++  text-align: center;
++}

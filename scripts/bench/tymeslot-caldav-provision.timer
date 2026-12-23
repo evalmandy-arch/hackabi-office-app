@@ -1,0 +1,10 @@
+[Unit]
+Description=Check for new Booking users needing CalDAV provisioning every minute
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=1min
+Unit=tymeslot-caldav-provision.service
+
+[Install]
+WantedBy=timers.target

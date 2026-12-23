@@ -1,0 +1,30 @@
+diff --git a/webapp/src/suite.css b/webapp/src/suite.css
+index e6e22f2..da47719 100644
+--- a/webapp/src/suite.css
++++ b/webapp/src/suite.css
+@@ -481,3 +481,25 @@ select {
+ .ribbon-mode #ribbonViewToggle {
+   display: none !important;
+ }
++
++/* ---- Ribbon icon and label weight (0020) --------------------------------- */
++/* Present's small ribbon icons are 16x16 SVG glyphs and its combo fields are
++   12px. Doc's small Material Symbols were 20px with a 24px optical size, so
++   they read heavier than the sibling's; big icons were already 24px. Keep the
++   specimen's own face in the font menu, but align every chrome glyph's size,
++   optical size and stroke weight with Present. */
++.ribbon-panel .fmt:not(.fmt-big) .ms {
++  font-size: 1rem;
++  font-variation-settings: "FILL" 0, "GRAD" 0, "opsz" 20, "wght" 400;
++}
++
++.ribbon-panel .font-family-label,
++.ribbon-panel .ctl.size > input {
++  font-size: 0.75rem;
++  line-height: 1.125rem;
++}
++
++/* Present's group captions are #5f6364; Doc used #5f6368. */
++.ribbon-panel .rgroup-label {
++  color: #5f6364;
++}

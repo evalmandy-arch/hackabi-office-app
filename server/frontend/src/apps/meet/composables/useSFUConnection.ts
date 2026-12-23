@@ -1072,6 +1072,7 @@ export function useSFUConnection(deps: {
 			() => participantConnectionState.lifecycleState,
 		),
 		isConnecting,
+		joining: computed(() => joiningInProgress.value),
 		isSetupComplete,
 		recoveryTimeline: computed(
 			() => participantConnectionState.recoveryTimeline,
@@ -1102,5 +1103,14 @@ export function useSFUConnection(deps: {
 		setupFrappeRealtimeEventListeners,
 		endCall,
 		fetchExistingWaitingRoomUsers,
+		/**
+		 * Repairs a participant connection that stopped progressing. A phone
+		 * that was suspended can keep a socket the SFU no longer associates
+		 * with a room; every later publish then fails and the UI sits on
+		 * "Connecting…" with no way back. This rebuilds socket + room + media.
+		 */
+		recoverConnection: (reason = "manual_retry") =>
+			sfuManager.value?.recoverParticipantConnection(reason) ??
+			Promise.resolve(false),
 	};
 }

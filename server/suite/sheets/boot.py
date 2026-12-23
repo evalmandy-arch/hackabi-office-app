@@ -12,11 +12,10 @@ Two more fields are derived rather than configured, because they describe the
 site's current state and a stale ``site_config`` copy would be a second truth:
 
 ``ai_assist_enabled``
-    The sheet's own "Ask AI" entry point. True only when an admin has turned
-    the feature on **and** a model can actually answer — a stored provider key,
-    or the keyless ``mock``/``demo`` model. This mirrors what the settings
-    dialog computes after a save, so the ribbon and the dialog cannot disagree.
-    Off by default: the ``Sheets AI Settings`` Single ships disabled.
+    The sheet's own "Ask AI" entry point. True only when the central Suite AI
+    gateway is on and can answer — either its org key is set or this user has
+    a personal key. Derived from the same ``status()`` the settings dialog
+    reads, so the ribbon and the dialog cannot disagree.
 
 ``ai_assist_can_configure``
     Whether this session may open the org-level AI settings form. Saving is
@@ -28,26 +27,24 @@ from __future__ import annotations
 
 import frappe
 
-# The Single that holds the org-level provider choice (`suite.sheets.api`).
-AI_SETTINGS = "Sheets AI Settings"
-# Keyless modes: the heuristic-only answer path, useful on a fresh site.
-DEMO_MODES = ("mock", "demo")
-
-
 def extend_bootinfo(bootinfo) -> None:
     # Default to legacy behaviour — opt-in to the Hocuspocus path per-site.
     bootinfo.collab_v2 = bool(frappe.conf.get("collab_v2") or False)
     # `None` lets the frontend fall back to the same-origin `/collab/` URL.
     bootinfo.collab_ws_url = frappe.conf.get("collab_ws_url") or None
 
-    # Boot info is built for every session, including Guest. A missing Single
-    # (a site that has not migrated) or a password field the doctype does not
-    # have must not take the site's boot payload down; both answer "off".
+    # Boot info is built for every session, including Guest. The old per-app
+    # ``Sheets AI Settings`` Single no longer exists: every editor now shares
+    # the central gateway, so read the same status() the settings dialog uses.
+    # Any failure answers "off" instead of taking the boot payload down.
     try:
-        settings = frappe.get_cached_doc(AI_SETTINGS)
-        key = settings.get_password("api_key", raise_exception=False) or ""
-        model = str(settings.model or "").strip().lower()
-        bootinfo.ai_assist_enabled = bool(settings.enabled) and bool(key or model in DEMO_MODES)
+        from suite.suite_core.api.ai import status as ai_status
+
+        state = ai_status()
+        bootinfo.ai_assist_enabled = bool(
+            state.get("enabled")
+            and (state.get("configured") or state.get("byok_set"))
+        )
     except Exception:
         bootinfo.ai_assist_enabled = False
 

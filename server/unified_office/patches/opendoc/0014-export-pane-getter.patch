@@ -1,0 +1,13 @@
+diff --git a/webapp/src/editor_file_page.mjs b/webapp/src/editor_file_page.mjs
+index 4819665..49afd24 100644
+--- a/webapp/src/editor_file_page.mjs
++++ b/webapp/src/editor_file_page.mjs
+@@ -172,7 +172,7 @@ export function createFilePage(ed) {
+       // Present's Export page is only the PDF copy; Save As keeps the
+       // full format grid that this pane used to show under one name.
+       exportRows:
+-        filePane === "pdf"
++        activeFilePane() === "pdf"
+           ? EXPORT_COMMANDS.filter((row) => row.id === "file.export.pdf")
+           : EXPORT_COMMANDS,
+       formatInfoOf: formatInfo,

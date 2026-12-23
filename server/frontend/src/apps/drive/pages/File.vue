@@ -108,7 +108,7 @@ onKeyStroke('ArrowRight', (e) => {
 const onSuccess = async (entity) => {
   // temporary hack: #475
   if (isWriterDocument(entity)) {
-    await router.push({ name: 'writer-document', params: { id: entity.name } })
+    await router.push({ name: 'writer-docx', params: { id: entity.name } })
     return
   }
   document.title = appDocumentTitle(entity.file_name, 'Drive')

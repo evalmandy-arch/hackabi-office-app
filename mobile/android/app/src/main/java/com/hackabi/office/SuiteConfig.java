@@ -11,15 +11,12 @@ import java.io.InputStream;
 /**
  * What the packaged shell is pointing at.
  *
- * Both flavors of this package (office → office.hackabi.com, desk →
- * desk.hackabi.com) ship the same code but a different
- * `src/<flavor>/assets/capacitor.config.json`; any hardcoded origin here would
- * send one package's traffic to the other site. Reading the packaged config is
- * the one reliable answer, and the fallback is the office site, which is the
- * installed one.
+ * One app serves one site. The packaged config is the source of truth; the
+ * fallback below is only for a corrupted install and must be the same host the
+ * single APK is built for (office.hackabi.com now redirects here).
  */
 final class SuiteConfig {
-    private static final String FALLBACK_ORIGIN = "https://office.hackabi.com";
+    private static final String FALLBACK_ORIGIN = "https://desk.hackabi.com";
 
     private SuiteConfig() {}
 
@@ -30,7 +27,7 @@ final class SuiteConfig {
         try {
             java.net.URI uri = new java.net.URI(url);
             String scheme = uri.getScheme() == null ? "https" : uri.getScheme();
-            String host = uri.getHost() == null ? "office.hackabi.com" : uri.getHost();
+            String host = uri.getHost() == null ? "desk.hackabi.com" : uri.getHost();
             int port = uri.getPort();
             return scheme + "://" + host + (port > 0 ? ":" + port : "");
         } catch (Exception e) {

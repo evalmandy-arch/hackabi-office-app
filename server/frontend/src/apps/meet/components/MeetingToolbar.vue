@@ -36,9 +36,19 @@
 					<MeetCameraOffIcon v-else />
 				</ToolbarButton>
 
+				<!-- Minimise: phones float the meeting (native PiP / web PiP). -->
+				<ToolbarButton
+					v-if="isMobile"
+					:show-tooltip="isVisible"
+					title="Minimise meeting"
+					@click="$emit('minimize')"
+				>
+					<LucideMinimize class="size-5" />
+				</ToolbarButton>
+
 				<!-- Screen Share -->
 				<ToolbarButton
-					v-if="canScreenShare()"
+					v-if="canScreenShare() || isMobile"
 					:variant="isScreenSharing ? 'muted' : 'default'"
 					:show-tooltip="isVisible"
 					title="Toggle Screen Share"
@@ -185,6 +195,7 @@ import {
 } from "vue";
 import { useRootStore } from "@/stores/root";
 import LucideBug from "~icons/lucide/bug";
+import LucideMinimize from "~icons/lucide/minimize-2";
 import LucideCaptions from "~icons/lucide/captions";
 import LucideCaptionsOff from "~icons/lucide/captions-off";
 import { useE2EEState } from "../composables/useE2EEState";
@@ -248,6 +259,7 @@ const emit = defineEmits<{
 	"toggle-microphone": [];
 	"toggle-camera": [];
 	"toggle-screen-share": [];
+	minimize: [];
 	"toggle-fullscreen": [];
 	"toggle-raise-hand": [];
 	"toggle-captions": [];

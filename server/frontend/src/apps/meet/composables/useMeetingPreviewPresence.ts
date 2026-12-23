@@ -82,19 +82,22 @@ export function useMeetingPreviewPresence(meetingId: string) {
 		}
 
 		// initial connection (socket doesn't exist)
-		let sfuUrl: string;
 		const urlObj = new URL(tokenData.sfu_url);
 		const isSecured = urlObj.protocol === "https:";
-
-		if (isSecured) {
-			sfuUrl = urlObj.origin;
-		} else {
-			sfuUrl = `${urlObj.protocol}//${urlObj.hostname}:${tokenData.sfu_port || 3000}`;
-		}
+		const sfuUrl = isSecured
+			? urlObj.origin
+			: `${urlObj.protocol}//${urlObj.hostname}:${tokenData.sfu_port || 3000}`;
+		// Mirror SFUClient.getSFUEndpoint(): the /sfu prefix belongs in the
+		// socket.io path. Without it presence connects to the site's realtime
+		// socket and never sees the meeting.
+		const basePath = urlObj.pathname.replace(/\/$/, "");
+		const socketPath = basePath ? `${basePath}/socket.io` : "/socket.io";
 
 		socket = io(sfuUrl, {
+			path: socketPath,
 			auth: { token: tokenData.auth_token },
-			transports: ["websocket", "polling"],
+			transports: ["polling", "websocket"],
+			reconnectionAttempts: 5,
 		});
 
 		// ts doesn't understand that socket is non-null in callbacks

@@ -24,9 +24,14 @@ export const postToServiceWorker = (message: string): Promise<void> => {
 const CACHES_USER_KEY = 'slides-caches-user'
 
 export const clearSlidesUserData = async () => {
-  Object.keys(localStorage)
-    .filter((k) => k.startsWith(RECORD_PREFIX))
-    .forEach((k) => localStorage.removeItem(k))
+  // Storage implementations do not all expose their keys as own properties;
+  // iterate the Storage interface so the shim and real browsers agree.
+  const records: string[] = []
+  for (let i = 0; i < localStorage.length; i += 1) {
+    const key = localStorage.key(i)
+    if (key?.startsWith(RECORD_PREFIX)) records.push(key)
+  }
+  records.forEach((key) => localStorage.removeItem(key))
   if (!('caches' in window)) return
   await Promise.all(USER_CACHE_NAMES.map((name) => caches.delete(name)))
 }

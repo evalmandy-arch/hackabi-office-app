@@ -147,6 +147,13 @@
 								:participants="participantStore.participants"
 								:current-user="currentUser.currentUser.value"
 							/>
+							<div
+								v-if="showNativeAppHint"
+								class="absolute inset-x-3 top-2 z-20 rounded-8 bg-black/70 px-3 py-2 text-center text-sm text-white"
+								data-testid="android-native-app-hint"
+							>
+								Open this meeting in the Home Office app to share your screen or keep it in a floating window.
+							</div>
 						</div>
 					</div>
 
@@ -247,8 +254,9 @@
 						@toggle-reactions="toggleReactions($event)"
 						@toggle-microphone="mediaControls.toggleMicrophone()"
 						@toggle-camera="mediaControls.toggleCamera()"
-						@toggle-screen-share="mediaControls.toggleScreenShare()"
+						@toggle-screen-share="startScreenShare"
 						@toggle-fullscreen="toggleFullscreen"
+						@minimize="minimizeMeeting"
 						@toggle-raise-hand="raiseHand.toggleRaiseHand()"
 						@toggle-captions="toggleCaptions"
 						@report-problem="handleReportProblem"
@@ -259,6 +267,33 @@
 						@manage-recording="handleRecordingAction"
 					/>
 				</div>
+			</div>
+
+			<!-- One video element serves Document PiP and the in-page fallback. -->
+			<video
+				ref="pipVideo"
+				autoplay
+				muted
+				playsinline
+				aria-hidden="true"
+				class="pointer-events-none"
+				:class="showPipFallback
+					? 'fixed bottom-4 right-4 z-[80] size-40 rounded-8 bg-surface-gray-9 object-cover shadow-2xl'
+					: 'sr-only'"
+			/>
+
+			<div
+				v-if="debugVisible"
+				class="pointer-events-auto fixed left-2 top-2 z-[90] max-w-[95vw] rounded-6 bg-black/80 p-2 text-[10px] text-white"
+			>
+				<button
+					type="button"
+					class="mb-1 rounded bg-white/20 px-2 py-0.5 text-[10px]"
+					@click="copyDebug"
+				>
+					Copy diagnostics
+				</button>
+				<pre class="pointer-events-none select-text">{{ captureDebug }}</pre>
 			</div>
 
 			<StatsForNerdsOverlay v-if="showStatsForNerds" />
@@ -376,11 +411,20 @@ import {
 import { session, userResource } from "@/boot/session";
 import { appPageMeta } from "@/utils/documentTitle";
 import { confirmLeave } from "@/utils/confirmLeave";
+import { useMeetAutoPictureInPicture } from "../composables/useMeetAutoPictureInPicture";
 import { useSocket } from "../socket";
 import { deviceManager } from "../utils/media/DeviceManager";
 import type { Participant } from "../utils/media/ParticipantManager";
 import { pollKey, usePoll } from "../composables/usePoll.js";
 import { usePollStore } from "../composables/usePollStore.js";
+import {
+	canScreenShare,
+	isAndroidWebView,
+	isNativeScreenShareAvailable,
+	needsNativeAppHint,
+	screenShareUnsupported,
+} from "../utils/device";
+import { screenShareDebug } from "../utils/nativeScreenShare";
 
 // Router
 const route = useRoute();
@@ -716,6 +760,214 @@ const localNetworkQuality = computed(() => {
 	return "good";
 });
 
+// --- Automatic minimise (PiP) -------------------------------------------
+// Phone: the shell floats the WebView when the app is backgrounded. Web: the
+// meeting video is offered to Document PiP when the tab is hidden, with an
+// in-page tile as the fallback for browsers that require a gesture.
+const pipVideo = ref<HTMLVideoElement | null>(null);
+const showPipFallback = ref(false);
+const {
+	enable: enableAutoPip,
+	disable: disableAutoPip,
+	enterNow: enterPipNow,
+} = useMeetAutoPictureInPicture(
+	pipVideo,
+	computed(() => mediaState.localStream as MediaStream | null),
+	showPipFallback,
+);
+watch(
+	() => sfuConnection.isSetupComplete.value,
+	(ready) => {
+		if (ready) void enableAutoPip();
+		else disableAutoPip();
+	},
+	{ immediate: true },
+);
+
+const minimizeMeeting = () => {
+	void enterPipNow()
+};
+
+// Diagnostic overlay: opt in with ?meetDebug=1. It used to open automatically
+// on share and on a stuck join while capture was being debugged; now that
+// native capture works, only an explicit URL flag shows it.
+const meetDebug = route.query.meetDebug === "1";
+const debugVisible = ref(meetDebug);
+const captureDebug = ref("");
+let debugTimer: number | undefined;
+const lastTap = ref("");
+const copyDebug = async () => {
+	try {
+		await navigator.clipboard.writeText(captureDebug.value);
+		toast.success("Diagnostics copied");
+	} catch {
+		toast.error("Clipboard unavailable here");
+	}
+};
+
+const screenTrackInfo = () => {
+	const track = mediaState.screenShareStream?.getVideoTracks?.()[0];
+	if (!track) return null;
+	return {
+		state: track.readyState,
+		muted: track.muted,
+		enabled: track.enabled,
+		settings: typeof track.getSettings === "function" ? track.getSettings() : null,
+	};
+};
+const scanVideos = () => {
+	const probe = document.createElement("canvas");
+	probe.width = 16;
+	probe.height = 9;
+	const probeCtx = probe.getContext("2d", { willReadFrequently: true });
+	return Array.from(document.querySelectorAll("video"))
+		.slice(0, 8)
+		.map((video, index) => {
+			const track = video.srcObject?.getVideoTracks?.()[0];
+			let pixels = -1;
+			if (probeCtx && video.videoWidth && video.videoHeight) {
+				try {
+					probeCtx.drawImage(video, 0, 0, 16, 9);
+					const data = probeCtx.getImageData(0, 0, 16, 9).data;
+					let max = 0;
+					for (let i = 0; i < data.length; i += 4) {
+						max = Math.max(max, data[i], data[i + 1], data[i + 2]);
+					}
+					pixels = max;
+				} catch {
+					pixels = -2;
+				}
+			}
+			return {
+				index,
+				id: video.id || (video.dataset.participantId ?? ""),
+				vw: video.videoWidth,
+				vh: video.videoHeight,
+				paused: video.paused,
+				ended: video.ended,
+				track: track
+					? {
+							state: track.readyState,
+							muted: track.muted,
+							enabled: track.enabled,
+						}
+					: null,
+				pixels,
+			};
+		});
+};
+const logTap = (event: MouseEvent | TouchEvent) => {
+	if (!debugVisible.value) return;
+	const target = event.target as HTMLElement | null;
+	lastTap.value = target
+		? `${target.tagName}.${String(target.className || "").slice(0, 60)}:${(target.textContent || "").trim().slice(0, 30)}`
+		: "none";
+};
+const collectDebug = () => {
+	captureDebug.value = JSON.stringify({
+		...screenShareDebug(),
+		nativePlugin: isNativeScreenShareAvailable(),
+		canShare: canScreenShare(),
+		displayMedia: typeof navigator?.mediaDevices?.getDisplayMedia === "function",
+		androidWebView: isAndroidWebView(),
+		unsupported: screenShareUnsupported(),
+		sharing: mediaState.isScreenSharing,
+		shareError: mediaControls.getScreenShareError(),
+		shareTrack: screenTrackInfo(),
+		shareClicks: mediaControls.getScreenShareClicks(),
+		sfuReady: sfuConnection.isSetupComplete.value,
+		sfuConnected: sfuConnection.sfuClient.isConnected(),
+		connecting: sfuConnection.isConnecting.value,
+		joining: sfuConnection.joining.value,
+		lifecycle: sfuConnection.lifecycleState.value,
+		recovery: sfuConnection.recoveryTimeline.value.slice(-4),
+		inPreview: connectionState.isInPreview,
+		joinError: connectionState.connectionError || "",
+		videos: scanVideos(),
+		lastTap: lastTap.value,
+	});
+};
+const startDebugLoop = () => {
+	if (debugTimer !== undefined) return;
+	debugVisible.value = true;
+	document.addEventListener("click", logTap, true);
+	document.addEventListener("touchend", logTap, true);
+	collectDebug();
+	debugTimer = window.setInterval(collectDebug, 250);
+};
+// A meeting that was working and then sits on "Connecting…" is a stale
+// participant connection (the phone was suspended, the SFU dropped the room).
+// Retrying the transport alone can never recover it, so rebuild the socket and
+// room once, and only then offer the explicit Try Again path.
+const wasConnectedBefore = ref(false);
+watch(
+	sfuConnection.isSetupComplete,
+	(ready) => {
+		if (ready) wasConnectedBefore.value = true;
+	},
+	{ immediate: true },
+);
+let stallRecoveryTimer: number | undefined;
+let stallFailureTimer: number | undefined;
+let stallRecoveryAttempted = false;
+const clearStallTimers = () => {
+	if (stallRecoveryTimer !== undefined) {
+		window.clearTimeout(stallRecoveryTimer);
+		stallRecoveryTimer = undefined;
+	}
+	if (stallFailureTimer !== undefined) {
+		window.clearTimeout(stallFailureTimer);
+		stallFailureTimer = undefined;
+	}
+};
+watch(
+	[sfuConnection.isConnecting, sfuConnection.isSetupComplete],
+	([connecting, ready]) => {
+		if (ready) {
+			stallRecoveryAttempted = false;
+		}
+		if (
+			!connecting ||
+			ready ||
+			!wasConnectedBefore.value ||
+			showPreview.value ||
+			hasConnectionError.value
+		) {
+			clearStallTimers();
+			return;
+		}
+		if (stallRecoveryTimer !== undefined || stallRecoveryAttempted) return;
+		stallRecoveryTimer = window.setTimeout(() => {
+			stallRecoveryTimer = undefined;
+			if (!sfuConnection.isConnecting.value || sfuConnection.isSetupComplete.value) return;
+			stallRecoveryAttempted = true;
+			void sfuConnection.recoverConnection("stuck_connecting").finally(() => {
+				if (!sfuConnection.isConnecting.value) return;
+				stallFailureTimer = window.setTimeout(() => {
+					stallFailureTimer = undefined;
+					if (sfuConnection.isConnecting.value && !sfuConnection.isSetupComplete.value) {
+						connectionState.connectionError =
+							"The meeting connection stalled. Tap Try Again to rejoin.";
+					}
+				}, 20000);
+			});
+		}, 20000);
+	},
+	{ immediate: true },
+);
+const startScreenShare = () => {
+	void mediaControls.toggleScreenShare();
+};
+onMounted(() => {
+	if (debugVisible.value) startDebugLoop();
+});
+onUnmounted(() => {
+	if (debugTimer !== undefined) window.clearInterval(debugTimer);
+	clearStallTimers();
+	document.removeEventListener("click", logTap, true);
+	document.removeEventListener("touchend", logTap, true);
+});
+
 // --- Media Controls ---
 const mediaControls = useMediaControls({
 	mediaState,
@@ -844,6 +1096,7 @@ const isWaitingForApproval = computed(
 	() => lobbyStore.isWaitingForApproval || false,
 );
 const isRejected = computed(() => lobbyStore.isJoinRequestRejected || false);
+const showNativeAppHint = computed(() => needsNativeAppHint());
 const showPreview = computed(() => {
 	const isUnauthenticatedGuest = !session.isLoggedIn && !isGuestSession.value;
 	if (isUnauthenticatedGuest) {
