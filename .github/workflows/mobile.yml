@@ -231,8 +231,8 @@ jobs:
         run: gh release delete-asset android-latest app-debug.apk --yes || true
 
   # The only required check: every gate reports, skipped counts as ok.
-  gate:
-    name: gate
+  mobile-gate:
+    name: mobile-gate
     if: always()
     needs: [changes, apk]
     runs-on: ubuntu-latest
