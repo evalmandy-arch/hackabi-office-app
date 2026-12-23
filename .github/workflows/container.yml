@@ -66,12 +66,13 @@ jobs:
         run: |
           set -euo pipefail
           if [ "${{ github.event_name }}" = "pull_request" ]; then
-            git fetch --no-tags --depth=1 origin "${{ github.base_ref }}"
-            files=$(git diff --name-only "origin/${{ github.base_ref }}"...HEAD)
+            # The PR's base commit is already in the full checkout; a shallow
+            # fetch of the branch name breaks the merge-base diff.
+            files=$(git diff --name-only "${{ github.event.pull_request.base.sha }}"...HEAD)
           else
             files=$(printf '%s\n' server mobile frontend scripts tests .github)
           fi
-          printf '%s\n' "$files" | head -40
+          printf '%s\n' "$files" | sed -n '1,40p'
           emit() {
             if printf '%s\n' "$files" | grep -qE "$2"; then
               echo "$1=true" >> "$GITHUB_OUTPUT"
