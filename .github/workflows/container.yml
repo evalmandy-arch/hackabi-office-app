@@ -211,15 +211,10 @@ jobs:
 
       # The base image is ~6.5 GB, so reclaim the toolchains we do not need.
       - name: Free disk space
-        uses: jlumbroso/free-disk-space@main
-        with:
-          tool-cache: true
-          android: true
-          dotnet: true
-          haskell: true
-          large-packages: false
-          docker-images: true
-          swap-storage: true
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc || true
+          sudo docker image prune --all --force || true
+          df -h
 
       - name: Show disk after cleanup
         run: df -h /
@@ -357,15 +352,10 @@ jobs:
       # must do the same or the runner is killed mid-build (step stays
       # "in_progress" with no command error, as seen in run 48757862043).
       - name: Free disk space
-        uses: jlumbroso/free-disk-space@main
-        with:
-          tool-cache: true
-          android: true
-          dotnet: true
-          haskell: true
-          large-packages: false
-          docker-images: true
-          swap-storage: true
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc || true
+          sudo docker image prune --all --force || true
+          df -h
 
       - name: Show free disk
         run: df -h /
@@ -1278,8 +1268,8 @@ jobs:
         run: bash scripts/ci/tenant_verify.sh
 
   # The only required check: every gate reports, skipped counts as ok.
-  gate:
-    name: gate
+  container-gate:
+    name: container-gate
     if: always()
     needs: [changes, frontend, build, release-verify, opencalendar-verify, tenant-verify, booking-verify, collab-verify]
     runs-on: ubuntu-latest
