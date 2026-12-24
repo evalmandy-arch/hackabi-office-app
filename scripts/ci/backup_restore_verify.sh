@@ -19,9 +19,10 @@ step() {
   "$@"
   rc=$?
   echo "::endgroup::"
-  printf 'PASS\t%s\t%ss\n' "$name" "$((SECONDS - start))" | tee -a "$RESULTS_FILE"
-  if [ "$rc" -ne 0 ]; then
-    sed -i "s/^PASS\t$name/FAIL\t$name (rc=$rc)/" "$RESULTS_FILE"
+  if [ "$rc" -eq 0 ]; then
+    printf 'PASS\t%s\t%ss\n' "$name" "$((SECONDS - start))" | tee -a "$RESULTS_FILE"
+  else
+    printf 'FAIL\t%s\t%ss\trc=%s\n' "$name" "$((SECONDS - start))" "$rc" | tee -a "$RESULTS_FILE"
   fi
   return $rc
 }
@@ -150,8 +151,9 @@ encrypted_backup() {
     [ -n "$f" ] && cp "$backupdir/$f" "$stage/$f" || { echo "missing backup file $f"; return 1; }
   done
   cp "$BENCH_DIR/sites/$SITE/site_config.json" "$stage/site_config.json"
-  age-keygen -o "$WORK/key" 2> "$WORK/pub.txt"
+  age-keygen -o "$WORK/key" > "$WORK/pub.txt" 2>&1
   pub=$(grep -m1 'public key:' "$WORK/pub.txt" | awk '{print $NF}')
+  [ -n "$pub" ] || { echo "no age public key"; return 1; }
   # Stream tar straight into age: no plaintext tarball exists.
   tar -C "$stage" -cf - . | age -r "$pub" -o "$WORK/archive.age" - || return 1
   rm -rf "$stage"
