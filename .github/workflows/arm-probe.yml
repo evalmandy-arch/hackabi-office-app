@@ -1,0 +1,18 @@
+name: ARM runner probe
+
+# Throwaway availability check for ubuntu-24.04-arm (T0.7 / arm64 base verification).
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  arm-probe:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 5
+    steps:
+      - run: |
+          uname -a
+          echo "runner_arch=$(uname -m)"
+          docker --version
