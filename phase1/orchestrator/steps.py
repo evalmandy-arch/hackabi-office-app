@@ -37,7 +37,8 @@ class StepContext:
     def op(self, operation: str, params: dict[str, Any], *, idempotency_key: str | None = None) -> dict[str, Any]:
         # Reads and smoke checks must observe live state, so they get a fresh key.
         if idempotency_key is None and operation not in ("site.status", "smoke.run"):
-            idempotency_key = f"{self.job_id}:{operation}:{json.dumps(params, sort_keys=True)}"
+            # Tenant-scoped key makes a re-deploy a no-op across jobs.
+            idempotency_key = f"{self.tenant_id}:{operation}:{json.dumps(params, sort_keys=True)}"
         env = _Envelope(
             request_id=uuid.uuid4().hex,
             tenant_id=self.tenant_id,
