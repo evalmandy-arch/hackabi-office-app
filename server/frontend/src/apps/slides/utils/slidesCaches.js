@@ -4,11 +4,15 @@ export const API_CACHE_NAME = 'slides-api'
 // Engine host scripts and the AI dock are patched in place at the same URL;
 // bump this name when they change so browsers do not keep the old modules for
 // the cache's full 30-day lifetime.
-export const ASSETS_CACHE_NAME = 'slides-assets-v7'
+// The revocation key carries the release version (injected by Vite at build
+// time) and never a tenant id: one artifact serves every tenant.
+const RELEASE =
+  typeof __RELEASE_VERSION__ !== 'undefined' ? __RELEASE_VERSION__ : 'dev'
+export const ASSETS_CACHE_NAME = 'slides-assets-' + RELEASE
 // Any versioned asset cache that is not the current one is dropped on activate.
 // Without this, a browser that kept an old service worker keeps serving the
 // old router chunks (including the removed native editors).
-export const LEGACY_ASSET_CACHE_PATTERN = /^slides-assets(?:-v\d+)?$/
+export const LEGACY_ASSET_CACHE_PATTERN = /^slides-assets(?:-[\w.-]+)?$/
 export const SHELL_CACHE_NAME = 'slides-shell'
 export const PINNED_CACHE_NAME = 'slides-pinned'
 

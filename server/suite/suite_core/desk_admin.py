@@ -27,6 +27,7 @@ on this site. Credentials live in the site config, never in the image:
 import json
 from html import escape as _escape_html
 from typing import Any
+from urllib.parse import urlparse
 
 import frappe
 import httpx
@@ -530,6 +531,13 @@ def _drive_usage(user: str) -> int:
 def _welcome_parts(full_name: str, email: str, password: str, is_reset: bool = False):
 	"""The subject and both bodies of a new user's welcome email."""
 	app_url = get_url().rstrip("/")
+	# Support identity and footer come from the tenant's own domain/config,
+	# never from a host literal baked into the image (T0.2).
+	site_host = urlparse(app_url).hostname or ""
+	support_email = frappe.conf.get("suite_support_email") or (
+		f"support@{site_host}" if site_host else ""
+	)
+	footer_url = frappe.conf.get("suite_primary_domain") or app_url
 	greeting = f"Hi {_escape_html((full_name or email).strip().partition(' ')[0])},"
 	if is_reset:
 		password_line_html = (
@@ -568,10 +576,10 @@ def _welcome_parts(full_name: str, email: str, password: str, is_reset: bool = F
 {password_line_html}
 {password_block_html}
 <p style="margin:0 0 18px;font-size:15px;line-height:22px;color:#1f2937">For your security, change this password after your first sign-in. This email is private â€” do not forward it.</p>
-<p style="margin:0 0 4px;font-size:15px;line-height:22px;color:#1f2937">Problems signing in or stuck anywhere? Reply to this email or write to <a href="mailto:hello@hackabi.com" style="color:#1e5fa8;text-decoration:none">hello@hackabi.com</a> and the team will help.</p>
+<p style="margin:0 0 4px;font-size:15px;line-height:22px;color:#1f2937">Problems signing in or stuck anywhere? Reply to this email or write to <a href="mailto:{support_email}" style="color:#1e5fa8;text-decoration:none">{support_email}</a> and the team will help.</p>
 <p style="margin:0 0 14px;font-size:13px;line-height:19px;color:#6b7280">If you were not expecting this, you can ignore the email.</p>
 </td></tr>
-<tr><td style="padding:16px 28px;border-top:1px solid #e2e8f0;font-size:12px;color:#6b7280">Hackabi Home Office Â· <a href="https://hackabi.com" style="color:#1e5fa8;text-decoration:none">hackabi.com</a></td></tr>
+<tr><td style="padding:16px 28px;border-top:1px solid #e2e8f0;font-size:12px;color:#6b7280">Home Office Â· <a href="{footer_url}" style="color:#1e5fa8;text-decoration:none">{site_host}</a></td></tr>
 </table>
 </td></tr>
 </table>
@@ -586,9 +594,9 @@ def _welcome_parts(full_name: str, email: str, password: str, is_reset: bool = F
 		f"{password_line_text}\n"
 		f"{password_block_text}\n"
 		f"Change this password after your first sign-in. Do not forward this email.\n\n"
-		f"Problems signing in? Reply to this email or write to hello@hackabi.com.\n\n"
+		f"Problems signing in? Reply to this email or write to {support_email}.\n\n"
 		f"If you were not expecting this, you can ignore the email.\n\n"
-		f"Hackabi Home Office Â· https://hackabi.com\n"
+		f"Home Office · {footer_url}\n"
 	)
 	subject = "Your Hackabi Home Office account"
 	return subject, html, text

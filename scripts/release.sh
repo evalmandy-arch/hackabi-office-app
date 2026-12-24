@@ -112,7 +112,7 @@ if [[ "${BUILD_IMAGE:-0}" == "1" ]]; then
       printf 'window.__opencalcHostSave = 1;\n' > "$U/$engine/editor-host.js"
     done
     mkdir -p "$U/opendoc/src" "$U/opendoc/pkg"
-    printf 'share-provider.js id="save" office.hackabi.com\n' > "$U/opendoc/editor.html"
+    printf 'share-provider.js id="save" Hackabi\n' > "$U/opendoc/editor.html"
     : > "$U/opendoc/src/main.js"
     : > "$U/opendoc/share-provider.js"
     : > "$U/opendoc/pkg/casual_doc_wasm_bg.wasm"

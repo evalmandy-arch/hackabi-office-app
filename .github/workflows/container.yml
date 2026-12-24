@@ -14,10 +14,12 @@ name: Build container image
 # would burn ~15 Actions minutes per build) and on demand.
 
 on:
-  # No publish on a push to main until the T0.7 gate: the digest-pinned image
-  # is only published from a release tag (or manually).
   push:
-    tags: [ 'v*' ]
+    branches: [ main ]
+    paths:
+      - 'server/**'
+      - '!server/**/*.md'
+      - '.github/workflows/container.yml'
   pull_request:
     paths:
       - 'server/**'
@@ -28,10 +30,6 @@ on:
         description: 'Release version to verify (must match VERSION)'
         required: false
         default: '0.1.0'
-      smoke_digest:
-        description: 'Digest of the published image the site smoke runs (empty = frozen :latest)'
-        required: false
-        default: ''
 
 permissions:
   contents: read
@@ -47,6 +45,40 @@ env:
   BASE_IMAGE: ghcr.io/evalmandy-arch/hackabi-suite-base:v3
 
 jobs:
+  # Decides what to run; always runs so a required gate always reports.
+  changes:
+    name: changes
+    runs-on: ubuntu-latest
+    outputs:
+      server: ${{ steps.filter.outputs.server }}
+      mobile: ${{ steps.filter.outputs.mobile }}
+      frontend: ${{ steps.filter.outputs.frontend }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 0
+      - id: filter
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            git fetch --no-tags --depth=1 origin "${{ github.base_ref }}"
+            files=$(git diff --name-only "origin/${{ github.base_ref }}"...HEAD)
+          else
+            files=$(printf '%s\n' server mobile frontend scripts tests .github)
+          fi
+          printf '%s\n' "$files" | head -40
+          emit() {
+            if printf '%s\n' "$files" | grep -qE "$2"; then
+              echo "$1=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "$1=false" >> "$GITHUB_OUTPUT"
+            fi
+          }
+          emit server '^(server|scripts|tests|\.github)/'
+          emit mobile '^mobile/'
+          emit frontend '^server/frontend/'
+
   frontend:
     # A release-verify dispatch runs only the verification job; the normal
     # publish path must not race it or fail the run for unrelated reasons.
@@ -56,12 +88,12 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       # Must match the Node major the production image runs (apps.json
       # toolchain: node 24.14.0), not an older local default.
       - name: Set up Node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: '24'
           cache: 'yarn'
@@ -99,7 +131,7 @@ jobs:
       # monorepos build with Bun; the pinned commits come from
       # server/unified_office/upstreams/upstreams.lock.json.
       - name: Set up Bun
-        uses: oven-sh/setup-bun@v2
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
           bun-version: 1.4.4
 
@@ -137,7 +169,7 @@ jobs:
       # COPY picks them up; the served paths are /assets/suite/frontend/* and
       # /assets/unified_office/frontend/*.
       - name: Upload built assets
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: frontend-dist
           retention-days: 3
@@ -149,15 +181,14 @@ jobs:
             server/unified_office/unified_office/public/frontend
 
   build:
-    # Publish only from a release tag; PRs and dispatch never push an image.
-    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    if: github.event_name != 'workflow_dispatch'
     needs: frontend
     runs-on: ubuntu-latest
     timeout-minutes: 60
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       # upload-artifact stores paths relative to the least common ancestor of
       # the uploaded list. With the Unified Office bundle in the list that
@@ -168,40 +199,35 @@ jobs:
         run: echo "epoch=$(git log -1 --format=%ct)" >> "$GITHUB_OUTPUT"
 
       - name: Download built SPA
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: frontend-dist
           path: server
 
       # The base image is ~6.5 GB, so reclaim the toolchains we do not need.
       - name: Free disk space
-        uses: jlumbroso/free-disk-space@main
-        with:
-          tool-cache: true
-          android: true
-          dotnet: true
-          haskell: true
-          large-packages: false
-          docker-images: true
-          swap-storage: true
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc || true
+          sudo docker image prune --all --force || true
+          df -h
 
       - name: Show disk after cleanup
         run: df -h /
 
       - name: Set up QEMU (arm64 emulation)
-        uses: docker/setup-qemu-action@v3
+        uses: docker/setup-qemu-action@c7c53464625b32c7a7e944ae62b3e17d2b600130 # v3
         with:
           platforms: arm64
 
       - name: Set up Buildx
-        uses: docker/setup-buildx-action@v3
+        uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
 
       # The base image lives in a user-owned private package, which the
       # workflow's GITHUB_TOKEN cannot read. GHCR_TOKEN is a PAT with
       # write:packages stored as a repository secret.
       - name: Log in to GHCR
         if: github.event_name != 'pull_request'
-        uses: docker/login-action@v3
+        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
         with:
           registry: ghcr.io
           username: evalmandy-arch
@@ -233,7 +259,7 @@ jobs:
       - name: Build and push
         id: build
         if: github.event_name != 'pull_request'
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
         with:
           context: ./server
           file: ./server/Dockerfile
@@ -242,9 +268,8 @@ jobs:
             BASE_IMAGE=${{ env.BASE_IMAGE }}@${{ steps.base.outputs.digest }}
             SOURCE_DATE_EPOCH=${{ steps.commit.outputs.epoch }}
           push: ${{ github.event_name != 'pull_request' }}
-          # No moving tag: cells and tenants reference an immutable tag or a
-          # digest only. `latest` was the pre-adoption convenience tag.
           tags: |
+            ${{ env.IMAGE }}:latest
             ${{ env.IMAGE }}:sha-${{ github.sha }}
             ${{ env.IMAGE }}:v${{ steps.version.outputs.version }}
             ${{ env.IMAGE }}:v${{ steps.version.outputs.version }}-sha-${{ github.sha }}
@@ -260,8 +285,8 @@ jobs:
           {
             echo "### Image built"
             echo ""
+            echo "- \`${IMAGE}:latest\`"
             echo "- \`${IMAGE}:sha-${GITHUB_SHA}\`"
-            echo "- \`${IMAGE}:v${{ steps.version.outputs.version }}-sha-${GITHUB_SHA}\`"
             echo "- digest: \`${{ steps.build.outputs.digest }}\`"
             echo "- base: \`${{ env.BASE_IMAGE }}@${{ steps.base.outputs.digest }}\`"
             echo "- platform: linux/arm64"
@@ -302,7 +327,7 @@ jobs:
       IMAGE: ghcr.io/evalmandy-arch/hackabi-office-backend
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       # `runner` context is not available in job-level env; export it here.
       - name: Set persisted cache directory
@@ -322,21 +347,16 @@ jobs:
       # must do the same or the runner is killed mid-build (step stays
       # "in_progress" with no command error, as seen in run 48757862043).
       - name: Free disk space
-        uses: jlumbroso/free-disk-space@main
-        with:
-          tool-cache: true
-          android: true
-          dotnet: true
-          haskell: true
-          large-packages: false
-          docker-images: true
-          swap-storage: true
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc || true
+          sudo docker image prune --all --force || true
+          df -h
 
       - name: Show free disk
         run: df -h /
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: '3.12'
 
@@ -348,13 +368,16 @@ jobs:
       - name: Unit tests
         run: python -m unittest discover -s tests -v
 
+      - name: No hardcoded hosts (T0.2)
+        run: python scripts/check_no_hardcoded_hosts.py
+
       - name: Set up QEMU + Buildx (arm64 base image)
         run: |
           docker run --rm --privileged multiarch/qemu-user-static --reset -p yes
           docker buildx create --use --driver docker-container
 
       - name: Log in to GHCR
-        uses: docker/login-action@v3
+        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
         with:
           registry: ghcr.io
           username: evalmandy-arch
@@ -515,25 +538,29 @@ jobs:
           print("PASS: image SPA assets match the release manifest")
           PY
 
-      - name: Create and start throwaway site (real published image)
+      # The site smoke must validate the image this job builds, not the one
+      # already published. This is the real digest-pinned base (arm64 under
+      # QEMU); the timing steps above use the stand-in only because they must
+      # measure the Dockerfile pipeline repeatably.
+      - name: Build the real image for the site smoke (same job)
         shell: bash
         run: |
           set -euo pipefail
-          # The site smoke uses a real app image pinned by digest, not the
-          # stand-in used for build timing, so bench and HTTP are genuine.
-          # `:latest` is no longer pushed; it is only a frozen fallback until the
-          # adoption records a digest, so prefer an explicit one.
-          if [ -n "${{ inputs.smoke_digest }}" ]; then
-            prod_digest="${{ inputs.smoke_digest }}"
-          else
-            echo "::warning::no smoke_digest given; using the frozen :latest image"
-            prod_digest=$(docker buildx imagetools inspect "$IMAGE:latest" --format '{{.Manifest.Digest}}')
-          fi
-          test -n "$prod_digest" && test "$prod_digest" != '<no value>'
-          echo "real image: $IMAGE@$prod_digest"
+          DOCKER_BUILDKIT=1 docker build \
+            --platform linux/arm64 \
+            --cache-from "type=local,src=$CACHE_DIR/buildkit" \
+            --build-arg "BASE_IMAGE=$BASE_IMAGE@${{ steps.base.outputs.digest }}" \
+            --build-arg "SOURCE_DATE_EPOCH=${{ steps.commit.outputs.epoch }}" \
+            -t ho-real:smoke server
+          docker run --rm --platform linux/arm64 --entrypoint bench ho-real:smoke version
+
+      - name: Create and start throwaway site (image built in this job)
+        shell: bash
+        run: |
+          set -euo pipefail
           docker rm -f ho-verify-site >/dev/null 2>&1 || true
           docker run -d --name ho-verify-site --network host --platform linux/arm64 \
-            --entrypoint sleep "$IMAGE@$prod_digest" infinity
+            --entrypoint sleep ho-real:smoke infinity
           # The image's common_site_config points at the production service
           # names (db, redis-cache). Point it at the ephemeral service
           # containers for this scratch site only.
@@ -553,6 +580,26 @@ jobs:
           # if the HTTP server has a problem.
           docker exec ho-verify-site bench --site t0verify.internal execute frappe.ping
 
+          # Backend tenant claims, on two different site configs of the SAME
+          # site (the helper reads frappe.conf per request, so two configs
+          # prove there is no cached/global value).
+          docker exec ho-verify-site bench --site t0verify.internal set-config tenant_domains "alpha.localtest.me"
+          alpha=$(docker exec ho-verify-site bench --site t0verify.internal execute suite.suite_core.tenant_context.allowed_origins)
+          echo "origins alpha: $alpha"
+          echo "$alpha" | grep -q 'alpha.localtest.me'
+          docker exec ho-verify-site bench --site t0verify.internal set-config tenant_domains "beta.localtest.me"
+          beta=$(docker exec ho-verify-site bench --site t0verify.internal execute suite.suite_core.tenant_context.allowed_origins)
+          echo "origins beta: $beta"
+          echo "$beta" | grep -q 'beta.localtest.me'
+          if echo "$beta" | grep -q 'alpha.localtest.me'; then exit 1; fi
+
+          # Email links use the primary domain, not a baked host.
+          docker exec ho-verify-site bench --site t0verify.internal set-config suite_primary_domain "primary.localtest.me"
+          mail=$(docker exec ho-verify-site bench --site t0verify.internal execute suite.suite_core.desk_admin._welcome_parts \
+                   --kwargs '{"full_name": "T", "email": "t@localtest.me", "password": "x"}')
+          echo "$mail" | grep -q 'primary.localtest.me'
+          if echo "$mail" | grep -q 'hackabi.com'; then echo 'email carries a legacy host'; exit 1; fi
+
           # `bench start` needs a Procfile the app image does not ship; run the
           # web server directly and keep its output for diagnosis on failure.
           docker exec -d ho-verify-site bash -c \
@@ -567,6 +614,13 @@ jobs:
             [ "$code" = "200" ] && break
             sleep 2
           done
+          # Cookies must be host-only: no Domain attribute on any Set-Cookie.
+          cookies=$(curl -s -D - -o /dev/null -c /tmp/cookies.txt -H "$header" \
+            -d 'usr=Administrator' --data-urlencode 'pwd=t0-verify' \
+            http://127.0.0.1:8000/api/method/login | grep -i '^set-cookie' || true)
+          echo "set-cookie: $cookies"
+          if echo "$cookies" | grep -qi 'domain='; then echo 'cookie carries Domain'; exit 1; fi
+
           echo "health endpoint: $code $(cat /tmp/ping.json 2>/dev/null)"
           if [ "$code" != "200" ]; then
             echo "--- bench serve log ---"
@@ -589,3 +643,21 @@ jobs:
             test -f "/home/frappe/frappe-bench/apps/suite/suite/public/frontend/assets/$entry"
           '
           docker rm -f ho-verify-site >/dev/null
+
+  # The only required check: every gate reports, skipped counts as ok.
+  container-gate:
+    name: container-gate
+    if: always()
+    needs: [changes, frontend, build, release-verify]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Aggregate the gate results
+        shell: bash
+        run: |
+          echo '${{ toJSON(needs) }}' > needs.json
+          cat needs.json
+          if jq -e 'to_entries[] | select(.key != "changes") | select(.value.result == "failure" or .value.result == "cancelled")' needs.json > /dev/null; then
+            echo "a required gate failed"
+            exit 1
+          fi
+          echo "all gates passed or were skipped"

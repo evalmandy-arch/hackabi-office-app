@@ -46,8 +46,8 @@ services:
       REDIS_CONN_STRING: redis://suite-ai-redis-1:6379/0
       SESSION_SECRET: ${NEWAPI_SESSION_SECRET:?set NEWAPI_SESSION_SECRET in .env.ai}
       SESSION_COOKIE_SECURE: "true"
-      SESSION_COOKIE_TRUSTED_URL: "https://desk.hackabi.com"
-      FRONTEND_BASE_URL: "https://desk.hackabi.com/ai"
+      SESSION_COOKIE_TRUSTED_URL: "https://${HO_TENANT_HOST:-tenant.localtest.me}"
+      FRONTEND_BASE_URL: "https://${HO_TENANT_HOST:-tenant.localtest.me}/ai"
       NODE_TYPE: master
       GENERATE_DEFAULT_TOKEN: "false"
     ports:
@@ -55,7 +55,7 @@ services:
     labels:
       traefik.enable: "true"
       # One public dashboard URL: /ai/ -> New API console at /.
-      traefik.http.routers.suite-ai.rule: "Host(`desk.hackabi.com`) && PathPrefix(`/ai`)"
+      traefik.http.routers.suite-ai.rule: "Host(`${HO_TENANT_HOST:-tenant.localtest.me}`) && PathPrefix(`/ai`)"
       traefik.http.routers.suite-ai.entrypoints: "websecure"
       traefik.http.routers.suite-ai.tls.certresolver: "main-resolver"
       traefik.http.routers.suite-ai.priority: "50"
@@ -65,12 +65,12 @@ services:
       # The console SPA emits root-relative URLs for its own assets, API and
       # OAuth callback. Route only those paths to New API; Frappe keeps every
       # /api/method (and /api/v2/method) endpoint, including OIDC SSO.
-      traefik.http.routers.suite-ai-assets.rule: "Host(`desk.hackabi.com`) && (PathPrefix(`/static`) || Path(`/logo.png`) || PathPrefix(`/oauth`) || (PathPrefix(`/api`) && !PathPrefix(`/api/method`) && !PathPrefix(`/api/v2/method`)))"
+      traefik.http.routers.suite-ai-assets.rule: "Host(`${HO_TENANT_HOST:-tenant.localtest.me}`) && (PathPrefix(`/static`) || Path(`/logo.png`) || PathPrefix(`/oauth`) || (PathPrefix(`/api`) && !PathPrefix(`/api/method`) && !PathPrefix(`/api/v2/method`)))"
       traefik.http.routers.suite-ai-assets.entrypoints: "websecure"
       traefik.http.routers.suite-ai-assets.tls.certresolver: "main-resolver"
       traefik.http.routers.suite-ai-assets.priority: "55"
       traefik.http.routers.suite-ai-assets.service: "ai-proxy"
-      traefik.http.routers.suite-ai-root.rule: "Host(`desk.hackabi.com`) && PathRegexp(`^/ai/?$$`)"
+      traefik.http.routers.suite-ai-root.rule: "Host(`${HO_TENANT_HOST:-tenant.localtest.me}`) && PathRegexp(`^/ai/?$$`)"
       traefik.http.routers.suite-ai-root.entrypoints: "websecure"
       traefik.http.routers.suite-ai-root.tls.certresolver: "main-resolver"
       traefik.http.routers.suite-ai-root.priority: "60"

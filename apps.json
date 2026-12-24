@@ -1,7 +1,7 @@
 {
   "_comment": "Canonical Frappe app pins for the Home Office release. This is the source of truth for bench provisioning; the live site's sites/apps.json is deliberately left untouched during Phases 0-1 (operating rule 13) and will be reconciled by the tenant-0 adoption task (T1.8) after a verified backup. Do not edit by hand: regenerate from `make pins`.",
   "schema_version": 1,
-  "source_of_truth": "Live site desk.hackabi.com at 2026-12-10, plus the tag-to-commit resolution recorded in docs/DISCOVERY.md",
+  "source_of_truth": "Live site at discovery time (2026-12-10), plus the tag-to-commit resolution recorded in docs/DISCOVERY.md",
   "apps": {
     "frappe": {
       "repo": "https://github.com/frappe/frappe.git",
