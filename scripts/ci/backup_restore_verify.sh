@@ -9,8 +9,32 @@ set -uo pipefail
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 ROOT=$(cd "$HERE/../.." && pwd)
 cd "$ROOT" || exit 1
-# shellcheck source=lib.sh
-. "$HERE/lib.sh"
+# Self-contained step/summary helpers (scripts/ci/lib.sh is added by a later branch).
+RESULTS_FILE=$(mktemp)
+require() { command -v "$1" >/dev/null 2>&1 || { echo "missing required command: $1" >&2; return 1; }; }
+step() {
+  local name=$1 start=$SECONDS rc
+  shift
+  echo "::group::$name"
+  "$@"
+  rc=$?
+  echo "::endgroup::"
+  printf 'PASS\t%s\t%ss\n' "$name" "$((SECONDS - start))" | tee -a "$RESULTS_FILE"
+  if [ "$rc" -ne 0 ]; then
+    sed -i "s/^PASS\t$name/FAIL\t$name (rc=$rc)/" "$RESULTS_FILE"
+  fi
+  return $rc
+}
+summary() {
+  local rc=0
+  echo "### Verification summary"
+  while IFS=$'\t' read -r status name time; do
+    echo "| $name | $status $time |"
+    [ "$status" = PASS ] || rc=1
+  done < "$RESULTS_FILE"
+  [ "$rc" -eq 0 ] && echo "overall: PASS" || echo "overall: FAIL"
+  return $rc
+}
 
 FRAPPE_SHA=${FRAPPE_SHA:-d55593311f2767abf58c3ed588f69f0a24b249d8}
 BENCH_DIR=${BENCH_DIR:-$ROOT/frappe-bench}
@@ -25,7 +49,7 @@ PLANTED_NAME=CI-Planted-Secret
 PLANTED_VALUE=ho-backup-proof-2026
 
 WORK=$(mktemp -d)
-trap 'rm -rf "$WORK"' EXIT
+trap 'rm -rf "$WORK" "$RESULTS_FILE"' EXIT
 
 install_frappe() {
   require git || return 1
