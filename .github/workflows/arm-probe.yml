@@ -3,6 +3,7 @@ name: ARM runner probe
 # Throwaway availability check for ubuntu-24.04-arm (T0.7 / arm64 base verification).
 on:
   workflow_dispatch:
+  pull_request:
 
 permissions:
   contents: read
