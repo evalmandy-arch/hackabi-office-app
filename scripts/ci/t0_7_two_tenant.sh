@@ -25,8 +25,8 @@ SITE_A=ta.t07.internal
 SITE_B=tb.t07.internal
 HOST_A=a.t07.test
 HOST_B=b.t07.test
-TENANT_A=t_t07aaaaaaaa
-TENANT_B=t_t07bbbbbbbb
+TENANT_A=t_07aaaaaaaaaa
+TENANT_B=t_07bbbbbbbbbb
 SECRET_A=t0-7-secret-a
 SECRET_B=t0-7-secret-b
 SPA_ORIGIN=http://127.0.0.1:4173
@@ -216,8 +216,8 @@ def check(port, grant):
     try:
         with urllib.request.urlopen(req, timeout=10) as r: return r.status
     except urllib.error.HTTPError as e: return e.code
-ga = post(19001, "t_t07aaaaaaaa")
-gb = post(19002, "t_t07bbbbbbbb")
+ga = post(19001, "t_07aaaaaaaaaa")
+gb = post(19002, "t_07bbbbbbbbbb")
 assert check(19001, ga) == 200 and check(19002, gb) == 200
 assert check(19002, ga) == 403 and check(19001, gb) == 403, "cross-tenant grant leaked"
 print("stub relay: own grants 200, cross-tenant grants 403")
