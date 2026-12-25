@@ -31,6 +31,7 @@ server/frontend/src/boot/config.ts  # comment only: dev hostname suite.localhost
 server/unified_office/frontend/.env.example        # dev-only Vite base URL
 server/image_setup.py                               # internal service name onlyoffice
 server/suite/sheets/api.py                          # comment: localhost in dev docs
+server/suite/suite_core/ai/gateway.py               # internal Docker service name ho-flow-ai-adapter on the suite network
 scripts/check_no_hardcoded_hosts.py  # the gate itself names the hosts it rejects
 scripts/ci/tenant_http_tests.py     # CI harness talks to the local bench and checks internal URLs are rejected
 scripts/ci/tenant_verify.sh         # CI harness uses loopback against ephemeral services
