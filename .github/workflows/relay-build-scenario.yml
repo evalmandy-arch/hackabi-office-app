@@ -1,0 +1,102 @@
+name: Relay build and two-client scenario
+
+# Source of truth: pinned CasualOffice/opendoc commit + the 37 patches in
+# server/unified_office/patches/opendoc/. Never an unmodified upstream build.
+# Runs natively on ubuntu-24.04-arm; never touches the live VPS.
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  relay-build-scenario:
+    name: relay-build-scenario
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: '3.12'
+
+      - name: Install Python test dependency
+        run: python3 -m pip install --quiet cryptography
+
+      - name: Install Rust 1.96.0
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = aarch64
+          rustup toolchain install 1.96.0 --profile minimal
+          rustup default 1.96.0
+          cargo --version
+
+      - name: (1) Clone pinned source and apply patches in order
+        id: source
+        shell: bash
+        run: |
+          set -euo pipefail
+          PIN=5ac261ceadbb0fa0bcbe729ce3c2e20721756949
+          git init --quiet /tmp/opendoc
+          git -C /tmp/opendoc remote add origin https://github.com/CasualOffice/opendoc.git
+          git -C /tmp/opendoc fetch --quiet --depth 1 origin "$PIN"
+          git -C /tmp/opendoc checkout --quiet FETCH_HEAD
+          actual=$(git -C /tmp/opendoc rev-parse HEAD)
+          echo "pin=$actual"
+          test "$actual" = "$PIN"
+          failed=0
+          for patch in "$PWD"/server/unified_office/patches/opendoc/*.patch; do
+            if git -C /tmp/opendoc apply --check "$patch" && git -C /tmp/opendoc apply "$patch"; then
+              echo "APPLIED $(basename "$patch")"
+            else
+              echo "FAILED $(basename "$patch")"
+              failed=$((failed + 1))
+            fi
+          done
+          echo "patch_failures=$failed" | tee -a "$GITHUB_ENV"
+          test "$failed" -eq 0
+
+      - name: (2) Locate relay crate and check granted mode
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd /tmp/opendoc
+          echo "== relay crate"
+          grep -n 'name = "opendoc-relay"' server/Cargo.toml
+          echo "== granted mode support"
+          grep -n 'Access::Granted\|JwtVerifier\|serve <journal> <addr> granted' server/src/main.rs server/src/access.rs | head -20
+          grep -q 'Access::Granted' server/src/main.rs
+
+      - name: (3) Build relay for aarch64 with cargo
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd /tmp/opendoc
+          RUSTUP_TOOLCHAIN=1.96.0 cargo build --locked --release --package opendoc-relay --bin opendoc-relay
+          mkdir -p "$PWD/relay-artifacts"
+          cp target/release/opendoc-relay "$PWD/relay-artifacts/opendoc-relay"
+          cp LICENSE NOTICE "$PWD/relay-artifacts/"
+          sha256sum "$PWD/relay-artifacts/opendoc-relay" | tee "$PWD/relay-artifacts/SHA256SUMS"
+          {
+            echo "recipe: git clone https://github.com/CasualOffice/opendoc.git @ 5ac261ceadbb0fa0bcbe729ce3c2e20721756949"
+            echo "patches: server/unified_office/patches/opendoc/*.patch (37, applied in order)"
+            echo "toolchain: rust 1.96.0 on ubuntu-24.04-arm (aarch64)"
+            echo "build: cargo build --locked --release --package opendoc-relay --bin opendoc-relay"
+          } | tee "$PWD/relay-artifacts/RECIPE.txt"
+
+      - name: (4) Real two-client scenario and grant contract measurement
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 scripts/ci/relay_two_client.py "$PWD/relay-artifacts/opendoc-relay" "$PWD/relay-work"
+          cp relay-scenario-results.json relay-artifacts/
+
+      - name: Upload relay binary, licence, recipe and scenario results
+        uses: actions/upload-artifact@v4
+        with:
+          name: opendoc-relay-arm64
+          retention-days: 7
+          path: relay-artifacts/
