@@ -20,7 +20,7 @@ async function config(site: string) {
 test('two tenant origins share one artifact with separate branding and config', async ({ browser }) => {
   const cfgA = await config(SITE_A)
   const cfgB = await config(SITE_B)
-  expect(cfgA.tenant_id).not.toBe(cfgB.tenant_id)
+  expect(cfgA.tenant_name).not.toBe(cfgB.tenant_name)
   expect(cfgA.branding?.product_name).toBe('Tenant Alpha')
   expect(cfgB.branding?.product_name).toBe('Tenant Beta')
   expect(JSON.stringify(cfgA)).not.toContain('Tenant Beta')
