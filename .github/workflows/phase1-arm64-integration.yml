@@ -1,0 +1,56 @@
+name: Phase 1 arm64 cell integration
+
+# Ephemeral cell on ubuntu-24.04-arm: runs the full Phase 1 suite against
+# signed cell-agent/SecretStore, registry, domains/TLS, isolation/quotas and
+# suitectl. Never touches the live VPS.
+on:
+  pull_request:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  phase1-arm64-integration:
+    name: phase1-arm64-integration
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: '3.12'
+      - name: Architecture check
+        run: |
+          echo "arch=$(uname -m)"
+          test "$(uname -m)" = aarch64
+      - name: No hardcoded hosts
+        run: python3 scripts/check_no_hardcoded_hosts.py
+      - name: Phase 1 test suite
+        run: python3 -m unittest discover -s tests -p 'test_*.py' -v
+      - name: Ephemeral cell agent smoke (signed HTTPS/HTTP)
+        run: |
+          python3 - <<'PY'
+          import threading, uuid
+          from phase1.cell.agent import CellAgent, serve
+          from phase1.cell.fake import FakeCellAgent
+          from phase1.cell.protocol import AgentClient, Envelope
+          from phase1.cell.secrets import MemorySecretStore
+          secrets = MemorySecretStore()
+          ref = secrets.put("cell-0/agent", "ephemeral-secret")
+          backend = FakeCellAgent()
+          agent = CellAgent(secret_store=secrets, secret_ref=ref, backend=backend)
+          srv = serve(agent, "127.0.0.1", 0)
+          threading.Thread(target=srv.serve_forever, daemon=True).start()
+          try:
+              client = AgentClient(f"http://127.0.0.1:{srv.server_port}", "ephemeral-secret")
+              env = Envelope(uuid.uuid4().hex, "t_07aaaaaaaaaa", "site.create",
+                             {"site_name": "t_07aaaaaaaaaa.internal"})
+              assert client.call(env) == {"site_name": "t_07aaaaaaaaaa.internal"}
+              assert len(backend.operations) == 1
+              print("ephemeral arm64 cell agent: PASS")
+          finally:
+              srv.shutdown(); srv.server_close()
+          PY
