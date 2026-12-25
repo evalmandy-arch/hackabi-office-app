@@ -67,11 +67,18 @@ class UserInfoClaimsTest(unittest.TestCase):
         cls.frappe.db.get_value = lambda doctype, filters, fields=None, as_dict=False: (
             User(cls.users[filters]) if filters in cls.users and as_dict else None
         )
+        import importlib
+        from ho_tenant import secrets as ho_secrets
+
+        importlib.reload(ho_secrets)
         from ho_tenant import oauth
 
-        cls.oauth = oauth
+        cls.oauth = importlib.reload(oauth)
 
     def setUp(self):
+        # Other test modules install their own frappe stub during discovery.
+        # Re-bind ours before every test so oauth.py sees the state secret.
+        sys.modules["frappe"] = self.frappe
         self.users.clear()
         self.frappe.local.response = {}
 
