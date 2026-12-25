@@ -133,8 +133,8 @@ apply_branding() {
   "$PYTHON" - <<'PY'
 import hashlib, hmac, json, time, urllib.request
 pairs = [
-    ("ta.t07.internal", "t_t07aaaaaaaa", "t0-7-secret-a", "Tenant Alpha", "#112233"),
-    ("tb.t07.internal", "t_t07bbbbbbbb", "t0-7-secret-b", "Tenant Beta", "#445566"),
+    ("ta.t07.internal", "t_07aaaaaaaaaa", "t0-7-secret-a", "Tenant Alpha", "#112233"),
+    ("tb.t07.internal", "t_07bbbbbbbbbb", "t0-7-secret-b", "Tenant Beta", "#445566"),
 ]
 for site, tenant, secret, name, primary in pairs:
     body = json.dumps({"tenant_id": tenant, "timestamp": int(time.time()), "config_version": 2,
