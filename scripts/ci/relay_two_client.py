@@ -274,15 +274,26 @@ def main() -> int:
             ("grantless join refused", WS(port), None),
             ("audience array accepted", WS(port), grant(aud=["other", AUD])),
         ]
+        def first_answer(ws: WS, timeout: float = 10.0) -> dict:
+            deadline = time.time() + timeout
+            while time.time() < deadline:
+                msg = ws.recv_frame(max(0.2, deadline - time.time()))
+                print(f"  frame: {str(msg)[:240]}")
+                if "Welcome" in msg or "Stopped" in msg:
+                    return msg
+            raise AssertionError("no Welcome/Stopped answer")
+
         for name, ws, token in cases:
+            print(f"case: {name}")
             ident = "eve" if "subject mismatch" in name else "dave"
             ws.send_frame(join_frame(ident, token))
+            answer = first_answer(ws)
             expect = "Welcome" if name in ("viewer role accepted on join", "audience array accepted") else "Stopped"
-            answer = recv_until(ws, expect)
             if expect == "Welcome":
                 check(name, "Welcome" in answer, str(answer)[:160])
             else:
-                check(name, answer["Stopped"].get("reason") == "NotAuthorised", str(answer)[:160])
+                check(name, "Stopped" in answer and answer["Stopped"].get("reason") == "NotAuthorised",
+                      str(answer)[:160])
             ws.close()
 
         # Tenant B refused: audience and key for tenant B cannot enter tenant A's room.
