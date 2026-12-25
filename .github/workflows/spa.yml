@@ -41,7 +41,43 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Decides what to run; always runs so a required gate always reports.
+  changes:
+    name: changes
+    runs-on: ubuntu-latest
+    outputs:
+      server: ${{ steps.filter.outputs.server }}
+      mobile: ${{ steps.filter.outputs.mobile }}
+      frontend: ${{ steps.filter.outputs.frontend }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 0
+      - id: filter
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            git fetch --no-tags --depth=1 origin "${{ github.base_ref }}"
+            files=$(git diff --name-only "origin/${{ github.base_ref }}"...HEAD)
+          else
+            files=$(printf '%s\n' server mobile frontend scripts tests .github)
+          fi
+          printf '%s\n' "$files" | head -40
+          emit() {
+            if printf '%s\n' "$files" | grep -qE "$2"; then
+              echo "$1=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "$1=false" >> "$GITHUB_OUTPUT"
+            fi
+          }
+          emit server '^(server|scripts|tests|\.github)/'
+          emit mobile '^mobile/'
+          emit frontend '^server/frontend/'
+
   spa:
+    needs: changes
+    if: github.event_name != 'pull_request' || needs.changes.outputs.frontend == 'true'
     runs-on: ubuntu-latest
     # The build takes 4-6 minutes on a runner. The ceiling is here so a wedged
     # build fails visibly instead of burning an hour.
@@ -49,12 +85,12 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       # Must match the Node major the production image runs (apps.json
       # toolchain: node 24.14.0).
       - name: Set up Node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: '24'
           cache: 'yarn'
@@ -177,7 +213,7 @@ jobs:
           npx playwright test --config playwright.config.ts
 
       - name: Upload SPA
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         continue-on-error: true
         with:
           name: suite-spa
@@ -204,3 +240,21 @@ jobs:
             --notes "commit ${{ github.sha }}" || \
           gh release upload "$tag" spa.tgz --clobber
           echo "release: $tag"
+
+  # The only required check: every gate reports, skipped counts as ok.
+  spa-gate:
+    name: spa-gate
+    if: always()
+    needs: [changes, spa]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Aggregate the gate results
+        shell: bash
+        run: |
+          echo '${{ toJSON(needs) }}' > needs.json
+          cat needs.json
+          if jq -e 'to_entries[] | select(.key != "changes") | select(.value.result == "failure" or .value.result == "cancelled")' needs.json > /dev/null; then
+            echo "a required gate failed"
+            exit 1
+          fi
+          echo "all gates passed or were skipped"
