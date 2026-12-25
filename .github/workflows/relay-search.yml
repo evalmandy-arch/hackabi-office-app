@@ -57,6 +57,13 @@ jobs:
             'find / -xdev \( -iname "*opendoc*" -o -iname "*relay*" -o -iname "*collab*" \) -type f -perm -u+x 2>/dev/null' \
             > artifacts/executables.txt || true
           cat artifacts/executables.txt
+          echo "== opendoc-share service tree"
+          docker cp "$cid:/home/frappe/frappe-bench/apps/unified_office/services/opendoc-share" artifacts/opendoc-share-dir || true
+          find artifacts/opendoc-share-dir -maxdepth 3 -type f -printf '%p %s\n' | head -100 | tee artifacts/opendoc-share-files.txt
+          echo "== ELF binaries >= 1MB in likely locations"
+          docker run --rm --entrypoint sh "$IMAGE" -c \
+            'find /usr/local/bin /opt /home/frappe/frappe-bench/apps/unified_office -type f -size +1M 2>/dev/null' \
+            | tee artifacts/large-files.txt
           while IFS= read -r path; do
             [ -n "$path" ] || continue
             safe=$(echo "$path" | tr '/ ' '__')
