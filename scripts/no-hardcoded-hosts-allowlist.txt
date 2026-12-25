@@ -33,6 +33,7 @@ server/image_setup.py                               # internal service name only
 server/suite/sheets/api.py                          # comment: localhost in dev docs
 scripts/check_no_hardcoded_hosts.py  # the gate itself names the hosts it rejects
 scripts/ci/tenant_http_tests.py     # CI harness talks to the local bench and checks internal URLs are rejected
+scripts/ci/tenant_verify.sh         # CI harness uses loopback against ephemeral services
 scripts/ci/stub_relay.py            # CI stub relay binds loopback only
 scripts/ci/t0_7_two_tenant.sh       # CI two-tenant harness binds loopback and hosts-file entries
 scripts/no-hardcoded-hosts-allowlist.txt  # this file documents the reviewed exceptions
