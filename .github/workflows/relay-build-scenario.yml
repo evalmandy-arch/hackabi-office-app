@@ -114,8 +114,8 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p share-build
-          cp /tmp/opendoc/services/opendoc-share/app.mjs share-build/
-          cp /tmp/opendoc/services/opendoc-share/Dockerfile share-build/
+          cp "$GITHUB_WORKSPACE/server/unified_office/share/app.mjs" share-build/
+          cp "$GITHUB_WORKSPACE/server/unified_office/share/Dockerfile" share-build/
           cp "$GITHUB_WORKSPACE/relay-artifacts/opendoc-relay" share-build/opendoc-relay
           IMAGE=ghcr.io/evalmandy-arch/opendoc-share
           TAG="sha-${GITHUB_SHA}"
