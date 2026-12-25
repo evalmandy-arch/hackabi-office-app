@@ -20,14 +20,7 @@ name: Build SPA
 on:
   push:
     branches: [ main ]
-    paths:
-      - 'server/frontend/**'
-      - 'server/suite/**'
-      - '.github/workflows/spa.yml'
   pull_request:
-    paths:
-      - 'server/frontend/**'
-      - '.github/workflows/spa.yml'
   workflow_dispatch:
 
 permissions:
