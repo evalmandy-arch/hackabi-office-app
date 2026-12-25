@@ -1,63 +1,55 @@
-# What the relay binary receives (T0.4)
+# COLLAB-BINARY-CONTRACT.md
 
-From the spawn code (`server/unified_office/share/app.mjs`, `ensureRelay`) and
-the comments in `share/share-provider.js`; the binary itself is pinned and not
-in this repository.
+Status: **UNVERIFIED — relay binary and relay source not available** (2026-12-26, one-hour search complete).
 
-## Arguments
+No facts about the relay's wire contract, grant verification, persistence layout or
+licence could be measured because neither the `opendoc-relay` binary nor its
+source was found in any accessible location. No real two-client scenario was run.
 
-```
-opendoc-relay serve <journal-path> 127.0.0.1:<free-port> granted <publicKeyB64Url> <audience>
-```
-- `journal-path`: the room's journal file.
-- address: loopback, a free port picked by the Node layer.
-- policy: `granted` (or `editor` for link-edit rooms).
-- `publicKeyB64Url`: the Ed25519 public key as **raw 32-byte x, base64url, no
-  padding** (exported from the JWK).
-- `audience`: `${PUBLIC_BASE}${COLLAB_PREFIX}/rooms/${roomId}`.
+## Search record (in order)
 
-## Environment
+1. **Engine build provenance**: `server/unified_office/scripts/build-opendoc.sh`
+   builds OpenDoc from pinned `CasualOffice/opendoc @
+   5ac261ceadbb0fa0bcbe729ce3c2e20721756949` (Apache-2.0) plus 37 host patches
+   in `server/unified_office/patches/opendoc/*.patch`, via `wasm-pack`, adding
+   `share-provider.js` and `suite-host.js` and writing `build-info.txt`.
+   `server/unified_office/docs/OPENDOC-PIVOT.md` states that the relay is the
+   pinned `opendoc-relay` binary built from the same checkout and bundled in the
+   `opendoc-share:v1` image; `services/opendoc-share/Dockerfile` has
+   `COPY opendoc-relay /usr/local/bin/opendoc-relay`.
+2. **`gh repo list evalmandy-arch`**: 3 repositories — `hackabi-office-app`,
+   `opencalendar`, `hermes-agent`. **No OpenDoc fork.**
+3. **CI arm64 image search** (`relay-search-arm64`, `relay-binary-collab`):
+   - `ghcr.io/evalmandy-arch/hackabi-office-backend` (digest of
+     `:sha-3aff91d0c3a35ce2e84705ed2e726322ad0e2343`): contains
+     `apps/unified_office/services/opendoc-share/{app.mjs,Dockerfile}` only;
+     no relay binary.
+   - GHCR packages for `evalmandy-arch`: `hackabi-suite-backend`,
+     `hackabi-suite-sfu`, `hackabi-suite-collab`, `hackabi-suite-base`,
+     `hackabi-office-backend`. **No `opendoc-share` package.**
+   - `ghcr.io/evalmandy-arch/hackabi-suite-collab:latest`
+     (`sha256:c56cb67aee0af8eef5f30e1763b66eaabc2bfb406c6cc02e18e591be94bf23f8`):
+     no `relay`/`opendoc` paths.
+   - `ghcr.io/evalmandy-arch/hackabi-suite-backend:latest`
+     (`sha256:5ce6f2dd3b83d8244b8f6a182c4135c676e5698b121f74cb291c5a512f1b66ae`):
+     only `E2EEEpochRelay.ts` (TypeScript, SHA-256
+     `ee68f239e4db4a5791ddfc7156f3c1447296e43560c1c7365e820e19efffc529`);
+     not an `opendoc-relay` ELF binary.
+4. **Owner's PC**: no `Cargo.toml` naming a relay under
+   `C:\Users\DELL\{Projects,Desktop,Downloads,Documents}` or WSL `/home/dell`;
+   Docker Desktop image cache holds only `ho-standin-base:ci` with no
+   opendoc/relay files.
 
-`spawn(bin, args, { stdio: [...] })` - the child inherits the Node process's
-environment unfiltered. Anything in the relay container's env is visible to the
-binary (a risk to tighten when the binary is source-available).
+## What is needed to complete the relay gate
 
-## Token
+Either:
+- the `opendoc-share:v1` image or the `opendoc-relay` arm64 binary, pinned by
+  image digest and file SHA-256; or
+- the pinned `CasualOffice/opendoc @ 5ac261ceadbb0fa0bcbe729ce3c2e20721756949`
+  source (including the relay crate and all modifications/patches), so it can be
+  built in CI with every modification applied and proven equivalent.
 
-The grant is **not** passed to the binary as an argument or env var. The client
-presents it on the WebSocket connection (the Node layer reads `?grant=`), and the
-binary validates it during the handshake. The Node layer only tells the binary
-which public key and audience to expect.
-
-## What the binary requires in `granted` mode (inferred)
-
-From the previous minting code `grantFor()` - the code the binary accepted
-before this task - a grant carries:
-
-| Claim | Meaning |
-| --- | --- |
-| `sub` | user id; the join identity must equal it (`Access::Granted`) |
-| `name` | display name |
-| `aud` | the room audience above |
-| `exp` | expiry (seconds) |
-| `role` | authority, `editor`/`viewer` |
-
-Algorithm: **EdDSA (Ed25519)**, header `{"alg":"EdDSA","typ":"JWT"}`. Key
-format: raw Ed25519 public key, base64url.
-
-## What `ho_tenant.collab.issue_grant` now produces
-
-`tid`, `site`, `sub`, `name`, `doc`, `mode`, `role` (`editor` for write,
-`viewer` for read), `aud` (same room expression), `jti`, `iat`, `exp` (90 s),
-`kid`; header `alg=EdDSA`, `kid`. `public_keys_raw()` exposes the raw key the
-binary needs (the relay's own `KeyResolver` uses the SPKI form).
-
-## Cannot be determined without the binary/source
-
-- Exact claim validation (does it require `role`? ignore unknown claims? check `aud` exactly?).
-- How the token is transported (query, subprotocol or first frame) and whether `tid`/`mode` are understood at all.
-- Clock-skew allowance and replay handling inside the binary.
-- Whether the binary performs its own Frappe call or trusts the Node layer's identity.
-
-Until the owner supplies the source or the binary with its checksum, the
-protocol-level two-client scenario stays blocked.
+Until one of those is supplied, the real two-client scenario (binary frames,
+`tenants/<tid>/collab/` persistence, tenant B refused, read grant cannot write,
+session guard on live path) and the granted-mode contract measurement remain
+blocked, and `v0.1.0` must not be tagged on the relay gate.
