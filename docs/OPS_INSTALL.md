@@ -103,3 +103,14 @@ scripts/deploy.sh ghcr.io/evalmandy-arch/hackabi-office-backend@sha256:<digest>
 It backs up first, refuses moving tags, verifies `/api/method/ping`, and rolls
 back to the previous image if verification fails. Only run after a CI-built
 digest and a fresh backup, on owner instruction.
+
+## 8. Proof
+
+- `ops-scripts-verify` (bash -n + shellcheck) and `ops-backup-verify` (seeded
+  scratch stack, planted secret, encrypted restore) are **green in CI on
+  `17a3472`**.
+- The real VPS archive was pulled through the read-only key, decrypted with the
+  PC key, restored onto the local scratch bench, verified (`frappe.ping` →
+  `pong`, Users 4, Files 24) and decrypted one stored `__Auth` field with the
+  restored `encryption_key` (length 16, value not printed); the scratch site
+  was dropped afterwards.
