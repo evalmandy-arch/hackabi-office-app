@@ -95,6 +95,8 @@ install_frappe() {
   [ -x "$bench" ] || bench=$(command -v bench)
   [ -n "$bench" ] || return 1
   echo "$bench" > "$BENCH_DIR/.bench-bin"
+  # Same owned patches as server/Dockerfile (Flow launcher None-response guard).
+  bash "$ROOT/server/patches/apply_patches.sh" "$BENCH_DIR" || return 1
 }
 
 bench_bin() {

@@ -352,6 +352,15 @@ jobs:
       - name: No hardcoded hosts (T0.2)
         run: python scripts/check_no_hardcoded_hosts.py
 
+      - name: Flow launcher guard check
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -fsSL https://raw.githubusercontent.com/frappe/frappe/d55593311f2767abf58c3ed588f69f0a24b249d8/frappe/flow/launcher.py -o /tmp/launcher_pristine.py
+          python3 server/patches/patch_flow_launcher.py /tmp/launcher_pristine.py
+          grep -q 'if response is None or request is None:' /tmp/launcher_pristine.py
+          python3 -m py_compile /tmp/launcher_pristine.py
+
       - name: Set up QEMU + Buildx (arm64 base image)
         run: |
           docker run --rm --privileged multiarch/qemu-user-static --reset -p yes
@@ -1232,4 +1241,38 @@ jobs:
           TENANT_ID: ${{ env.TENANT_ID }}
           AGENT_SECRET: ${{ env.AGENT_SECRET }}
           FRAPPE_SHA: ${{ env.FRAPPE_SHA }}
+        run: bash scripts/ci/tenant_verify.sh
+
+  # T0.5: two-site OAuth isolation gate (default CI job, not dispatch-only).
+  oauth_two_site:
+    name: oauth_two_site
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    services:
+      mariadb:
+        image: mariadb:11.8
+        env:
+          MARIADB_ROOT_PASSWORD: t0-verify
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=10s --health-timeout=5s --health-retries=10
+      redis:
+        image: redis:8.6-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd="redis-cli ping" --health-interval=5s
+          --health-timeout=3s --health-retries=10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: '3.14'
+      - name: Two-site OAuth gate
+        shell: bash
+        env:
+          VERIFY_SERVICES: external
+          GATE: oauth-two-site
         run: bash scripts/ci/tenant_verify.sh
