@@ -83,3 +83,5 @@ Tracked separately from features so a security fix is never buried in a sync:
 
 Each sync records the advisory IDs fixed, and any advisory left open with the
 reason.
+
+- 2026-12-23T06:22:39Z: docs-only change, to prove the verify gates are skipped while the gate stays green.
