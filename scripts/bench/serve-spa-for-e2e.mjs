@@ -20,6 +20,44 @@ self.addEventListener('activate', (event) => event.waitUntil(self.clients.claim(
 self.addEventListener('fetch', () => {})
 `
 
+// The built shell is a Jinja template that Frappe renders in production. This
+// server has no Jinja, and stripping the tags still leaves broken inline
+// scripts, so it serves a minimal shell instead: the real hashed entry chunk,
+// a title and empty boot values. Enough to boot the SPA for the e2e checks.
+let shellPromise
+function spaShell() {
+  shellPromise ??= readFile(join(root, 'index.html'), 'utf8').then((built) => {
+    const entry = built.match(/src="([^"]*index-[A-Za-z0-9_-]+\.js)"/)?.[1]
+    if (!entry) throw new Error('no entry chunk in the built shell')
+    return `<!DOCTYPE html>
+<html lang="en" data-theme-mode="light" data-theme="light">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Home Office</title>
+  </head>
+  <body>
+    <div id="app" class="h-screen"></div>
+    <div id="modals"></div>
+    <div id="popovers"></div>
+    <script>
+      // Same boot globals Jinja would serve: a signed-in user (the router
+      // reads the user_id cookie) and onboarding state, so no API is needed.
+      document.cookie = 'user_id=Administrator; path=/'
+      window.suite_is_onboarded = true
+      window.suite_can_onboard = false
+      window.suite_is_desk_admin = true
+      window.suite_disabled_apps = []
+      window.csrf_token = ''
+      window.__HO_RUNTIME__ = {}
+    </script>
+    <script type="module" src="${entry}"></script>
+  </body>
+</html>
+`
+  })
+  return shellPromise
+}
+
 async function send(res, file) {
   if (!(await stat(file)).isFile()) throw new Error('not a file')
   res.setHeader('Content-Type', types[extname(file)] || 'application/octet-stream')
@@ -37,12 +75,12 @@ createServer(async (req, res) => {
     if (path === '/service-worker.js') return await send(res, join(www, 'service-worker.js'))
     if (path.startsWith('/assets/suite/frontend/')) path = path.slice('/assets/suite/frontend'.length)
     if (path.startsWith('/files/')) { res.statusCode = 404; return res.end('not found') }
-    let file = join(root, normalize(path).replace(/^(\.\.[/\\])+/, ''))
     if (path === '/' || path === '/suite' || !extname(path)) {
       // SPA fallback: every app route serves the same shell document.
-      file = join(root, 'index.html')
+      res.setHeader('Content-Type', 'text/html')
+      return res.end(await spaShell())
     }
-    await send(res, file)
+    await send(res, join(root, normalize(path).replace(/^(\.\.[/\\])+/, '')))
   } catch {
     res.statusCode = 404
     res.end('not found')

@@ -32,6 +32,9 @@ server/unified_office/frontend/.env.example        # dev-only Vite base URL
 server/image_setup.py                               # internal service name onlyoffice
 server/suite/sheets/api.py                          # comment: localhost in dev docs
 scripts/check_no_hardcoded_hosts.py  # the gate itself names the hosts it rejects
+scripts/ci/tenant_http_tests.py     # CI harness talks to the local bench and checks internal URLs are rejected
+scripts/ci/tenant_verify.sh         # CI harness uses loopback against ephemeral services
+Makefile                            # dev-only uv install hint (astral.sh), not shipped to a tenant
 scripts/no-hardcoded-hosts-allowlist.txt  # this file documents the reviewed exceptions
 server/frontend/vite.config.ts      # dev-only proxy target; production build has no host
 server/frontend/index.html          # Jinja placeholders only
