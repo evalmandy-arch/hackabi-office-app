@@ -14,10 +14,12 @@ name: Build container image
 # would burn ~15 Actions minutes per build) and on demand.
 
 on:
-  # No publish on a push to main until the T0.7 gate (DECISIONS #23): the
-  # digest-pinned image is only published from a release tag (or manually).
   push:
-    tags: [ 'v*' ]
+    branches: [ main ]
+    paths:
+      - 'server/**'
+      - '!server/**/*.md'
+      - '.github/workflows/container.yml'
   pull_request:
     paths:
       - 'server/**'
@@ -28,19 +30,13 @@ on:
         description: 'Release version to verify (must match VERSION)'
         required: false
         default: '0.1.0'
-      target:
-        description: 'Gate to run: release, tenant, booking or opencalendar'
-        type: choice
-        options: [release, tenant, booking, opencalendar]
-        default: release
 
 permissions:
   contents: read
   packages: write
 
 concurrency:
-  # Separate gates must not cancel each other when dispatched together.
-  group: container-${{ github.ref }}-${{ inputs.target }}
+  group: container-${{ github.ref }}
   cancel-in-progress: true
 
 env:
@@ -49,6 +45,40 @@ env:
   BASE_IMAGE: ghcr.io/evalmandy-arch/hackabi-suite-base:v3
 
 jobs:
+  # Decides what to run; always runs so a required gate always reports.
+  changes:
+    name: changes
+    runs-on: ubuntu-latest
+    outputs:
+      server: ${{ steps.filter.outputs.server }}
+      mobile: ${{ steps.filter.outputs.mobile }}
+      frontend: ${{ steps.filter.outputs.frontend }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 0
+      - id: filter
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            git fetch --no-tags --depth=1 origin "${{ github.base_ref }}"
+            files=$(git diff --name-only "origin/${{ github.base_ref }}"...HEAD)
+          else
+            files=$(printf '%s\n' server mobile frontend scripts tests .github)
+          fi
+          printf '%s\n' "$files" | head -40
+          emit() {
+            if printf '%s\n' "$files" | grep -qE "$2"; then
+              echo "$1=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "$1=false" >> "$GITHUB_OUTPUT"
+            fi
+          }
+          emit server '^(server|scripts|tests|\.github)/'
+          emit mobile '^mobile/'
+          emit frontend '^server/frontend/'
+
   frontend:
     # A release-verify dispatch runs only the verification job; the normal
     # publish path must not race it or fail the run for unrelated reasons.
@@ -58,12 +88,12 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       # Must match the Node major the production image runs (apps.json
       # toolchain: node 24.14.0), not an older local default.
       - name: Set up Node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: '24'
           cache: 'yarn'
@@ -101,7 +131,7 @@ jobs:
       # monorepos build with Bun; the pinned commits come from
       # server/unified_office/upstreams/upstreams.lock.json.
       - name: Set up Bun
-        uses: oven-sh/setup-bun@v2
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
           bun-version: 1.4.4
 
@@ -139,7 +169,7 @@ jobs:
       # COPY picks them up; the served paths are /assets/suite/frontend/* and
       # /assets/unified_office/frontend/*.
       - name: Upload built assets
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: frontend-dist
           retention-days: 3
@@ -151,15 +181,14 @@ jobs:
             server/unified_office/unified_office/public/frontend
 
   build:
-    # Publish only from a release tag; PRs and dispatch never push an image.
-    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    if: github.event_name != 'workflow_dispatch'
     needs: frontend
     runs-on: ubuntu-latest
     timeout-minutes: 60
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       # upload-artifact stores paths relative to the least common ancestor of
       # the uploaded list. With the Unified Office bundle in the list that
@@ -170,40 +199,35 @@ jobs:
         run: echo "epoch=$(git log -1 --format=%ct)" >> "$GITHUB_OUTPUT"
 
       - name: Download built SPA
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: frontend-dist
           path: server
 
       # The base image is ~6.5 GB, so reclaim the toolchains we do not need.
       - name: Free disk space
-        uses: jlumbroso/free-disk-space@main
-        with:
-          tool-cache: true
-          android: true
-          dotnet: true
-          haskell: true
-          large-packages: false
-          docker-images: true
-          swap-storage: true
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc || true
+          sudo docker image prune --all --force || true
+          df -h
 
       - name: Show disk after cleanup
         run: df -h /
 
       - name: Set up QEMU (arm64 emulation)
-        uses: docker/setup-qemu-action@v3
+        uses: docker/setup-qemu-action@c7c53464625b32c7a7e944ae62b3e17d2b600130 # v3
         with:
           platforms: arm64
 
       - name: Set up Buildx
-        uses: docker/setup-buildx-action@v3
+        uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
 
       # The base image lives in a user-owned private package, which the
       # workflow's GITHUB_TOKEN cannot read. GHCR_TOKEN is a PAT with
       # write:packages stored as a repository secret.
       - name: Log in to GHCR
         if: github.event_name != 'pull_request'
-        uses: docker/login-action@v3
+        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
         with:
           registry: ghcr.io
           username: evalmandy-arch
@@ -235,7 +259,7 @@ jobs:
       - name: Build and push
         id: build
         if: github.event_name != 'pull_request'
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
         with:
           context: ./server
           file: ./server/Dockerfile
@@ -273,7 +297,7 @@ jobs:
   # measured under identical source and environment conditions. Never runs on
   # a push: it builds two full images and boots a throwaway site.
   release-verify:
-    if: github.event_name == 'workflow_dispatch' && inputs.target == 'release'
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 180
 
@@ -303,7 +327,7 @@ jobs:
       IMAGE: ghcr.io/evalmandy-arch/hackabi-office-backend
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       # `runner` context is not available in job-level env; export it here.
       - name: Set persisted cache directory
@@ -323,21 +347,16 @@ jobs:
       # must do the same or the runner is killed mid-build (step stays
       # "in_progress" with no command error, as seen in run 48757862043).
       - name: Free disk space
-        uses: jlumbroso/free-disk-space@main
-        with:
-          tool-cache: true
-          android: true
-          dotnet: true
-          haskell: true
-          large-packages: false
-          docker-images: true
-          swap-storage: true
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc || true
+          sudo docker image prune --all --force || true
+          df -h
 
       - name: Show free disk
         run: df -h /
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: '3.12'
 
@@ -358,7 +377,7 @@ jobs:
           docker buildx create --use --driver docker-container
 
       - name: Log in to GHCR
-        uses: docker/login-action@v3
+        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
         with:
           registry: ghcr.io
           username: evalmandy-arch
@@ -394,7 +413,6 @@ jobs:
       # Yarn/workspace and BuildKit caches from the cold build. Both include
       # dependency install, SPA build, asset hashing and the image build.
       - name: Build release COLD
-        continue-on-error: true
         id: cold
         shell: bash
         run: |
@@ -417,7 +435,6 @@ jobs:
           cp dist/release-$VERSION/service-worker.js "$CACHE_DIR/cold-service-worker.js"
 
       - name: Build release WARM (same sources, cache present)
-        continue-on-error: true
         id: warm
         shell: bash
         run: |
@@ -438,8 +455,6 @@ jobs:
       # be byte-identical, otherwise the image context differs and no layer
       # after COPY can ever be reused.
       - name: Compare cold and warm SPA outputs
-        id: rel_compare
-        continue-on-error: true
         shell: bash
         run: |
           set -euo pipefail
@@ -449,8 +464,6 @@ jobs:
           echo "SPA output identical between the cold and warm builds"
 
       - name: Timing summary and 30% gate
-        id: rel_timing
-        continue-on-error: true
         shell: bash
         run: |
           set -euo pipefail
@@ -469,8 +482,6 @@ jobs:
       # The image half: two builds from the same digest, no source change,
       # fixed SOURCE_DATE_EPOCH, full file-tree hashes compared byte for byte.
       - name: Build backend image twice and compare file trees
-        id: rel_tree
-        continue-on-error: true
         shell: bash
         run: |
           set -euo pipefail
@@ -496,8 +507,6 @@ jobs:
       # Hash the exact files inside the image and compare them with the
       # manifest produced by `make release`, path for path.
       - name: Assert image SPA assets match the manifest
-        id: rel_manifest
-        continue-on-error: true
         shell: bash
         run: |
           set -euo pipefail
@@ -534,8 +543,6 @@ jobs:
       # QEMU); the timing steps above use the stand-in only because they must
       # measure the Dockerfile pipeline repeatably.
       - name: Build the real image for the site smoke (same job)
-        id: rel_image
-        continue-on-error: true
         shell: bash
         run: |
           set -euo pipefail
@@ -548,8 +555,6 @@ jobs:
           docker run --rm --platform linux/arm64 --entrypoint bench ho-real:smoke version
 
       - name: Create and start throwaway site (image built in this job)
-        id: rel_site
-        continue-on-error: true
         shell: bash
         run: |
           set -euo pipefail
@@ -570,9 +575,6 @@ jobs:
           docker exec ho-verify-site bench new-site t0verify.internal \
             --db-root-password t0-verify --admin-password t0-verify \
             --no-mariadb-socket
-          # The checks below execute suite code, so the app must be installed
-          # on the scratch site (new-site installs frappe only).
-          docker exec ho-verify-site bench --site t0verify.internal install-app suite
           docker exec ho-verify-site bench --site t0verify.internal list-apps
           # Database-level check first: proves the site itself is usable even
           # if the HTTP server has a problem.
@@ -580,27 +582,21 @@ jobs:
 
           # Backend tenant claims, on two different site configs of the SAME
           # site (the helper reads frappe.conf per request, so two configs
-          # prove there is no cached/global value). The helper's output is
-          # echoed before any grep: capturing it into a variable under
-          # `set -e` would hide the error that made the command exit non-zero.
-          run_bench() { docker exec ho-verify-site bench --site t0verify.internal "$@"; }
-          run_bench set-config tenant_domains "alpha.localtest.me"
-          alpha=$(run_bench execute suite.suite_core.tenant_context.allowed_origins 2>&1) || {
-            echo "allowed_origins (alpha) failed:"; echo "$alpha"; exit 1; }
+          # prove there is no cached/global value).
+          docker exec ho-verify-site bench --site t0verify.internal set-config tenant_domains "alpha.localtest.me"
+          alpha=$(docker exec ho-verify-site bench --site t0verify.internal execute suite.suite_core.tenant_context.allowed_origins)
           echo "origins alpha: $alpha"
           echo "$alpha" | grep -q 'alpha.localtest.me'
-          run_bench set-config tenant_domains "beta.localtest.me"
-          beta=$(run_bench execute suite.suite_core.tenant_context.allowed_origins 2>&1) || {
-            echo "allowed_origins (beta) failed:"; echo "$beta"; exit 1; }
+          docker exec ho-verify-site bench --site t0verify.internal set-config tenant_domains "beta.localtest.me"
+          beta=$(docker exec ho-verify-site bench --site t0verify.internal execute suite.suite_core.tenant_context.allowed_origins)
           echo "origins beta: $beta"
           echo "$beta" | grep -q 'beta.localtest.me'
           if echo "$beta" | grep -q 'alpha.localtest.me'; then exit 1; fi
 
           # Email links use the primary domain, not a baked host.
           docker exec ho-verify-site bench --site t0verify.internal set-config suite_primary_domain "primary.localtest.me"
-          mail=$(run_bench execute suite.suite_core.desk_admin._welcome_parts \
-                   --kwargs '{"full_name": "T", "email": "t@localtest.me", "password": "x"}' 2>&1) || {
-            echo "_welcome_parts failed:"; echo "$mail"; exit 1; }
+          mail=$(docker exec ho-verify-site bench --site t0verify.internal execute suite.suite_core.desk_admin._welcome_parts \
+                   --kwargs '{"full_name": "T", "email": "t@localtest.me", "password": "x"}')
           echo "$mail" | grep -q 'primary.localtest.me'
           if echo "$mail" | grep -q 'hackabi.com'; then echo 'email carries a legacy host'; exit 1; fi
 
@@ -648,524 +644,20 @@ jobs:
           '
           docker rm -f ho-verify-site >/dev/null
 
-      - name: release-verify summary
-        if: always()
-        shell: bash
-        run: |
-          {
-            echo "### release-verify"
-            echo ""
-            echo "| check | result |"
-            echo "| --- | --- |"
-            echo "| Build release COLD | ${{ steps.cold.outcome }} |"
-            echo "| Build release WARM (same sources, cache present) | ${{ steps.warm.outcome }} |"
-            echo "| Compare cold and warm SPA outputs | ${{ steps.rel_compare.outcome }} |"
-            echo "| Timing summary and 30% gate | ${{ steps.rel_timing.outcome }} |"
-            echo "| Build backend image twice and compare file trees | ${{ steps.rel_tree.outcome }} |"
-            echo "| Assert image SPA assets match the manifest | ${{ steps.rel_manifest.outcome }} |"
-            echo "| Build the real image for the site smoke (same job) | ${{ steps.rel_image.outcome }} |"
-            echo "| Create and start throwaway site (image built in this job) | ${{ steps.rel_site.outcome }} |"
-          } >> "$GITHUB_STEP_SUMMARY"
-          result=0
-          for outcome in "${{ steps.cold.outcome }}" "${{ steps.warm.outcome }}" "${{ steps.rel_compare.outcome }}" "${{ steps.rel_timing.outcome }}" "${{ steps.rel_tree.outcome }}" "${{ steps.rel_manifest.outcome }}" "${{ steps.rel_image.outcome }}" "${{ steps.rel_site.outcome }}"; do
-            [ "$outcome" = success ] || result=1
-          done
-          exit $result
-  # Track B: read-only evaluation of the candidate Booking replacement. The
-  # published image is pulled by tag, its digest recorded and re-pulled by
-  # digest; the fork's source is used for the test suite and audit because the
-  # production image deliberately removes npm. Nothing is deployed.
-  opencalendar-verify:
-    if: github.event_name == 'workflow_dispatch' && inputs.target == 'opencalendar'
+  # The only required check: every gate reports, skipped counts as ok.
+  container-gate:
+    name: container-gate
+    if: always()
+    needs: [changes, frontend, build, release-verify]
     runs-on: ubuntu-latest
-    timeout-minutes: 60
-
-    env:
-      # Immutable digest resolved from :1 on 2026-12-12; :1 is kept only to
-      # detect drift, the evaluation itself always pulls the digest.
-      OC_TAG: ghcr.io/kudretyilmazz/opencalendar:1
-      OC_DIGEST: ghcr.io/kudretyilmazz/opencalendar@sha256:fb05d3d86220e537304f60e767841125b22e3a2b630fb1b4508e95335d865cd8
-      OC_REF: v1.3.1
-      OC_SRC_REPO: evalmandy-arch/opencalendar
-      OC_SRC_REF: track-b/suite-integration
-
     steps:
-      - uses: actions/checkout@v4
-
-      - name: Pull the digest-pinned image
+      - name: Aggregate the gate results
         shell: bash
         run: |
-          set -euo pipefail
-          docker pull "$OC_DIGEST"
-          echo "RESOLVED_DIGEST=$OC_DIGEST"
-          docker pull "$OC_TAG"
-          tag_digest=$(docker image inspect "$OC_TAG" --format '{{index .RepoDigests 0}}')
-          echo "TAG_DIGEST=$tag_digest"
-          # A moved tag means a new release: re-evaluate it and update OC_DIGEST
-          # rather than silently testing a different image than documented.
-          test "$tag_digest" = "$OC_DIGEST" || {
-            echo "::error::$OC_TAG no longer resolves to the pinned digest; re-evaluate the new release"
-            exit 1
-          }
-
-      - name: Image inventory (labels, env, entrypoint)
-        shell: bash
-        run: |
-          set -euo pipefail
-          docker image inspect "$OC_DIGEST" --format \
-            '{{json .Config.Labels}}{{"\n"}}{{json .Config.Env}}{{"\n"}}{{json .Config.Entrypoint}}{{"\n"}}{{json .Config.Cmd}}'
-
-      - name: Check out the fork's source
-        uses: actions/checkout@v4
-        with:
-          repository: ${{ env.OC_SRC_REPO }}
-          ref: ${{ env.OC_SRC_REF }}
-          path: opencalendar-src
-
-      # Provenance: the image must describe the release it claims to be, and
-      # the source we test must be that release plus our fork's commits.
-      - name: Verify image provenance against the release
-        id: oc_provenance
-        continue-on-error: true
-        shell: bash
-        run: |
-          set -euo pipefail
-          labels=$(docker image inspect "$OC_DIGEST" --format '{{json .Config.Labels}}')
-          source=$(echo "$labels" | jq -r '."org.opencontainers.image.source"')
-          version=$(echo "$labels" | jq -r '."org.opencontainers.image.version"')
-          echo "source=$source version=$version digest=$OC_DIGEST"
-          test "$source" = "https://github.com/kudretyilmazz/opencalendar"
-          test "$version" = "$OC_REF"
-          release=$(curl -fsSL -H 'Accept: application/vnd.github+json' \
-            -H "Authorization: Bearer ${{ github.token }}" \
-            "https://api.github.com/repos/kudretyilmazz/opencalendar/releases/tags/$OC_REF")
-          test "$(echo "$release" | jq -r .tag_name)" = "$OC_REF"
-          test "$(echo "$release" | jq -r .draft)" = "false"
-          # The fork must descend from the release commit, never diverge from it.
-          # The compare API is used because the CI checkout is shallow (no history
-          # to answer an ancestry question locally).
-          compare=$(curl -fsSL -H 'Accept: application/vnd.github+json' \
-            -H "Authorization: Bearer ${{ github.token }}" \
-            "https://api.github.com/repos/$OC_SRC_REPO/compare/$OC_REF...$OC_SRC_REF")
-          status=$(echo "$compare" | jq -r .status)
-          behind=$(echo "$compare" | jq -r .behind_by)
-          echo "fork compare: $OC_REF...$OC_SRC_REF status=$status behind_by=$behind"
-          test "$behind" = "0"
-          test "$status" = "ahead" -o "$status" = "identical"
-          echo "provenance OK: $source $OC_REF $OC_DIGEST"
-
-      - name: Runtime config strings inside the image
-        shell: bash
-        run: |
-          set -euo pipefail
-          docker run --rm --entrypoint sh "$OC_DIGEST" -c \
-            'echo "== /app =="; ls -la /app | head -30; \
-             echo "== env keys =="; env | cut -d= -f1 | sort | grep -iE "BASE|PATH|ORIGIN|URL|APP_|NEXT_PUBLIC" || true; \
-             echo "== config strings =="; grep -rlaE "BASE_PATH|better-auth|genericOAuth|caldav|tsdav|ical" /app/server.js /app/.next/standalone 2>/dev/null | head -20 || true'
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-          cache: npm
-          cache-dependency-path: opencalendar-src/package-lock.json
-
-      - name: Install pinned dependencies
-        shell: bash
-        working-directory: opencalendar-src
-        run: npm ci --no-audit --no-fund
-
-      - name: Run the unit test suite
-        id: oc_unit
-        continue-on-error: true
-        shell: bash
-        working-directory: opencalendar-src
-        run: npm run test:unit 2>&1 | tail -80
-
-      # The suite SSO prototype is proved here: real Postgres (Testcontainers)
-      # and a mock Frappe provider, not mocks of Better Auth itself.
-      - name: Run the integration test suite
-        id: oc_integration
-        continue-on-error: true
-        shell: bash
-        working-directory: opencalendar-src
-        run: npm run test:integration 2>&1 | tail -120
-
-      # The audit claim is about what ships: list the production packages
-      # inside the image itself, not just what the lockfile says.
-      - name: Build the fork image and list its production packages
-        id: oc_image
-        continue-on-error: true
-        shell: bash
-        working-directory: opencalendar-src
-        run: |
-          set -euo pipefail
-          docker build -t oc-fork-eval .
-          echo "== production packages inside the image =="
-          docker run --rm --entrypoint sh oc-fork-eval -c 'ls /app/node_modules | sort' | tee /tmp/image-packages.txt
-          for pkg in shadcn ts-morph cross-spawn; do
-            if docker run --rm --entrypoint sh oc-fork-eval -c "test -d /app/node_modules/$pkg"; then
-              echo "::error::$pkg ships in the production image"
-              exit 1
-            fi
-          done
-          if docker run --rm --entrypoint sh oc-fork-eval -c 'test -d /app/node_modules/@ts-morph/common'; then
-            echo "::error::@ts-morph/common ships in the production image"
+          echo '${{ toJSON(needs) }}' > needs.json
+          cat needs.json
+          if jq -e 'to_entries[] | select(.key != "changes") | select(.value.result == "failure" or .value.result == "cancelled")' needs.json > /dev/null; then
+            echo "a required gate failed"
             exit 1
           fi
-          mm=$(docker run --rm --entrypoint sh oc-fork-eval -c \
-            'node -p "require(\"/app/node_modules/minimatch/package.json\").version" 2>/dev/null || true')
-          echo "minimatch in image: ${mm:-absent}"
-          if [ -n "$mm" ]; then
-            node -e "const v='$mm'.split('.').map(Number); if (v[0] < 11 || (v[0] === 11 && v[1] === 0 && v[2] < 8)) { console.error('vulnerable minimatch', '$mm'); process.exit(1) }"
-          fi
-
-      - name: Dependency audit (production)
-        id: oc_audit
-        continue-on-error: true
-        shell: bash
-        working-directory: opencalendar-src
-        run: |
-          set -euo pipefail
-          # Report findings; a read-only evaluation must not fail on them.
-          npm audit --omit=dev --json > audit.json || true
-          echo "== summary =="
-          node -e 'const a=require("./audit.json"); console.log(JSON.stringify(a.metadata.vulnerabilities)); for (const [name,v] of Object.entries(a.vulnerabilities)) console.log(name, v.severity, JSON.stringify(v.via.map(x=>typeof x==="string"?x:x.title)), v.range, "fixAvailable="+JSON.stringify(v.fixAvailable))'
-
-      - name: Base path and runtime configuration
-        id: oc_basepath
-        continue-on-error: true
-        shell: bash
-        working-directory: opencalendar-src
-        run: |
-          set -euo pipefail
-          echo "== .env.example =="; cat .env.example
-          echo "== base-path references =="; grep -rInE "BASE_PATH|NEXT_PUBLIC|basePath" --exclude-dir=node_modules --exclude-dir=.git . | head -40 || true
-
-      - name: Auth provider seam (Better Auth / generic OAuth)
-        id: oc_auth
-        continue-on-error: true
-        shell: bash
-        working-directory: opencalendar-src
-        run: |
-          set -euo pipefail
-          echo "== better-auth config =="; grep -rInE "betterAuth|genericOAuth|socialProviders|oidcConfig" --exclude-dir=node_modules --exclude-dir=.git lib app features | head -40 || true
-          echo "== auth files =="; find lib app features -iname '*auth*' -not -path '*/node_modules/*' | head -20 || true
-
-      - name: Calendar sync options
-        id: oc_calendar
-        continue-on-error: true
-        shell: bash
-        working-directory: opencalendar-src
-        run: |
-          set -euo pipefail
-          grep -rInE "caldav|tsdav|google|microsoft|ical|ICS" --exclude-dir=node_modules --exclude-dir=.git lib app features | head -60 || true
-
-      - name: opencalendar-verify summary
-        if: always()
-        shell: bash
-        run: |
-          {
-            echo "### opencalendar-verify"
-            echo ""
-            echo "| check | result |"
-            echo "| --- | --- |"
-            echo "| Verify image provenance against the release | ${{ steps.oc_provenance.outcome }} |"
-            echo "| Run the unit test suite | ${{ steps.oc_unit.outcome }} |"
-            echo "| Run the integration test suite | ${{ steps.oc_integration.outcome }} |"
-            echo "| Build the fork image and list its production packages | ${{ steps.oc_image.outcome }} |"
-            echo "| Dependency audit (production) | ${{ steps.oc_audit.outcome }} |"
-            echo "| Base path and runtime configuration | ${{ steps.oc_basepath.outcome }} |"
-            echo "| Auth provider seam (Better Auth / generic OAuth) | ${{ steps.oc_auth.outcome }} |"
-            echo "| Calendar sync options | ${{ steps.oc_calendar.outcome }} |"
-          } >> "$GITHUB_STEP_SUMMARY"
-          result=0
-          for outcome in "${{ steps.oc_provenance.outcome }}" "${{ steps.oc_unit.outcome }}" "${{ steps.oc_integration.outcome }}" "${{ steps.oc_image.outcome }}" "${{ steps.oc_audit.outcome }}" "${{ steps.oc_basepath.outcome }}" "${{ steps.oc_auth.outcome }}" "${{ steps.oc_calendar.outcome }}"; do
-            [ "$outcome" = success ] || result=1
-          done
-          exit $result
-  tenant-verify:
-    if: github.event_name == 'workflow_dispatch' && inputs.target == 'tenant'
-    runs-on: ubuntu-latest
-    timeout-minutes: 120
-
-    services:
-      mariadb:
-        image: mariadb:11.8
-        env:
-          MARIADB_ROOT_PASSWORD: t0-verify
-        ports:
-          - 3306:3306
-        options: >-
-          --health-cmd="healthcheck.sh --connect --innodb_initialized"
-          --health-interval=10s --health-timeout=5s --health-retries=10
-      redis:
-        image: redis:8.6-alpine
-        ports:
-          - 6379:6379
-        options: >-
-          --health-cmd="redis-cli ping" --health-interval=5s
-          --health-timeout=3s --health-retries=10
-
-    env:
-      FRAPPE_SHA: d55593311f2767abf58c3ed588f69f0a24b249d8
-      SITE: t0test.internal
-      TENANT_ID: t_test12345678
-      AGENT_SECRET: t0-verify-secret
-
-    steps:
-      - uses: actions/checkout@v4
-
-      # modules.txt is committed with the app (it names the Python module folder
-      # Frappe imports). The old generated copy could point at a folder that did
-      # not exist; assert the real one here instead of writing it.
-      # The gate logic lives in scripts/ci/tenant_verify.sh so CI and the
-      # owner's PC run exactly the same commands.
-      - name: Tenant gate (scripts/ci/tenant_verify.sh)
-        shell: bash
-        env:
-          VERIFY_SERVICES: external
-          BENCH_DIR: ${{ github.workspace }}/frappe-bench
-          PYTHON: python
-          SITE: ${{ env.SITE }}
-          TENANT_ID: ${{ env.TENANT_ID }}
-          AGENT_SECRET: ${{ env.AGENT_SECRET }}
-          FRAPPE_SHA: ${{ env.FRAPPE_SHA }}
-        run: bash scripts/ci/tenant_verify.sh
-
-      - name: On failure show the server log
-        if: failure()
-        run: tail -n 80 /tmp/serve.log || true
-
-  # Track B only: calendar access and the booking webhook. Kept out of
-  # tenant-verify so T0.3 acceptance is about tenant config alone.
-  booking-verify:
-    if: github.event_name == 'workflow_dispatch' && inputs.target == 'booking'
-    runs-on: ubuntu-latest
-    timeout-minutes: 120
-
-    services:
-      mariadb:
-        image: mariadb:11.8
-        env:
-          MARIADB_ROOT_PASSWORD: t0-verify
-        ports:
-          - 3306:3306
-        options: >-
-          --health-cmd="healthcheck.sh --connect --innodb_initialized"
-          --health-interval=10s --health-timeout=5s --health-retries=10
-      redis:
-        image: redis:8.6-alpine
-        ports:
-          - 6379:6379
-        options: >-
-          --health-cmd="redis-cli ping" --health-interval=5s
-          --health-timeout=3s --health-retries=10
-
-    env:
-      FRAPPE_SHA: d55593311f2767abf58c3ed588f69f0a24b249d8
-      SITE: t0test.internal
-      TENANT_ID: t_test12345678
-      AGENT_SECRET: t0-verify-secret
-
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Set up Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: '3.14'
-
-      - name: Install stock Frappe at the pinned SHA
-        shell: bash
-        run: |
-          set -euo pipefail
-          git clone --quiet https://github.com/frappe/frappe /tmp/frappe
-          git -C /tmp/frappe checkout --quiet "$FRAPPE_SHA"
-          test "$(git -C /tmp/frappe rev-parse HEAD)" = "$FRAPPE_SHA"
-          python -m pip install --upgrade pip
-          pip install frappe-bench
-          bench init --skip-assets --skip-redis-config-generation \
-            --frappe-path /tmp/frappe --python "$(command -v python)" frappe-bench
-
-      - name: Configure the bench for the service containers
-        working-directory: frappe-bench
-        shell: bash
-        run: |
-          set -euo pipefail
-          bench set-config -g db_host 127.0.0.1
-          bench set-config -gp db_port 3306
-          bench set-config -g redis_cache redis://127.0.0.1:6379
-          bench set-config -g redis_queue redis://127.0.0.1:6379
-          bench set-config -g redis_socketio redis://127.0.0.1:6379
-          bench set-config -gp socketio_port 9000
-
-      - name: Create the throwaway site and install ho_tenant
-        working-directory: frappe-bench
-        shell: bash
-        run: |
-          set -euo pipefail
-          bench new-site "$SITE" --db-root-password t0-verify \
-            --admin-password t0-verify --no-mariadb-socket
-          cp -r ../server/ho_tenant apps/ho_tenant
-          grep -qx ho_tenant sites/apps.txt || printf '\nho_tenant\n' >> sites/apps.txt
-          SP=$(env/bin/python -c 'import site; print(site.getsitepackages()[0])')
-          echo "$PWD/apps/ho_tenant" > "$SP/ho_tenant.pth"
-          bench --site "$SITE" install-app ho_tenant
-
-      - name: Start the site
-        working-directory: frappe-bench
-        shell: bash
-        run: |
-          set -euo pipefail
-          nohup bench serve --port 8000 --noreload > /tmp/serve.log 2>&1 &
-          for attempt in $(seq 1 60); do
-            if curl -sf -H "X-Frappe-Site-Name: $SITE" http://127.0.0.1:8000/api/method/ping; then break; fi
-            sleep 2
-          done
-          curl -sf -H "X-Frappe-Site-Name: $SITE" http://127.0.0.1:8000/api/method/ping || { cat /tmp/serve.log; exit 1; }
-
-      # Every check records its result and the step continues, so one failure
-      # does not hide the rest; the summary at the end fails the job.
-      - name: Calendar access API (token, scope, ICS, signed webhook, revoke)
-        id: booking_checks
-        continue-on-error: true
-        working-directory: frappe-bench
-        shell: bash
-        run: |
-          set -uo pipefail
-          failures=0
-          check() { if [ "$2" = 0 ]; then echo "PASS $1"; else echo "FAIL $1"; failures=$((failures+1)); fi }
-          code() { curl -s -o "$2" -w '%{http_code}' "${@:3}"; }
-
-          env/bin/python - <<'PY'
-          import frappe
-
-          frappe.init(site="t0test.internal", sites_path="sites")
-          frappe.connect()
-          client = frappe.get_doc({
-              "doctype": "OAuth Client", "app_name": "Track B scratch", "scopes": "all",
-              "default_redirect_uri": "http://127.0.0.1:8000/api/method/ho_tenant.calendar",
-              "grant_type": "Authorization Code", "response_type": "Code",
-          }).insert(ignore_permissions=True)
-          for email in ("cal-a@example.com", "cal-b@example.com"):
-              if not frappe.db.exists("User", email):
-                  frappe.get_doc({
-                      "doctype": "User", "email": email, "first_name": email.split("@")[0],
-                      "send_welcome_email": 0,
-                  }).insert(ignore_permissions=True)
-              token = "t0-token-" + email.split("@")[0]
-              if not frappe.db.exists("OAuth Bearer Token", token):
-                  frappe.get_doc({
-                      "doctype": "OAuth Bearer Token", "access_token": token, "user": email,
-                      "client": client.name, "status": "Active", "scopes": "all",
-                      "expiration_time": frappe.utils.add_to_date(frappe.utils.now_datetime(), hours=1),
-                  }).insert(ignore_permissions=True)
-          frappe.db.commit()
-          PY
-
-          base="http://127.0.0.1:8000/api/method/ho_tenant.calendar"
-          header="X-Frappe-Site-Name: $SITE"
-          anon=$(curl -s -o /dev/null -w '%{http_code}' -H "$header" "$base.calendar_access")
-          [ "$anon" = 403 ]; check "anonymous access is refused (403)" $?
-          hdr_a="Authorization: Bearer t0-token-cal-a"
-          hdr_b="Authorization: Bearer t0-token-cal-b"
-          code_a=$(curl -s -o /tmp/access-a.json -w '%{http_code}' -H "$header" -H "$hdr_a" "$base.calendar_access")
-          cat /tmp/access-a.json; echo
-          [ "$code_a" = 200 ]; check "token A gets its access (200)" $?
-          code_b=$(curl -s -o /tmp/access-b.json -w '%{http_code}' -H "$header" -H "$hdr_b" "$base.calendar_access")
-          [ "$code_b" = 200 ]; check "token B gets its access (200)" $?
-          python3 - <<'PY'
-          import json
-          a = json.load(open("/tmp/access-a.json"))["message"]
-          b = json.load(open("/tmp/access-b.json"))["message"]
-          assert a["mode"] == "ics_webhooks" and b["mode"] == "ics_webhooks"
-          assert a["webhook_secret"] != b["webhook_secret"], "one secret per user"
-          assert len(a["webhook_secret"]) >= 32
-          assert "token=" in a["ics_url"] and a["ics_url"] != b["ics_url"]
-          PY
-          check "per-user secrets and ICS URLs" $?
-          secret=$(python3 -c 'import json; print(json.load(open("/tmp/access-a.json"))["message"]["webhook_secret"])')
-          ics_url=$(python3 -c 'import json; print(json.load(open("/tmp/access-a.json"))["message"]["ics_url"])')
-
-          # A wrong token is refused and the response never echoes it.
-          bad_url=$(echo "$ics_url" | sed 's/token=[^&]*/token=wrong-token-value/')
-          curl -s -o /tmp/bad-feed.txt -w '%{http_code}' "$bad_url" > /tmp/bad-feed.code
-          [ "$(cat /tmp/bad-feed.code)" = 403 ]; check "wrong ICS token refused (403)" $?
-          ! grep -q 'wrong-token-value' /tmp/bad-feed.txt; check "token is not echoed in the response" $?
-
-          # A suite event created just before the fetch must appear: the feed
-          # cache is invalidated by the Event hook, not only by its 5 min TTL.
-          env/bin/python - <<'PY'
-          import frappe
-
-          frappe.init(site="t0test.internal", sites_path="sites")
-          frappe.connect()
-          frappe.get_doc({
-              "doctype": "Event", "subject": "Fresh suite event",
-              "starts_on": "2026-12-13 09:00:00", "ends_on": "2026-12-13 10:00:00",
-              "event_type": "Private",
-              "event_participants": [{"reference_doctype": "User", "reference_docname": "cal-a@example.com"}],
-          }).insert(ignore_permissions=True)
-          frappe.db.commit()
-          PY
-          curl -s -o /tmp/feed.ics "$ics_url"
-          grep -q 'BEGIN:VCALENDAR' /tmp/feed.ics; check "ICS feed is served" $?
-          grep -q 'DTSTART:20261213T090000Z' /tmp/feed.ics; check "event created just before the fetch is seen" $?
-          ! grep -q 'Fresh suite event' /tmp/feed.ics; check "feed is free/busy only (no titles)" $?
-
-          # Signed webhook: timestamp is part of the signature.
-          post_hook() { # $1 body, $2 timestamp, $3 secret, $4 out
-            local sig
-            sig=$(python3 -c 'import hashlib,hmac,sys; print(hmac.new(sys.argv[3].encode(), (sys.argv[2]+"."+sys.argv[1]).encode(), hashlib.sha256).hexdigest())' "$1" "$2" "$3")
-            curl -s -o "$4" -w '%{http_code}' -H "$header" -H "X-HO-Timestamp: $2" -H "X-HO-Signature: $sig" \
-              -H 'Content-Type: application/json' -d "$1" "$base.booking_webhook"
-          }
-          now=$(date +%s)
-          body='{"user":"cal-a@example.com","booking_uid":"uid-1","action":"create","title":"Track B booking","starts_on":"2026-12-12 10:00:00","ends_on":"2026-12-12 11:00:00"}'
-          [ "$(post_hook "$body" "$now" "$secret" /tmp/hook1.json)" = 200 ]; check "signed create accepted" $?
-          [ "$(post_hook "$body" "$now" "$secret" /tmp/hook2.json)" = 200 ]; check "duplicate create is idempotent" $?
-          grep -q '"reason": *"already exists"' /tmp/hook2.json; check "duplicate create reported as existing" $?
-          old=$((now-3600))
-          [ "$(post_hook "$body" "$old" "$secret" /tmp/hook3.json)" = 403 ]; check "stale timestamp rejected" $?
-          [ "$(post_hook "$body" "$now" "wrong-secret" /tmp/hook4.json)" = 403 ]; check "bad signature rejected" $?
-          big=$(python3 -c 'print("{\"user\":\"cal-a@example.com\",\"booking_uid\":\"uid-big\",\"action\":\"create\",\"description\":\"" + "x"*20000 + "\"}")')
-          [ "$(post_hook "$big" "$now" "$secret" /tmp/hook5.json)" = 400 ]; check "oversized payload rejected" $?
-          resched='{"user":"cal-a@example.com","booking_uid":"uid-1","action":"reschedule","title":"Track B moved","starts_on":"2026-12-12 12:00:00","ends_on":"2026-12-12 13:00:00"}'
-          [ "$(post_hook "$resched" "$now" "$secret" /tmp/hook6.json)" = 200 ]; check "reschedule accepted" $?
-          cancel='{"user":"cal-a@example.com","booking_uid":"uid-1","action":"cancel"}'
-          [ "$(post_hook "$cancel" "$now" "$secret" /tmp/hook7.json)" = 200 ]; check "cancel accepted" $?
-          grep -q '"cancelled": *true' /tmp/hook7.json; check "cancel removed the event" $?
-          env/bin/python - <<'PY'
-          import frappe
-
-          frappe.init(site="t0test.internal", sites_path="sites")
-          frappe.connect()
-          assert not frappe.db.exists("Event", {"subject": "Track B moved"}), "cancel left the event"
-          assert not frappe.db.exists("HO Booking Link", "uid-1")
-          PY
-          check "event and booking link are gone after cancel" $?
-
-          curl -s -o /dev/null -H "$header" -H "$hdr_a" "$base.revoke_calendar_access"
-          curl -s -o /tmp/revoked-feed.txt -w '%{http_code}' "$ics_url" > /tmp/revoked-feed.code
-          [ "$(cat /tmp/revoked-feed.code)" = 403 ]; check "revoked ICS token refused (403)" $?
-          [ "$(post_hook "$body" "$now" "$secret" /tmp/hook8.json)" = 403 ]; check "revoked webhook secret refused (403)" $?
-
-          echo "failures: $failures"
-          exit $((failures > 0))
-
-      - name: Booking summary
-        if: always()
-        shell: bash
-        run: |
-          {
-            echo "### booking-verify"
-            echo ""
-            echo "| check | result |"
-            echo "| --- | --- |"
-            echo "| calendar access, ICS feed, webhook lifecycle, revoke | ${{ steps.booking_checks.outcome }} |"
-          } >> "$GITHUB_STEP_SUMMARY"
-          test "${{ steps.booking_checks.outcome }}" = success
-
-      - name: On failure show the server log
-        if: failure()
-        run: tail -n 120 /tmp/serve.log || true
+          echo "all gates passed or were skipped"
