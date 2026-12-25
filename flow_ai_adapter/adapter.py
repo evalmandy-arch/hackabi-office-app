@@ -30,15 +30,16 @@ class FlowAIAdapter:
         self.agent_id = agent_id
         self.model = model
         self.mcp_enabled = mcp_enabled
-        self._sessions: dict[tuple[str, str, str], str] = {}
+        self._sessions: dict[tuple[str, str, str, str], str] = {}
         self._lock = threading.Lock()
 
-    def session(self, tenant_id: str, user: str) -> str:
-        key = (tenant_id, user, self.agent_id)
+    def session(self, tenant_id: str, user: str, doc: str) -> str:
+        """One Flow session per user per document (never shared across documents)."""
+        key = (tenant_id, user, doc, self.agent_id)
         with self._lock:
             if key not in self._sessions:
                 self._sessions[key] = self.client.create_session(
-                    agent_id=self.agent_id, tenant_id=tenant_id, user=user)
+                    agent_id=self.agent_id, tenant_id=tenant_id, user=user, doc=doc)
             return self._sessions[key]
 
     def complete(self, body: dict[str, Any], *, method: str = "POST") -> dict[str, Any]:
@@ -47,14 +48,21 @@ class FlowAIAdapter:
         # tool_calls in the pinned Flow model layer.
         if requested.lower() == self.model.lower() and requested != self.model:
             raise ValueError(f"model must be spelled exactly {self.model!r} (lowercase loses tool_calls)")
+        if body.get("auto_approve"):
+            raise PermissionError("auto-approval is forbidden; approvals require an explicit end-user decision")
         tenant = str(body.get("tenant_id") or body.get("x-tenant-id") or "default")
-        user = str(body.get("user") or "editor")
-        sid = self.session(tenant, user)
+        user = str(body.get("user") or "Guest")
+        if user in ("", "Guest", "Administrator"):
+            raise PermissionError("adapter must run as the end user, not Guest or Administrator")
+        doc = str(body.get("doc") or body.get("document") or "default")
+        sid = self.session(tenant, user, doc)
         sse = self.client.run_session(
             sid,
             messages=body.get("messages") or [],
             tools=body.get("tools"),
             model=requested,
+            user=user,
+            doc=doc,
         )
         events = list(parse_sse(sse))
         if body.get("stream"):
@@ -118,6 +126,8 @@ def make_handler(adapter: FlowAIAdapter) -> type[BaseHTTPRequestHandler]:
                 result = adapter.complete(body)
             except ValueError as exc:
                 return self._send(422, {"error": {"message": str(exc), "type": "invalid_request_error"}})
+            except PermissionError as exc:
+                return self._send(403, {"error": {"message": str(exc), "type": "permission_error"}})
             except FlowError as exc:
                 return self._send(exc.status, {"error": {"message": exc.message, "type": "flow_error"}})
             if body.get("stream"):
@@ -132,10 +142,12 @@ def serve(adapter: FlowAIAdapter, host: str = "127.0.0.1", port: int = 4010) -> 
 
 
 def from_env() -> FlowAIAdapter:
+    # Track C: point at the Home Office site's OWN Flow daemon (office.internal),
+    # not the host-bench site1.local, and use the dedicated read-only agent.
     return FlowAIAdapter(
         FlowClient(os.environ["FLOW_DAEMON_URL"], os.environ.get("FLOW_DAEMON_SECRET", "")),
         token=os.environ.get("HO_FLOW_ADAPTER_TOKEN", ""),
-        agent_id=os.environ.get("HO_FLOW_AGENT_ID", ""),
+        agent_id=os.environ.get("HO_FLOW_AGENT_ID", "Editor Assistant"),
         model=EXACT_MODEL,
         mcp_enabled=os.environ.get("HO_FLOW_MCP_ENABLED", "1") != "0",
     )

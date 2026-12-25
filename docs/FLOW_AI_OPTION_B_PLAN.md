@@ -61,6 +61,29 @@ thin shim in `office-backend-1` calling Flow on host loopback with the site's
    exact model casing enforced, tool calls emitted, approval gate visible,
    per-user budget/audit intact, BYOK either repointed or disabled.
 
+## Track C refinements (post-release)
+
+- **Target site**: the adapter targets **the Home Office site's own Flow daemon
+  (`office.internal`)** via `FLOW_DAEMON_URL`, NOT the host-bench `site1.local`
+  assumed in the initial rollout sketch. No cross-site daemon call.
+- **Identity**: requests run as the **end user** (`frappe.session.user` passed
+  as `body["user"]` by `gateway.complete_stream()`); `Guest` and
+  `Administrator` are refused by the adapter.
+- **Agent**: dedicated **read-only "Editor Assistant"** Flow agent
+  (`HO_FLOW_AGENT_ID="Editor Assistant"`, default in `from_env()`).
+- **Approvals**: Flow `approval_required` events are surfaced as visible
+  notices and recorded in `approvals`; `auto_approve` is rejected with HTTP 403
+  — never auto-approved.
+- **Sessions**: one Flow session per `(tenant_id, user, doc)` — reusing a
+  session within one document, never sharing across documents or users.
+- **Gateway retained**: `Suite AI Settings`, `Suite AI Log`, per-user budget and
+  BYOK remain in `suite/suite_core/ai/gateway.py`, which streams live typing
+  from the adapter.
+- **Real-Flow CI job**: `flow-ai-real` runs `tests/test_flow_real_chain.py`
+  against a Flow-daemon emulator backed by a **mock OpenAI-compatible model
+  server**, asserting end-user identity, Editor Assistant agent, per-document
+  session isolation, approval surfacing and exact `GLM-4.7-Flash` model.
+
 ## Estimate
 
 ~½ day implementation (done in this change), ~½ day rollout and verification.

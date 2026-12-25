@@ -70,8 +70,9 @@ class FlowClient:
             raise FlowError(503, str(exc)) from exc
         return content if stream else json.loads(content or b"{}")
 
-    def create_session(self, *, agent_id: str, tenant_id: str, user: str) -> str:
-        body = {"agent_id": agent_id, "tenant_id": tenant_id, "user": user}
+    def create_session(self, *, agent_id: str, tenant_id: str, user: str,
+                       doc: str = "") -> str:
+        body = {"agent_id": agent_id, "tenant_id": tenant_id, "user": user, "doc": doc}
         result = self._request("POST", "/sessions", body)
         sid = result.get("session_id") or result.get("sid") or result.get("id")
         if not sid:
@@ -80,12 +81,16 @@ class FlowClient:
 
     def run_session(self, sid: str, *, messages: list[dict[str, Any]],
                     tools: list[dict[str, Any]] | None = None,
-                    model: str = "") -> bytes:
+                    model: str = "", user: str = "", doc: str = "") -> bytes:
         body: dict[str, Any] = {"messages": messages}
         if tools:
             body["tools"] = tools
         if model:
             body["model"] = model
+        if user:
+            body["user"] = user
+        if doc:
+            body["doc"] = doc
         return self._request("POST", f"/sessions/{sid}/run", body, stream=True)
 
     def models(self) -> list[dict[str, Any]]:

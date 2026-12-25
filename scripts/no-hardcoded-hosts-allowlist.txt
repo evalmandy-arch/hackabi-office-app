@@ -47,6 +47,7 @@ server/Dockerfile           # comment quoting the legacy About-line assertion
 flow_ai_adapter/             # adapter talks to the host-bench Flow daemon on loopback
 .github/workflows/flow-ai-adapter.yml  # CI harness binds loopback fake Flow daemon
 tests/test_flow_ai_adapter.py  # CI harness uses loopback fake daemon
+tests/test_flow_real_chain.py  # CI harness uses loopback Flow daemon and mock model
 
 # --- TEMPORARY ---
 scripts/standin/            # T0.7 test-only stand-in; replaced by real arm64 verification

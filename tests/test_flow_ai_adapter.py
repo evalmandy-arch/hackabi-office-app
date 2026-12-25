@@ -92,7 +92,7 @@ class FlowAdapterTests(unittest.TestCase):
 
     def test_non_streaming_completion_and_session_reuse(self):
         body = {"model": EXACT_MODEL, "messages": [{"role": "user", "content": "hi"}],
-                "tenant_id": "t_07aaaaaaaaaa", "user": "alice",
+                "tenant_id": "t_07aaaaaaaaaa", "user": "alice", "doc": "File:doc-1",
                 "tools": [{"type": "function", "function": {"name": "read_document"}}]}
         status, raw = self.request("POST", "/v1/chat/completions", body)
         self.assertEqual(status, 200)
@@ -108,8 +108,21 @@ class FlowAdapterTests(unittest.TestCase):
         self.assertEqual(len(FakeFlowDaemon.sessions), 1)
         self.assertEqual(len(FakeFlowDaemon.runs), 2)
 
+    def test_one_session_per_user_per_document_and_no_auto_approve(self):
+        base = {"model": EXACT_MODEL, "messages": [{"role": "user", "content": "hi"}],
+                "tenant_id": "t_07aaaaaaaaaa", "user": "alice"}
+        self.assertEqual(self.request("POST", "/v1/chat/completions", {**base, "doc": "File:doc-1"})[0], 200)
+        self.assertEqual(self.request("POST", "/v1/chat/completions", {**base, "doc": "File:doc-2"})[0], 200)
+        self.assertEqual(len(FakeFlowDaemon.sessions), 2)
+        self.assertEqual({s["doc"] for s in FakeFlowDaemon.sessions}, {"File:doc-1", "File:doc-2"})
+        self.assertEqual(self.request("POST", "/v1/chat/completions",
+                                      {**base, "doc": "File:doc-1", "auto_approve": True})[0], 403)
+        self.assertEqual(self.request("POST", "/v1/chat/completions",
+                                      {**base, "user": "Administrator", "doc": "File:doc-1"})[0], 403)
+
     def test_streaming_chunks(self):
-        body = {"model": EXACT_MODEL, "messages": [{"role": "user", "content": "hi"}], "stream": True}
+        body = {"model": EXACT_MODEL, "messages": [{"role": "user", "content": "hi"}],
+                "user": "alice", "doc": "File:doc-1", "stream": True}
         status, raw = self.request("POST", "/v1/chat/completions", body)
         self.assertEqual(status, 200)
         chunks = [json.loads(line[6:]) for line in raw.splitlines() if line.startswith("data: ") and line != "data: [DONE]"]

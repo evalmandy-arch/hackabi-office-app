@@ -259,6 +259,7 @@ def complete_stream(
 	model: str = "",
 	max_tokens: int = 2048,
 	user: str = "",
+	doc: str = "",
 ):
 	"""Stream OpenAI chat.completion.chunk SSE lines from the configured adapter.
 
@@ -282,7 +283,8 @@ def complete_stream(
 		"max_tokens": max_tokens,
 		"stream": True,
 		"tenant_id": frappe.local.site,
-		"user": user or "editor",
+		"user": user or frappe.session.user,
+		"doc": doc or workflow,
 	}
 	headers = {"Authorization": "Bearer " + key, "Content-Type": "application/json"}
 	with requests.post(
