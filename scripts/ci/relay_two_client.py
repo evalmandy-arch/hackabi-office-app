@@ -159,11 +159,20 @@ def join_frame(identity: str, token: str | list[int] | None) -> dict:
     }}
 
 
+MINIMAL_OP = {
+    "operation": {"InsertText": {"at": {"node": "0" * 31 + "11", "offset": 4}, "text": "hi"}},
+    "mint": "00000000000000220000000000000400",
+    "intent": {"anchor": None, "affinity": "After"},
+    "introduces": [],
+}
+
+
 def submit_frame(client: int, seq: int, base=0) -> dict:
-    # Base is an externaltagged enum: {"Revision": u64} or "Chained".
+    # Base is an externally tagged enum: {"Revision": u64} or "Chained".
+    # A non-empty WireOperation is required (Session::commit refuses empty chunks).
     return {"Submit": {"client": client, "seq": seq,
                        "base": {"Revision": base} if isinstance(base, int) else base,
-                       "operations": []}}
+                       "operations": [MINIMAL_OP]}}
 
 
 def main() -> int:
@@ -224,7 +233,7 @@ def main() -> int:
               "Ack" in ack and "Apply" in applied_b,
               f"ack={ack} apply_arrival={applied_b.get('Apply')}")
 
-        b.send_frame(submit_frame(client_b, 1))
+        b.send_frame(submit_frame(client_b, 1, 1))
         ack_b = recv_until(b, "Ack")
         applied_a = recv_until(a, "Apply")
         check("second client's binary frame reaches first client", "Ack" in ack_b and "Apply" in applied_a,
