@@ -18,6 +18,13 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: evalmandy-arch
+          password: ${{ secrets.GHCR_TOKEN }}
+
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: '3.12'
@@ -94,7 +101,37 @@ jobs:
           python3 scripts/ci/relay_two_client.py "$PWD/relay-artifacts/opendoc-relay" "$PWD/relay-work"
           cp relay-scenario-results.json relay-artifacts/
 
-      - name: Upload relay binary, licence, recipe and scenario results
+      - name: (5) Chain test with ho_tenant.collab.issue_grant
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m pip install --quiet cryptography
+          python3 scripts/ci/relay_grant_chain.py "$PWD/relay-artifacts/opendoc-relay" "$PWD/relay-chain" \
+            | tee relay-artifacts/GRANT-CHAIN.txt
+
+      - name: (6) Build and publish opendoc-share to GHCR by digest
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p share-build
+          cp /tmp/opendoc/services/opendoc-share/app.mjs share-build/
+          cp /tmp/opendoc/services/opendoc-share/Dockerfile share-build/
+          cp "$GITHUB_WORKSPACE/relay-artifacts/opendoc-relay" share-build/opendoc-relay
+          IMAGE=ghcr.io/evalmandy-arch/opendoc-share
+          TAG="sha-${GITHUB_SHA}"
+          docker build -t "$IMAGE:$TAG" -t "$IMAGE:latest" share-build
+          docker push "$IMAGE:$TAG"
+          docker push "$IMAGE:latest"
+          DIGEST=$(docker buildx imagetools inspect "$IMAGE:$TAG" --format '{{.Manifest.Digest}}')
+          {
+            echo "image=$IMAGE"
+            echo "tag=$TAG"
+            echo "digest=$DIGEST"
+            echo "ref=$IMAGE@$DIGEST"
+            echo "relay_binary_sha256=$(sha256sum "$GITHUB_WORKSPACE/relay-artifacts/opendoc-relay" | cut -d' ' -f1)"
+          } | tee "$GITHUB_WORKSPACE/relay-artifacts/IMAGE-DIGEST.txt"
+
+      - name: Upload relay binary, licence, recipe, digest and scenario results
         uses: actions/upload-artifact@v4
         with:
           name: opendoc-relay-arm64
