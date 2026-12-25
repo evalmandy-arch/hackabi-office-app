@@ -43,10 +43,12 @@ def main(argv: list[str] | None = None) -> int:
     sub = parser.add_subparsers(dest="command", required=True)
 
     add = sub.add_parser("tenant")
-    add.add_argument("action", choices=["add", "status", "remove", "deploy"])
+    add.add_argument("action", choices=["add", "status", "remove", "deploy", "adopt"])
     add.add_argument("target")
     add.add_argument("--company", default=None)
     add.add_argument("--email", default=None)
+    add.add_argument("--site", default=None)
+    add.add_argument("--reason", default=None)
     add.add_argument("--wait", action="store_true")
 
     job = sub.add_parser("job")
@@ -71,6 +73,12 @@ def main(argv: list[str] | None = None) -> int:
         status, payload = request("GET", f"{api}/api/v1/tenants/{args.target}", token=args.token)
     elif args.action == "remove":
         status, payload = request("DELETE", f"{api}/api/v1/tenants/{args.target}?confirm=true", token=args.token)
+    elif args.action == "adopt":
+        status, payload = request("POST", f"{api}/api/v1/tenants/{args.target}/adopt",
+                                  {"site_name": args.site or args.target, "reason": args.reason or "tenant-0-adoption"},
+                                  token=args.token)
+        if status < 300 and args.wait and payload.get("job"):
+            payload["job"] = wait_for_job(api, payload["job"]["id"], args.token)
     else:  # deploy
         status, payload = request("POST", f"{api}/api/v1/tenants/{args.target}/deploy", {}, token=args.token)
         if status < 300 and args.wait and payload.get("job"):

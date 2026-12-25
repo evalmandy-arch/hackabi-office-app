@@ -11,10 +11,12 @@ Runner = Callable[[dict[str, Any], dict[str, Any], Registry], list[dict[str, Any
 
 
 class ControlAPI:
-    def __init__(self, registry: Registry, runner: Runner | None = None, token: str | None = None) -> None:
+    def __init__(self, registry: Registry, runner: Runner | None = None, token: str | None = None,
+                 quotas: Any = None) -> None:
         self.registry = registry
         self.runner = runner
         self.token = token
+        self.quotas = quotas
 
     def handle(self, method: str, path: str, body: dict[str, Any] | None = None,
                *, auth_token: str | None = None) -> tuple[int, dict[str, Any]]:
@@ -33,10 +35,13 @@ class ControlAPI:
             return exc.status, exc.to_dict()
 
     def _run(self, job: dict[str, Any], tenant: dict[str, Any], params: dict[str, Any]) -> tuple[int, dict[str, Any]]:
+        import inspect
         try:
             if self.runner is None:
                 raise APIError("agent_unavailable", "no provisioning runner configured")
-            rows = self.runner(job, tenant, self.registry)
+            sig = inspect.signature(self.runner)
+            rows = self.runner(job, tenant, self.registry, params) if len(sig.parameters) >= 4 \
+                else self.runner(job, tenant, self.registry)
             result = self.registry.finish_job(job["id"], "completed", "all steps completed")
             return 201, {"tenant": self.registry.get_tenant(tenant["id"]), "job": result, "steps": rows}
         except Exception as exc:  # noqa: BLE001 - mapped into the stable error taxonomy
@@ -86,6 +91,16 @@ class ControlAPI:
             elif len(rest) == 2 and rest[0] == "domains" and method == "DELETE":
                 reg.delete_domain(tenant["id"], rest[1])
                 return 200, {"deleted": rest[1]}
+            elif rest == ["adopt"] and method == "POST":
+                # Tenant #0 adoption: read-only checks first, then adopt the seeded site.
+                site = body.get("site_name", "")
+                if self.quotas:
+                    self.quotas.check(tenant["id"], "users", int(body.get("users", 0)))
+                if self.runner is None:
+                    raise APIError("agent_unavailable", "no adoption runner configured")
+                job = reg.create_job(tenant["id"], "adopt")
+                return self._run(job, tenant, {**body, "site_name": site, "reason": body.get("reason", "tenant-0-adoption"),
+                                               "instance": body.get("instance") or site})
             elif len(rest) == 1 and rest[0] in ("suspend", "resume", "deploy") and method == "POST":
                 action = rest[0]
                 if action == "suspend":
