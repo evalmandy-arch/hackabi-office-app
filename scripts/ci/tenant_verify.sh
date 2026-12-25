@@ -55,6 +55,14 @@ module_list() {
 install_frappe() {
   require git || return 1
   require "$PYTHON" || return 1
+  if [ -d "$BENCH_DIR/env" ]; then
+    echo "bench already installed: skipping the Frappe fetch"
+    bench=$(dirname "$(command -v "$PYTHON")")/bench
+    [ -x "$bench" ] || bench=$(command -v bench)
+    [ -n "$bench" ] || return 1
+    echo "$bench" > "$BENCH_DIR/.bench-bin"
+    return 0
+  fi
   if [ ! -d /tmp/frappe/.git ]; then
     # Fetch only the pinned commit: a full clone of frappe is large and the
     # connection drops mid-clone on slow links.
@@ -87,6 +95,8 @@ install_frappe() {
   [ -x "$bench" ] || bench=$(command -v bench)
   [ -n "$bench" ] || return 1
   echo "$bench" > "$BENCH_DIR/.bench-bin"
+  # Same owned patches as server/Dockerfile (Flow launcher None-response guard).
+  bash "$ROOT/server/patches/apply_patches.sh" "$BENCH_DIR" || return 1
 }
 
 bench_bin() {
@@ -298,6 +308,226 @@ PY
   )
 }
 
+
+# Flow guest chat must stay off: no public agent survives a sync.
+# Positive control first (a public agent must exist), then a real migrate.
+flow_guest_off() {
+  (
+    cd "$BENCH_DIR" || exit 1
+    bench=$(bench_bin)
+    SITE_ARG=$SITE
+
+    make_public() {
+      env/bin/python - "$SITE_ARG" <<'PY'
+import sys
+
+import frappe
+
+frappe.init(site=sys.argv[1], sites_path="sites")
+frappe.connect()
+if not frappe.db.exists("DocType", "Flow Agent"):
+    print("no Flow Agent doctype")
+    raise SystemExit(2)
+agents = frappe.get_all("Flow Agent", pluck="name", limit=1)
+if agents:
+    frappe.db.set_value("Flow Agent", agents[0], "public", 1)
+    name = agents[0]
+else:
+    doc = frappe.get_doc({"doctype": "Flow Agent", "title": "T0 verify agent", "instructions": "t0", "public": 1})
+    doc.flags.ignore_links = True
+    doc.flags.ignore_mandatory = True
+    doc.insert(ignore_permissions=True)
+    name = doc.name
+frappe.db.commit()
+public = frappe.get_all("Flow Agent", filters={"public": 1}, pluck="name")
+print("public agents:", public)
+raise SystemExit(0 if public else 1)
+PY
+    }
+
+    assert_none_public() {
+      env/bin/python - "$SITE_ARG" <<'PY'
+import sys
+
+import frappe
+
+frappe.init(site=sys.argv[1], sites_path="sites")
+frappe.connect()
+public = frappe.get_all("Flow Agent", filters={"public": 1}, pluck="name")
+print("public agents after migrate:", public)
+raise SystemExit(1 if public else 0)
+PY
+    }
+
+    echo "== positive control: a public agent exists before the migrate"
+    if ! make_public; then
+      echo "could not create a public agent to prove the control"
+      exit 1
+    fi
+
+    echo "== real bench migrate"
+    "$bench" --site "$SITE_ARG" migrate > /tmp/flow-migrate-1.log 2>&1
+    echo "migrate_exit=$?"
+    assert_none_public || exit 1
+
+    echo "== the sync re-creates a public agent, the next migrate closes it again"
+    make_public >/dev/null || exit 1
+    "$bench" --site "$SITE_ARG" migrate > /tmp/flow-migrate-2.log 2>&1
+    echo "migrate2_exit=$?"
+    assert_none_public
+  )
+}
+
+
+# Two sites, one bench: a flow started on A cannot be completed on B.
+oauth_two_site() {
+  (
+    cd "$BENCH_DIR" || exit 1
+    bench=$(bench_bin)
+    SITE_B=${SITE_B:-t0second.internal}
+    BASE=http://127.0.0.1:8000
+
+    if [ ! -d "sites/$SITE_B" ]; then
+      "$bench" new-site "$SITE_B" --db-root-username "$DB_ROOT_USERNAME" \
+        --db-root-password "$DB_ROOT_PASSWORD" --admin-password t0-verify \
+        --no-mariadb-socket || exit 1
+    fi
+
+    for s in "$SITE" "$SITE_B"; do
+      "$bench" --site "$s" set-config tenant_domains "$s" || exit 1
+      "$bench" --site "$s" set-config oauth_state_secret "state-secret-$s" || exit 1
+      env/bin/python - "$s" > "/tmp/oauth-client-$s.json" <<'PY'
+import json
+import sys
+
+import frappe
+
+frappe.init(site=sys.argv[1], sites_path="sites")
+frappe.connect()
+from ho_tenant.oauth_clients import ensure_oauth_client
+
+name = ensure_oauth_client("/auth/oauth/callback")
+doc = frappe.get_doc("OAuth Client", name)
+print(json.dumps({
+    "client_id": doc.client_id,
+    "client_secret": doc.get_password("client_secret"),
+    "redirect_uri": doc.default_redirect_uri,
+}))
+PY
+      test -s "/tmp/oauth-client-$s.json" || exit 1
+    done
+
+    read_field() { python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))[sys.argv[2]])' "$1" "$2"; }
+    A_ID=$(read_field "/tmp/oauth-client-$SITE.json" client_id)
+    A_SECRET=$(read_field "/tmp/oauth-client-$SITE.json" client_secret)
+    A_REDIRECT=$(read_field "/tmp/oauth-client-$SITE.json" redirect_uri)
+    B_ID=$(read_field "/tmp/oauth-client-$SITE_B.json" client_id)
+    B_SECRET=$(read_field "/tmp/oauth-client-$SITE_B.json" client_secret)
+    B_REDIRECT=$(read_field "/tmp/oauth-client-$SITE_B.json" redirect_uri)
+
+    curl -s -c /tmp/cookies-a.txt -H "Host: $SITE" \
+      -d 'usr=Administrator' --data-urlencode 'pwd=t0-verify' "$BASE/api/method/login" >/dev/null || exit 1
+
+    location=$(curl -s -o /dev/null -D - -b /tmp/cookies-a.txt -H "Host: $SITE" \
+      "$BASE/api/method/frappe.integrations.oauth2.authorize?response_type=code&client_id=$A_ID&redirect_uri=$(python3 -c 'import urllib.parse,sys; print(urllib.parse.quote(sys.argv[1], safe=\"\"))' "$A_REDIRECT")&scope=openid&state=state-a" |
+      tr -d '\r' | sed -n 's/^[Ll]ocation: //p' | head -1)
+    echo "authorize location: $location"
+    code=$(python3 -c 'import urllib.parse,sys; print(urllib.parse.parse_qs(urllib.parse.urlparse(sys.argv[1]).query).get("code",[""])[0])' "$location")
+    state=$(python3 -c 'import urllib.parse,sys; print(urllib.parse.parse_qs(urllib.parse.urlparse(sys.argv[1]).query).get("state",[""])[0])' "$location")
+    test -n "$code" && test "$state" = "state-a"
+
+    token_status() { # $1 site header, $2 client id, $3 secret, $4 redirect, $5 code
+      curl -s -o /tmp/token-response.json -w '%{http_code}' -H "Host: $1" \
+        -d "grant_type=authorization_code&code=$5&client_id=$2&client_secret=$3&redirect_uri=$4" \
+        "$BASE/api/method/frappe.integrations.oauth2.get_token"
+    }
+
+    # A's code replayed at B: B has never seen it.
+    status=$(token_status "$SITE_B" "$B_ID" "$B_SECRET" "$B_REDIRECT" "$code")
+    echo "A code at B: HTTP $status $(head -c 160 /tmp/token-response.json)"
+    test "$status" != "200"
+
+    # A tampered code is refused at A.
+    status=$(token_status "$SITE" "$A_ID" "$A_SECRET" "$A_REDIRECT" "${code}x")
+    echo "tampered code at A: HTTP $status"
+    test "$status" != "200"
+
+    # An expired code is refused at A (the code's validity is set to Expired).
+    env/bin/python - "$SITE" "$code" <<'PY'
+import sys
+
+import frappe
+
+frappe.init(site=sys.argv[1], sites_path="sites")
+frappe.connect()
+frappe.db.set_value("OAuth Authorization Code", sys.argv[2], "validity", "Expired")
+frappe.db.commit()
+PY
+    status=$(token_status "$SITE" "$A_ID" "$A_SECRET" "$A_REDIRECT" "$code")
+    echo "expired code at A: HTTP $status"
+    test "$status" != "200"
+
+    # A's state replayed at B is not accepted by the tenant-bound verifier.
+    state_a=$(env/bin/python - "$SITE" <<'PY'
+import sys
+
+import frappe
+
+frappe.init(site=sys.argv[1], sites_path="sites")
+frappe.connect()
+from ho_tenant.oauth import oauth_state
+
+print(oauth_state(sys.argv[1]))
+PY
+)
+    state_b=$(env/bin/python - "$SITE_B" "$state_a" <<'PY'
+import sys
+
+import frappe
+
+frappe.init(site=sys.argv[1], sites_path="sites")
+frappe.connect()
+from ho_tenant.oauth import verify_oauth_state
+
+print("1" if verify_oauth_state(sys.argv[2], sys.argv[1]) else "0", end="")
+PY
+)
+    echo "A state verified on B: $state_b"
+    test "$state_b" = "0"
+
+    expired=$(env/bin/python - "$SITE" <<'PY'
+import sys
+
+import frappe
+
+frappe.init(site=sys.argv[1], sites_path="sites")
+frappe.connect()
+from ho_tenant.oauth import STATE_TTL_SECONDS, oauth_state, verify_oauth_state
+
+state = oauth_state(sys.argv[1], now=1000)
+print("1" if verify_oauth_state(state, sys.argv[1], now=1000 + STATE_TTL_SECONDS + 1) else "0", end="")
+PY
+)
+    echo "expired state verified: $expired"
+    test "$expired" = "0"
+
+    tampered=$(env/bin/python - "$SITE" "$state_a" <<'PY'
+import sys
+
+import frappe
+
+frappe.init(site=sys.argv[1], sites_path="sites")
+frappe.connect()
+from ho_tenant.oauth import verify_oauth_state
+
+print("1" if verify_oauth_state(sys.argv[2] + "x", sys.argv[1]) else "0", end="")
+PY
+)
+    echo "tampered state verified: $tampered"
+    test "$tampered" = "0"
+  )
+}
+
 if [ "$VERIFY_SERVICES" = compose ]; then step services services; fi
 step module_list module_list
 step install_frappe install_frappe
@@ -309,6 +539,7 @@ step serve_site serve_site
 
 case "$GATE" in
   tenant)
+    step flow_guest_off flow_guest_off
     step http_checks http_checks
     step missing_secret missing_secret
     step build_spa build_spa
@@ -316,6 +547,12 @@ case "$GATE" in
     ;;
   relay-grant)
     step relay_grant_403 relay_grant_403
+    ;;
+  oauth-two-site)
+    step oauth_two_site oauth_two_site
+    ;;
+  oauth-two-site)
+    step oauth_two_site oauth_two_site
     ;;
   all)
     step http_checks http_checks

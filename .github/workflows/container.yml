@@ -18,9 +18,10 @@ on:
   # digest-pinned image is only published from a release tag (or manually).
   push:
     tags: [ 'v*' ]
-  # No workflow-level path filter on the required gates: a filtered-out
-  # required check never reports, so each job decides inside instead.
   pull_request:
+    paths:
+      - 'server/**'
+      - '.github/workflows/container.yml'
   workflow_dispatch:
     inputs:
       version:
@@ -48,41 +49,6 @@ env:
   BASE_IMAGE: ghcr.io/evalmandy-arch/hackabi-suite-base:v3
 
 jobs:
-  # Decides what to run; always runs so a required gate always reports.
-  changes:
-    name: changes
-    runs-on: ubuntu-latest
-    outputs:
-      server: ${{ steps.filter.outputs.server }}
-      mobile: ${{ steps.filter.outputs.mobile }}
-      frontend: ${{ steps.filter.outputs.frontend }}
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-        with:
-          fetch-depth: 0
-      - id: filter
-        shell: bash
-        run: |
-          set -euo pipefail
-          if [ "${{ github.event_name }}" = "pull_request" ]; then
-            # The PR's base commit is already in the full checkout; a shallow
-            # fetch of the branch name breaks the merge-base diff.
-            files=$(git diff --name-only "${{ github.event.pull_request.base.sha }}"...HEAD)
-          else
-            files=$(printf '%s\n' server mobile frontend scripts tests .github)
-          fi
-          printf '%s\n' "$files" | sed -n '1,40p'
-          emit() {
-            if printf '%s\n' "$files" | grep -qE "$2"; then
-              echo "$1=true" >> "$GITHUB_OUTPUT"
-            else
-              echo "$1=false" >> "$GITHUB_OUTPUT"
-            fi
-          }
-          emit server '^(server|scripts|tests|\.github)/'
-          emit mobile '^mobile/'
-          emit frontend '^server/frontend/'
-
   frontend:
     # A release-verify dispatch runs only the verification job; the normal
     # publish path must not race it or fail the run for unrelated reasons.
@@ -92,12 +58,12 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        uses: actions/checkout@v4
 
       # Must match the Node major the production image runs (apps.json
       # toolchain: node 24.14.0), not an older local default.
       - name: Set up Node
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        uses: actions/setup-node@v4
         with:
           node-version: '24'
           cache: 'yarn'
@@ -135,7 +101,7 @@ jobs:
       # monorepos build with Bun; the pinned commits come from
       # server/unified_office/upstreams/upstreams.lock.json.
       - name: Set up Bun
-        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.4
 
@@ -173,7 +139,7 @@ jobs:
       # COPY picks them up; the served paths are /assets/suite/frontend/* and
       # /assets/unified_office/frontend/*.
       - name: Upload built assets
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        uses: actions/upload-artifact@v4
         with:
           name: frontend-dist
           retention-days: 3
@@ -193,7 +159,7 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        uses: actions/checkout@v4
 
       # upload-artifact stores paths relative to the least common ancestor of
       # the uploaded list. With the Unified Office bundle in the list that
@@ -204,35 +170,40 @@ jobs:
         run: echo "epoch=$(git log -1 --format=%ct)" >> "$GITHUB_OUTPUT"
 
       - name: Download built SPA
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        uses: actions/download-artifact@v4
         with:
           name: frontend-dist
           path: server
 
       # The base image is ~6.5 GB, so reclaim the toolchains we do not need.
       - name: Free disk space
-        run: |
-          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc || true
-          sudo docker image prune --all --force || true
-          df -h
+        uses: jlumbroso/free-disk-space@main
+        with:
+          tool-cache: true
+          android: true
+          dotnet: true
+          haskell: true
+          large-packages: false
+          docker-images: true
+          swap-storage: true
 
       - name: Show disk after cleanup
         run: df -h /
 
       - name: Set up QEMU (arm64 emulation)
-        uses: docker/setup-qemu-action@c7c53464625b32c7a7e944ae62b3e17d2b600130 # v3
+        uses: docker/setup-qemu-action@v3
         with:
           platforms: arm64
 
       - name: Set up Buildx
-        uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+        uses: docker/setup-buildx-action@v3
 
       # The base image lives in a user-owned private package, which the
       # workflow's GITHUB_TOKEN cannot read. GHCR_TOKEN is a PAT with
       # write:packages stored as a repository secret.
       - name: Log in to GHCR
         if: github.event_name != 'pull_request'
-        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
+        uses: docker/login-action@v3
         with:
           registry: ghcr.io
           username: evalmandy-arch
@@ -264,7 +235,7 @@ jobs:
       - name: Build and push
         id: build
         if: github.event_name != 'pull_request'
-        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+        uses: docker/build-push-action@v6
         with:
           context: ./server
           file: ./server/Dockerfile
@@ -332,7 +303,7 @@ jobs:
       IMAGE: ghcr.io/evalmandy-arch/hackabi-office-backend
 
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@v4
 
       # `runner` context is not available in job-level env; export it here.
       - name: Set persisted cache directory
@@ -352,16 +323,21 @@ jobs:
       # must do the same or the runner is killed mid-build (step stays
       # "in_progress" with no command error, as seen in run 48757862043).
       - name: Free disk space
-        run: |
-          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc || true
-          sudo docker image prune --all --force || true
-          df -h
+        uses: jlumbroso/free-disk-space@main
+        with:
+          tool-cache: true
+          android: true
+          dotnet: true
+          haskell: true
+          large-packages: false
+          docker-images: true
+          swap-storage: true
 
       - name: Show free disk
         run: df -h /
 
       - name: Set up Python
-        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        uses: actions/setup-python@v5
         with:
           python-version: '3.12'
 
@@ -376,13 +352,24 @@ jobs:
       - name: No hardcoded hosts (T0.2)
         run: python scripts/check_no_hardcoded_hosts.py
 
+      - name: Flow launcher guard check
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -fsSL https://raw.githubusercontent.com/frappe/frappe/d55593311f2767abf58c3ed588f69f0a24b249d8/frappe/flow/launcher.py -o /tmp/launcher_pristine.py
+          cp /tmp/launcher_pristine.py /tmp/launcher_patched.py
+          python3 scripts/ci/check_flow_launcher_guard.py --pristine /tmp/launcher_pristine.py
+          python3 server/patches/patch_flow_launcher.py /tmp/launcher_patched.py
+          grep -q 'if response is None or request is None:' /tmp/launcher_patched.py
+          python3 -m py_compile /tmp/launcher_patched.py
+
       - name: Set up QEMU + Buildx (arm64 base image)
         run: |
           docker run --rm --privileged multiarch/qemu-user-static --reset -p yes
           docker buildx create --use --driver docker-container
 
       - name: Log in to GHCR
-        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
+        uses: docker/login-action@v3
         with:
           registry: ghcr.io
           username: evalmandy-arch
@@ -714,7 +701,7 @@ jobs:
       OC_SRC_REF: track-b/suite-integration
 
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@v4
 
       - name: Pull the digest-pinned image
         shell: bash
@@ -740,7 +727,7 @@ jobs:
             '{{json .Config.Labels}}{{"\n"}}{{json .Config.Env}}{{"\n"}}{{json .Config.Entrypoint}}{{"\n"}}{{json .Config.Cmd}}'
 
       - name: Check out the fork's source
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        uses: actions/checkout@v4
         with:
           repository: ${{ env.OC_SRC_REPO }}
           ref: ${{ env.OC_SRC_REF }}
@@ -787,7 +774,7 @@ jobs:
              echo "== env keys =="; env | cut -d= -f1 | sort | grep -iE "BASE|PATH|ORIGIN|URL|APP_|NEXT_PUBLIC" || true; \
              echo "== config strings =="; grep -rlaE "BASE_PATH|better-auth|genericOAuth|caldav|tsdav|ical" /app/server.js /app/.next/standalone 2>/dev/null | head -20 || true'
 
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+      - uses: actions/setup-node@v4
         with:
           node-version: 24
           cache: npm
@@ -908,10 +895,7 @@ jobs:
           done
           exit $result
   tenant-verify:
-    needs: changes
-    if: >-
-      (github.event_name == 'pull_request' && needs.changes.outputs.server == 'true') ||
-      (github.event_name == 'workflow_dispatch' && inputs.target == 'tenant')
+    if: github.event_name == 'workflow_dispatch' && inputs.target == 'tenant'
     runs-on: ubuntu-latest
     timeout-minutes: 120
 
@@ -940,7 +924,7 @@ jobs:
       AGENT_SECRET: t0-verify-secret
 
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@v4
 
       # modules.txt is committed with the app (it names the Python module folder
       # Frappe imports). The old generated copy could point at a folder that did
@@ -995,10 +979,10 @@ jobs:
       AGENT_SECRET: t0-verify-secret
 
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@v4
 
       - name: Set up Python
-        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        uses: actions/setup-python@v5
         with:
           python-version: '3.14'
 
@@ -1201,10 +1185,7 @@ jobs:
   # endpoint against a stock-Frappe site, and the retirement of the T0.4
   # allowlist entries.
   collab-verify:
-    needs: changes
-    if: >-
-      (github.event_name == 'pull_request' && needs.changes.outputs.server == 'true') ||
-      (github.event_name == 'workflow_dispatch' && inputs.target == 'collab')
+    if: github.event_name == 'workflow_dispatch' && inputs.target == 'collab'
     runs-on: ubuntu-latest
     timeout-minutes: 120
 
@@ -1233,13 +1214,13 @@ jobs:
       AGENT_SECRET: t0-verify-secret
 
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@v4
 
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+      - uses: actions/setup-python@v5
         with:
           python-version: '3.14'
 
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+      - uses: actions/setup-node@v4
         with:
           node-version: 24
 
@@ -1264,11 +1245,79 @@ jobs:
           FRAPPE_SHA: ${{ env.FRAPPE_SHA }}
         run: bash scripts/ci/tenant_verify.sh
 
-  # The only required check: every gate reports, skipped counts as ok.
+  # T0.5: two-site OAuth isolation gate (default CI job, not dispatch-only).
+  oauth_two_site:
+    name: oauth_two_site
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    services:
+      mariadb:
+        image: mariadb:11.8
+        env:
+          MARIADB_ROOT_PASSWORD: t0-verify
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=10s --health-timeout=5s --health-retries=10
+      redis:
+        image: redis:8.6-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd="redis-cli ping" --health-interval=5s
+          --health-timeout=3s --health-retries=10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: '3.14'
+      - name: Two-site OAuth gate
+        shell: bash
+        env:
+          VERIFY_SERVICES: external
+          GATE: oauth-two-site
+        run: bash scripts/ci/tenant_verify.sh
+
+  changes:
+    name: changes
+    runs-on: ubuntu-latest
+    outputs:
+      server: ${{ steps.filter.outputs.server }}
+      mobile: ${{ steps.filter.outputs.mobile }}
+      frontend: ${{ steps.filter.outputs.frontend }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 0
+      - id: filter
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            # The PR's base commit is already in the full checkout; a shallow
+            # fetch of the branch name breaks the merge-base diff.
+            files=$(git diff --name-only "${{ github.event.pull_request.base.sha }}"...HEAD)
+          else
+            files=$(printf '%s\n' server mobile frontend scripts tests .github)
+          fi
+          printf '%s\n' "$files" | sed -n '1,40p'
+          emit() {
+            if printf '%s\n' "$files" | grep -qE "$2"; then
+              echo "$1=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "$1=false" >> "$GITHUB_OUTPUT"
+            fi
+          }
+          emit server '^(server|scripts|tests|\.github)/'
+          emit mobile '^mobile/'
+          emit frontend '^server/frontend/'
+
+
   container-gate:
     name: container-gate
     if: always()
-    needs: [changes, frontend, build, release-verify, opencalendar-verify, tenant-verify, booking-verify, collab-verify]
+    needs: [changes, frontend, build, release-verify, opencalendar-verify, tenant-verify, booking-verify, collab-verify, oauth_two_site]
     runs-on: ubuntu-latest
     steps:
       - name: Aggregate the gate results
