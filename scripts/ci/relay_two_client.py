@@ -160,7 +160,7 @@ def join_frame(identity: str, token: str | list[int] | None) -> dict:
 
 
 MINIMAL_OP = {
-    "operation": {"InsertText": {"at": {"node": "0" * 31 + "11", "offset": 4}, "text": "hi"}},
+    "operation": {"InsertText": {"at": {"node": "0" * 30 + "11", "offset": 4}, "text": "hi"}},
     "mint": "00000000000000220000000000000400",
     "intent": {"anchor": None, "affinity": "After"},
     "introduces": [],
