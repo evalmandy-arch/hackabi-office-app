@@ -272,7 +272,7 @@ def main() -> int:
             ("alg none refused", WS(port), grant(alg="none")),
             ("subject mismatch refused", WS(port), tok_a),  # join identity "eve" with alice's token
             ("grantless join refused", WS(port), None),
-            ("audience array accepted", WS(port), grant(aud=["other", AUD])),
+            ("audience array refused", WS(port), grant(aud=["other", AUD])),
         ]
         def first_answer(ws: WS, timeout: float = 10.0) -> dict:
             deadline = time.time() + timeout
@@ -288,7 +288,7 @@ def main() -> int:
             ident = "eve" if "subject mismatch" in name else "dave"
             ws.send_frame(join_frame(ident, token))
             answer = first_answer(ws)
-            expect = "Welcome" if name in ("viewer role accepted on join", "audience array accepted") else "Stopped"
+            expect = "Welcome" if name in ("viewer role accepted on join",) else "Stopped"
             if expect == "Welcome":
                 check(name, "Welcome" in answer, str(answer)[:160])
             else:
