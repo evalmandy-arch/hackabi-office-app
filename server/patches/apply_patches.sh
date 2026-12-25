@@ -14,4 +14,4 @@ if [ ! -f "$LAUNCHER" ]; then
   echo "apply_patches: no launcher.py at $LAUNCHER" >&2
   exit 1
 fi
-python3 "$ROOT/scripts/patch_flow_launcher.py" "$LAUNCHER"
+python3 "$ROOT/patch_flow_launcher.py" "$LAUNCHER"
