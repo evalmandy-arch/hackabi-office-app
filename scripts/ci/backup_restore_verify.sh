@@ -152,7 +152,7 @@ encrypted_backup() {
   done
   cp "$BENCH_DIR/sites/$SITE/site_config.json" "$stage/site_config.json"
   age-keygen -o "$WORK/key" > "$WORK/pub.txt" 2>&1
-  pub=$(grep -m1 'public key:' "$WORK/pub.txt" | awk '{print $NF}')
+  pub=$(grep -im1 'public key:' "$WORK/pub.txt" | awk '{print $NF}')
   [ -n "$pub" ] || { echo "no age public key"; return 1; }
   # Stream tar straight into age: no plaintext tarball exists.
   tar -C "$stage" -cf - . | age -r "$pub" -o "$WORK/archive.age" - || return 1
