@@ -26,6 +26,9 @@ jobs:
         run: |
           echo "arch=$(uname -m)"
           test "$(uname -m)" = aarch64
+      - name: Install test dependencies
+        run: python3 -m pip install --quiet cryptography
+
       - name: No hardcoded hosts
         run: python3 scripts/check_no_hardcoded_hosts.py
       - name: Phase 1 test suite
