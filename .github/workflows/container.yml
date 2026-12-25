@@ -357,9 +357,11 @@ jobs:
         run: |
           set -euo pipefail
           curl -fsSL https://raw.githubusercontent.com/frappe/frappe/d55593311f2767abf58c3ed588f69f0a24b249d8/frappe/flow/launcher.py -o /tmp/launcher_pristine.py
-          python3 server/patches/patch_flow_launcher.py /tmp/launcher_pristine.py
-          grep -q 'if response is None or request is None:' /tmp/launcher_pristine.py
-          python3 -m py_compile /tmp/launcher_pristine.py
+          cp /tmp/launcher_pristine.py /tmp/launcher_patched.py
+          python3 scripts/ci/check_flow_launcher_guard.py --pristine /tmp/launcher_pristine.py
+          python3 server/patches/patch_flow_launcher.py /tmp/launcher_patched.py
+          grep -q 'if response is None or request is None:' /tmp/launcher_patched.py
+          python3 -m py_compile /tmp/launcher_patched.py
 
       - name: Set up QEMU + Buildx (arm64 base image)
         run: |
