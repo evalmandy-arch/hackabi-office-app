@@ -143,9 +143,13 @@ for site, tenant, secret, name, primary in pairs:
     req = urllib.request.Request(
         "http://127.0.0.1:8000/api/method/ho_tenant.api.apply_config", data=body, method="POST",
         headers={"Content-Type": "application/json", "X-HO-Signature": sig, "X-Frappe-Site-Name": site})
-    with urllib.request.urlopen(req, timeout=20) as resp:
-        assert resp.status == 200, (site, resp.status)
-        print(site, name, "branding applied")
+    try:
+        with urllib.request.urlopen(req, timeout=20) as resp:
+            assert resp.status == 200, (site, resp.status)
+    except urllib.error.HTTPError as exc:
+        print("apply_config failed:", site, exc.code, exc.read().decode(errors="replace"))
+        raise
+    print(site, name, "branding applied")
 PY
 }
 
