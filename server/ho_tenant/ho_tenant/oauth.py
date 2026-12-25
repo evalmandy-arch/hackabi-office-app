@@ -80,6 +80,30 @@ def verify_oauth_state(state: str, expected_domain: str, now: int | None = None)
     )
 
 
+RAVEN_REDIRECT_FLAG = "allow_raven_redirect"
+# The foreign Raven deep-link scheme this module filters out by default.
+RAVEN_SCHEME = "raven.thecommit.company"  # ho-host-allow: the scheme being filtered
+
+
+def raven_redirect_allowed() -> bool:
+    """The foreign Raven mobile redirect is off unless the site opts in."""
+    return bool(frappe.conf.get(RAVEN_REDIRECT_FLAG))
+
+
+def allowed_redirect_uris(uris: list[str]) -> list[str]:
+    """Keep http(s) redirects; keep the Raven scheme only with the flag.
+
+    OAuth clients live in each site's database (T0.5), and a custom scheme
+    redirect is a mobile deep link, not a web origin: it is opt-in.
+    """
+    allowed = []
+    for uri in uris:
+        scheme = str(uri).split(":", 1)[0].lower() if ":" in str(uri) else ""
+        if scheme in ("http", "https") or (scheme == RAVEN_SCHEME and raven_redirect_allowed()):
+            allowed.append(uri)
+    return allowed
+
+
 def openid_profile(*args, **kwargs):
     # Run Frappe's own implementation first (token validation, scopes, error
     # responses), then add the two claims it does not provide.

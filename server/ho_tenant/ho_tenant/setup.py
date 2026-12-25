@@ -31,3 +31,13 @@ def disable_flow_guest_access() -> int:
     for name in names:
         frappe.db.set_value("Flow Agent", name, "public", 0)
     return len(names)
+
+
+def enforce_flow_guest_access_off() -> None:
+    """Post-sync hook: Flow's own syncs may re-create a public agent.
+
+    Registered as ``after_migrate``; the tenant gate also checks the result.
+    """
+    made_private = disable_flow_guest_access()
+    if made_private:
+        frappe.logger("ho_tenant").warning("flow: made %s public agent(s) private", made_private)
