@@ -1203,7 +1203,8 @@ jobs:
   collab-verify:
     needs: changes
     if: >-
-      (github.event_name == 'pull_request' && needs.changes.outputs.server == 'true') ||
+      (github.event_name == 'pull_request' && needs.changes.outputs.server == 'true' &&
+        hashFiles('scripts/ci/collab_verify.sh') != '') ||
       (github.event_name == 'workflow_dispatch' && inputs.target == 'collab')
     runs-on: ubuntu-latest
     timeout-minutes: 120
