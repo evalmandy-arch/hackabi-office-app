@@ -158,8 +158,11 @@ def join_frame(identity: str, token: str | list[int] | None) -> dict:
     }}
 
 
-def submit_frame(client: int, seq: int, base: int = 0) -> dict:
-    return {"Submit": {"client": client, "seq": seq, "base": base, "operations": []}}
+def submit_frame(client: int, seq: int, base=0) -> dict:
+    # Base is an externaltagged enum: {"Revision": u64} or "Chained".
+    return {"Submit": {"client": client, "seq": seq,
+                       "base": {"Revision": base} if isinstance(base, int) else base,
+                       "operations": []}}
 
 
 def main() -> int:
@@ -287,6 +290,10 @@ def main() -> int:
             proc.wait(timeout=5)
         except subprocess.TimeoutExpired:
             proc.kill()
+        if proc.stdout:
+            out = proc.stdout.read()
+            if out.strip():
+                print("== relay output ==\n" + out[-2000:])
 
     # Persistence under tenants/<tid>/collab/ and replay via `inspect`.
     check("journal persisted under tenants/<tid>/collab/", journal.is_file() and journal.stat().st_size > 0,
