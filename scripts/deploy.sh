@@ -11,7 +11,7 @@
 set -euo pipefail
 
 STACK_DIR=${STACK_DIR:-/opt/home-office}
-BACKUP_SCRIPT=${BACKUP_SCRIPT:-$(dirname "$0")/backup_stack.sh}
+BACKUP_SCRIPT=${BACKUP_SCRIPT:-$(dirname "$0")/nightly_backup.sh}
 ENV_FILE=$STACK_DIR/.env
 COMPOSE="docker compose --project-directory $STACK_DIR -f $STACK_DIR/docker-compose.yml"
 VERIFY_URL=${VERIFY_URL:-http://127.0.0.1:8080/api/method/ping}
@@ -34,7 +34,7 @@ echo "new image:      $image"
 
 if [ "$backup" != "--no-backup" ]; then
   note "backup"
-  STACK_DIR=$STACK_DIR bash "$BACKUP_SCRIPT" backup --offhost
+  bash "$BACKUP_SCRIPT"
 fi
 
 note "pull by digest"
