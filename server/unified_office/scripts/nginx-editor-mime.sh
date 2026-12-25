@@ -68,7 +68,8 @@ PY
 done
 
 echo "== verify =="
-BASE=https://office.hackabi.com/assets/suite/unified/opendoc
+# No tenant host is fixed here: the operator names the site being checked.
+BASE="${SITE_URL:?set SITE_URL}/assets/suite/unified/opendoc"
 BUILD=$(curl -sS --max-time 30 "$BASE/current.json" | sed -n 's/.*"build"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p')
 echo "   build: ${BUILD:-unknown}"
 curl -sSI --compressed --max-time 90 "$BASE/${BUILD:+$BUILD/}pkg/casual_doc_wasm_bg.wasm" \
