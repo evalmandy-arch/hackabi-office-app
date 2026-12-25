@@ -10,15 +10,7 @@ name: Build mobile APK
 on:
   push:
     branches: [ main ]
-    paths:
-      - 'mobile/**'
-      - 'app/keystore/**'
-      - '.github/workflows/mobile.yml'
   pull_request:
-    paths:
-      - 'mobile/**'
-      - 'app/keystore/**'
-      - '.github/workflows/mobile.yml'
   workflow_dispatch:
 
 permissions:
