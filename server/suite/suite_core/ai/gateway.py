@@ -27,11 +27,17 @@ DEFAULTS = {
 }
 
 _BYOK_BASES = {
-	"newapi": "http://suite-ai-1:3000/v1",
+	# Option B: the New API stack is decommissioned; BYOK "newapi" repoints at
+	# the Flow OpenAI-compat adapter when configured.
+	"newapi": "http://ho-flow-ai-adapter:4010/v1",
 	"openai": "https://api.openai.com/v1",
 	"anthropic": "https://api.anthropic.com/v1",
 	"google": "https://generativelanguage.googleapis.com/v1beta/openai",
 }
+
+# Flow's pinned model layer requires exact casing: lowercase "glm-4.7-flash"
+# silently stops emitting tool_calls.
+FLOW_MODEL = "GLM-4.7-Flash"
 
 
 def _settings_doc():
@@ -179,6 +185,8 @@ def complete(
 
 	source = "org"
 	chosen_model = model or cfg.get("model") or "suite-default"
+	if chosen_model.lower() == FLOW_MODEL.lower() and chosen_model != FLOW_MODEL:
+		frappe.throw(f"Model must be spelled exactly {FLOW_MODEL!r} for tool calling.", frappe.ValidationError)
 	payload = {
 		"model": chosen_model,
 		"messages": messages,
@@ -242,6 +250,54 @@ def complete(
 		"source": source,
 		"usage": data.get("usage") or {},
 	}
+
+
+def complete_stream(
+	messages: list[dict],
+	*,
+	workflow: str = "",
+	model: str = "",
+	max_tokens: int = 2048,
+	user: str = "",
+	doc: str = "",
+):
+	"""Stream OpenAI chat.completion.chunk SSE lines from the configured adapter.
+
+	Yields raw SSE lines (including the terminating `data: [DONE]`) so the
+	editor engines receive live typing from Flow's sessions without touching
+	their bundles.
+	"""
+	started = time.monotonic()
+	cfg = settings(include_secret=True)
+	if not cfg.get("enabled"):
+		frappe.throw("AI is not enabled for this site.", frappe.ValidationError)
+	key = cfg.get("gateway_key")
+	if not key:
+		frappe.throw("The AI gateway key is not configured.", frappe.ValidationError)
+	chosen_model = model or cfg.get("model") or FLOW_MODEL
+	if chosen_model.lower() == FLOW_MODEL.lower() and chosen_model != FLOW_MODEL:
+		frappe.throw(f"Model must be spelled exactly {FLOW_MODEL!r} for tool calling.", frappe.ValidationError)
+	payload = {
+		"model": chosen_model,
+		"messages": messages,
+		"max_tokens": max_tokens,
+		"stream": True,
+		"tenant_id": frappe.local.site,
+		"user": user or frappe.session.user,
+		"doc": doc or workflow,
+	}
+	headers = {"Authorization": "Bearer " + key, "Content-Type": "application/json"}
+	with requests.post(
+		f"{cfg['gateway_url'].rstrip('/')}/v1/chat/completions",
+		headers=headers, json=payload, timeout=90, stream=True,
+	) as response:
+		if response.status_code != 200:
+			_log(user, workflow, chosen_model, "org", "Failed", started, error=str(response.status_code))
+			frappe.throw(f"The AI provider answered {response.status_code}: {(response.text or '')[:200]}")
+		for line in response.iter_lines(decode_unicode=True):
+			if line:
+				yield line
+	_log(user, workflow, chosen_model, "org", "Success", started)
 
 
 def mcp_tools() -> list[dict]:
