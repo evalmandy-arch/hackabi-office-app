@@ -43,6 +43,9 @@ server/Dockerfile           # comment quoting the legacy About-line assertion
 .github/workflows/android.yml       # legacy shell artifact names only
 .github/workflows/container.yml  # CI smoke uses loopback against ephemeral services
 .github/workflows/spa.yml    # hosts-file rule and the injected host for the lint negative control
+flow_ai_adapter/             # adapter talks to the host-bench Flow daemon on loopback
+.github/workflows/flow-ai-adapter.yml  # CI harness binds loopback fake Flow daemon
+tests/test_flow_ai_adapter.py  # CI harness uses loopback fake daemon
 
 # --- TEMPORARY ---
 scripts/standin/            # T0.7 test-only stand-in; replaced by real arm64 verification
