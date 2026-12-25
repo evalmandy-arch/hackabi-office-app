@@ -1278,3 +1278,55 @@ jobs:
           VERIFY_SERVICES: external
           GATE: oauth-two-site
         run: bash scripts/ci/tenant_verify.sh
+
+  changes:
+    name: changes
+    runs-on: ubuntu-latest
+    outputs:
+      server: ${{ steps.filter.outputs.server }}
+      mobile: ${{ steps.filter.outputs.mobile }}
+      frontend: ${{ steps.filter.outputs.frontend }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 0
+      - id: filter
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            # The PR's base commit is already in the full checkout; a shallow
+            # fetch of the branch name breaks the merge-base diff.
+            files=$(git diff --name-only "${{ github.event.pull_request.base.sha }}"...HEAD)
+          else
+            files=$(printf '%s\n' server mobile frontend scripts tests .github)
+          fi
+          printf '%s\n' "$files" | sed -n '1,40p'
+          emit() {
+            if printf '%s\n' "$files" | grep -qE "$2"; then
+              echo "$1=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "$1=false" >> "$GITHUB_OUTPUT"
+            fi
+          }
+          emit server '^(server|scripts|tests|\.github)/'
+          emit mobile '^mobile/'
+          emit frontend '^server/frontend/'
+
+
+  container-gate:
+    name: container-gate
+    if: always()
+    needs: [changes, frontend, build, release-verify, opencalendar-verify, tenant-verify, booking-verify, collab-verify, oauth_two_site]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Aggregate the gate results
+        shell: bash
+        run: |
+          echo '${{ toJSON(needs) }}' > needs.json
+          cat needs.json
+          if jq -e 'to_entries[] | select(.key != "changes") | select(.value.result == "failure" or .value.result == "cancelled")' needs.json > /dev/null; then
+            echo "a required gate failed"
+            exit 1
+          fi
+          echo "all gates passed or were skipped"
