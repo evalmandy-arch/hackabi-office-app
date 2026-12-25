@@ -110,28 +110,32 @@ jobs:
           registry: ghcr.io
           username: evalmandy-arch
           password: ${{ secrets.GHCR_TOKEN }}
-      - name: Pull hackabi-suite-collab by digest and extract opendoc-relay
+      - name: Pull collab/backend packages by digest and extract opendoc-relay
         shell: bash
         run: |
           set -euo pipefail
-          IMAGE=ghcr.io/evalmandy-arch/hackabi-suite-collab:latest
-          DIGEST=$(docker buildx imagetools inspect "$IMAGE" --format '{{.Manifest.Digest}}')
-          echo "collab image digest: $DIGEST"
-          docker pull "ghcr.io/evalmandy-arch/hackabi-suite-collab@$DIGEST"
-          cid=$(docker create "ghcr.io/evalmandy-arch/hackabi-suite-collab@$DIGEST")
           mkdir -p artifacts
-          docker run --rm --entrypoint sh "ghcr.io/evalmandy-arch/hackabi-suite-collab@$DIGEST" -c \
-            'find / -xdev \( -iname "*relay*" -o -iname "*opendoc*" \) 2>/dev/null' > artifacts/paths.txt || true
-          cat artifacts/paths.txt
-          for path in /usr/local/bin/opendoc-relay /opt/opendoc-share/opendoc-relay; do
-            if docker cp "$cid:$path" artifacts/opendoc-relay 2>/dev/null; then
-              echo "found $path"
-              sha256sum artifacts/opendoc-relay | tee artifacts/checksums.txt
-              file artifacts/opendoc-relay || true
-              break
-            fi
+          for pkg in hackabi-suite-collab hackabi-suite-backend; do
+            IMAGE="ghcr.io/evalmandy-arch/$pkg:latest"
+            DIGEST=$(docker buildx imagetools inspect "$IMAGE" --format '{{.Manifest.Digest}}')
+            echo "$pkg image digest: $DIGEST"
+            docker pull "ghcr.io/evalmandy-arch/$pkg@$DIGEST"
+            cid=$(docker create "ghcr.io/evalmandy-arch/$pkg@$DIGEST")
+            docker run --rm --entrypoint sh "ghcr.io/evalmandy-arch/$pkg@$DIGEST" -c \
+              'find / -xdev -type f 2>/dev/null' > "artifacts/${pkg}-files.txt" || true
+            echo "== $pkg relay/opendoc candidates"
+            grep -Ei '(relay|opendoc|share)' "artifacts/${pkg}-files.txt" | head -80 || true
+            while IFS= read -r path; do
+              [ -n "$path" ] || continue
+              safe=$(echo "$path" | tr '/ ' '__')
+              if docker cp "$cid:$path" "artifacts/${pkg}__$safe" 2>/dev/null; then
+                sha256sum "artifacts/${pkg}__$safe" | tee -a artifacts/checksums.txt
+                cp "artifacts/${pkg}__$safe" artifacts/opendoc-relay
+                break 2
+              fi
+            done < <(grep -Ei '/(opendoc-relay|[^/]*relay[^/]*)$' "artifacts/${pkg}-files.txt" | head -20)
+            docker rm -f "$cid" >/dev/null
           done
-          docker rm -f "$cid" >/dev/null
           test -f artifacts/opendoc-relay || { echo "NO RELAY BINARY FOUND"; exit 1; }
       - name: Upload relay binary
         uses: actions/upload-artifact@v4
