@@ -25,6 +25,14 @@ class User(dict):
 def _install_frappe_stub(users: dict[str, dict]) -> types.ModuleType:
     frappe = types.ModuleType("frappe")
     frappe.local = types.SimpleNamespace(response={})
+    # SecretSource reads site config; the tests provide the state secret.
+    frappe.conf = {"oauth_state_secret": "test-state-secret"}
+    frappe.ValidationError = type("ValidationError", (Exception,), {})
+
+    def throw(message, exc=None):
+        raise (exc or Exception)(message)
+
+    frappe.throw = throw
 
     def get_value(doctype, filters, fields=None, as_dict=False):
         user = users.get(filters)
@@ -107,6 +115,49 @@ class UserInfoClaimsTest(unittest.TestCase):
         response = self.run_claims({})
         self.assertNotIn("sub", response)
         self.assertNotIn("email_verified", response)
+
+    def test_oauth_state_is_bound_to_its_domain(self):
+        state = self.oauth.oauth_state("a.localtest.me", now=1000)
+        self.assertTrue(self.oauth.verify_oauth_state(state, "a.localtest.me", now=1001))
+        # A flow started on tenant A cannot complete on tenant B.
+        self.assertFalse(self.oauth.verify_oauth_state(state, "b.localtest.me", now=1001))
+
+    def test_expired_oauth_state_is_rejected(self):
+        state = self.oauth.oauth_state("a.localtest.me", now=1000)
+        self.assertFalse(
+            self.oauth.verify_oauth_state(state, "a.localtest.me", now=1000 + self.oauth.STATE_TTL_SECONDS + 1)
+        )
+
+    def test_tampered_oauth_state_is_rejected(self):
+        state = self.oauth.oauth_state("a.localtest.me", now=1000)
+        body, signature = state.split(".", 1)
+        forged = body[:-2] + ("AA" if body[-2:] != "AA" else "BB")
+        self.assertFalse(self.oauth.verify_oauth_state(f"{forged}.{signature}", "a.localtest.me", now=1001))
+        self.assertFalse(self.oauth.verify_oauth_state("not-a-state", "a.localtest.me", now=1001))
+
+    def test_oauth_state_fails_closed_without_a_secret(self):
+        saved = self.frappe.conf.pop("oauth_state_secret")
+        try:
+            with self.assertRaises(self.frappe.ValidationError):
+                self.oauth.oauth_state("a.localtest.me", now=1000)
+        finally:
+            self.frappe.conf["oauth_state_secret"] = saved
+
+    def test_raven_redirect_is_off_by_default(self):
+        self.assertEqual(
+            self.oauth.allowed_redirect_uris(["https://a.localtest.me/cb", "raven.thecommit.company://oauth"]),
+            ["https://a.localtest.me/cb"],
+        )
+
+    def test_raven_redirect_needs_the_explicit_flag(self):
+        self.frappe.conf["allow_raven_redirect"] = 1
+        try:
+            self.assertEqual(
+                self.oauth.allowed_redirect_uris(["raven.thecommit.company://oauth"]),
+                ["raven.thecommit.company://oauth"],
+            )
+        finally:
+            self.frappe.conf.pop("allow_raven_redirect", None)
 
     def test_hook_is_registered_not_core_patched(self):
         hooks = (REPO / "server" / "ho_tenant" / "ho_tenant" / "hooks.py").read_text(encoding="utf-8")
