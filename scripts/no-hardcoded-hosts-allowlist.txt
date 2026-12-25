@@ -44,6 +44,7 @@ server/Dockerfile           # comment quoting the legacy About-line assertion
 .github/workflows/android.yml       # legacy shell artifact names only
 .github/workflows/container.yml  # CI smoke uses loopback against ephemeral services
 .github/workflows/spa.yml    # hosts-file rule and the injected host for the lint negative control
+.github/workflows/phase1-arm64-integration.yml  # CI harness binds ephemeral loopback cell
 phase1/                      # dev-only control plane/cell agent loopback defaults; production origins come from the registry
 
 # --- TEMPORARY ---
