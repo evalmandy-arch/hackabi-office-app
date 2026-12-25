@@ -40,6 +40,18 @@ def check(name: str, ok: bool, detail: str = "") -> None:
         sys.exit(1)
 
 
+def recv_until(ws: WS, key: str, timeout: float = 5.0) -> dict:
+    """Read frames until the expected server message type arrives."""
+    deadline = time.time() + timeout
+    seen = []
+    while time.time() < deadline:
+        msg = ws.recv_frame(max(0.2, deadline - time.time()))
+        if key in msg:
+            return msg
+        seen.append(msg)
+    raise AssertionError(f"no {key} frame; saw {seen}")
+
+
 def b64u(raw: bytes) -> str:
     return base64.urlsafe_b64encode(raw).rstrip(b"=").decode()
 
@@ -192,9 +204,9 @@ def main() -> int:
         a = WS(port)
         b = WS(port)
         a.send_frame(join_frame("alice", tok_a))
-        welcome_a = a.recv_frame()
+        welcome_a = recv_until(a, "Welcome")
         b.send_frame(join_frame("bob", tok_b))
-        welcome_b = b.recv_frame()
+        welcome_b = recv_until(b, "Welcome")
         check("two granted clients get Welcome", "Welcome" in welcome_a and "Welcome" in welcome_b,
               f"A.client={welcome_a.get('Welcome', {}).get('client')} B.client={welcome_b.get('Welcome', {}).get('client')}")
         client_a = welcome_a["Welcome"]["client"]
@@ -202,15 +214,15 @@ def main() -> int:
 
         # Binary frames between two WebSocket clients.
         a.send_frame(submit_frame(client_a, 1))
-        ack = a.recv_frame()
-        applied_b = b.recv_frame()
+        ack = recv_until(a, "Ack")
+        applied_b = recv_until(b, "Apply")
         check("binary frame ordered and fanned out to second client",
               "Ack" in ack and "Apply" in applied_b,
               f"ack={ack} apply_arrival={applied_b.get('Apply')}")
 
         b.send_frame(submit_frame(client_b, 1))
-        ack_b = b.recv_frame()
-        applied_a = a.recv_frame()
+        ack_b = recv_until(b, "Ack")
+        applied_a = recv_until(a, "Apply")
         check("second client's binary frame reaches first client", "Ack" in ack_b and "Apply" in applied_a,
               f"ack={ack_b}")
 
@@ -218,18 +230,17 @@ def main() -> int:
         viewer = WS(port)
         tok_viewer = grant(sub="carol", role="viewer")
         viewer.send_frame(join_frame("carol", tok_viewer))
-        wv = viewer.recv_frame()
+        wv = recv_until(viewer, "Welcome")
         check("viewer gets Welcome", "Welcome" in wv, f"capabilities={wv.get('Welcome', {}).get('capabilities')}")
         viewer.send_frame(submit_frame(wv["Welcome"]["client"], 1))
-        refused = viewer.recv_frame()
-        check("read grant cannot write", "Refused" in refused and refused["Refused"].get("reason") == "ReadOnlyAccess",
-              str(refused))
+        refused = recv_until(viewer, "Refused")
+        check("read grant cannot write", refused["Refused"].get("reason") == "ReadOnlyAccess", str(refused))
 
         # Session guard on the live path: forged client id.
         a.send_frame(submit_frame(client_b, 2))
-        forged = a.recv_frame()
+        forged = recv_until(a, "Refused")
         check("session guard refuses forged client id",
-              "Refused" in forged and forged["Refused"].get("reason") == "NotAuthorised", str(forged))
+              forged["Refused"].get("reason") == "NotAuthorised", str(forged))
         # Session guard: submit before join.
         early = WS(port)
         early.send_frame(submit_frame(1, 1))
@@ -253,20 +264,18 @@ def main() -> int:
         for name, ws, token in cases:
             ident = "eve" if "subject mismatch" in name else "dave"
             ws.send_frame(join_frame(ident, token))
-            answer = ws.recv_frame()
-            if name == "viewer role accepted on join":
-                check(name, "Welcome" in answer, str(answer)[:160])
-            elif name == "audience array accepted":
+            expect = "Welcome" if name in ("viewer role accepted on join", "audience array accepted") else "Stopped"
+            answer = recv_until(ws, expect)
+            if expect == "Welcome":
                 check(name, "Welcome" in answer, str(answer)[:160])
             else:
-                check(name, "Stopped" in answer and answer["Stopped"].get("reason") == "NotAuthorised",
-                      str(answer)[:160])
+                check(name, answer["Stopped"].get("reason") == "NotAuthorised", str(answer)[:160])
             ws.close()
 
         # Tenant B refused: audience and key for tenant B cannot enter tenant A's room.
         b_ws = WS(port)
         b_ws.send_frame(join_frame("bob-b", grant(secret=key_b, sub="bob-b", aud="wss://tenant-b.test/collab/r1")))
-        b_answer = b_ws.recv_frame()
+        b_answer = recv_until(b_ws, "Stopped")
         check("tenant B refused on tenant A relay",
               "Stopped" in b_answer and b_answer["Stopped"].get("reason") == "NotAuthorised", str(b_answer))
         b_ws.close()
