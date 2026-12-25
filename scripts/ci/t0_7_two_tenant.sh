@@ -194,6 +194,8 @@ playwright_smoke() {
     cd "$ROOT/server/frontend" || exit 1
     HO_API_BASE=$BASE HO_SITE=$site HO_TENANT_ID=$tenant HO_SECRET=$secret HO_HOST=$host \
       HO_SITE_A=$SITE_A HO_SITE_B=$SITE_B HO_HOST_A=$HOST_A HO_HOST_B=$HOST_B \
+      HO_SECRET_A=$SECRET_A HO_SECRET_B=$SECRET_B \
+      HO_TENANT_A='t_07aaaaaaaaaa' HO_TENANT_B='t_07bbbbbbbbbb' \
       node ./node_modules/@playwright/test/cli.js test --config playwright.tenant.config.ts "$spec"
   )
 }
