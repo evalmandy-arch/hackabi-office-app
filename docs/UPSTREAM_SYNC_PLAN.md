@@ -53,24 +53,6 @@ then classifies them. The areas and their owners:
 A sync must be done area by area on a branch stacked on the tenant branches,
 with the patch series re-applied and the collab/tenant gates re-run.
 
-## First six commits to apply on the sync branch
-
-Against the latest release tag `v0.1.0`, these are **not** contained yet (checked
-with the GitHub compare API) and must be applied first, in this order:
-
-1. `77ed1f17` fix(security): rate-limit guest collab routes and restrict read-only endpoints (#1550)
-2. `4558d54e` fix(security): rate-limit draw and remaining editor routes (#1566)
-3. `d0a8b100` feat(composition): site-wide security headers (#1574)
-4. `9a7d97ab` fix: register the OAuth client again when this site's address changes
-5. `bd4733ed` fix(sheets): one Escape closes the More tools and Borders panels
-6. `c56d805b` test: paste base64 past a ModSecurity-size proxy
-
-`9a7d97ab` is **reconciled on the sync branch, not in T0.5**: it changes
-`suite/suite_core/frappe_account/oauth.py` and the Frappe Account Settings
-DocType, while T0.5's `ho_tenant.oauth_clients.ensure_oauth_client()` owns the
-per-site client. The sync branch applies the upstream fix and then extends it
-with the tenant domain list.
-
 ## Security fixes (separate list)
 
 Tracked separately from features so a security fix is never buried in a sync:
@@ -83,3 +65,5 @@ Tracked separately from features so a security fix is never buried in a sync:
 
 Each sync records the advisory IDs fixed, and any advisory left open with the
 reason.
+
+- 2026-12-23T06:22:39Z: docs-only change, to prove the verify gates are skipped while the gate stays green.
