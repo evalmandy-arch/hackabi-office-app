@@ -46,12 +46,17 @@ jobs:
           IMAGE="ghcr.io/evalmandy-arch/hackabi-office-backend@$DIGEST"
           mkdir -p artifacts
           cid=$(docker create "$IMAGE")
-          echo "== opendoc/relay paths (first 200)"
-          docker export "$cid" | tar -tf - | grep -Ei '(opendoc|relay|collab)' | head -200 | tee artifacts/paths.txt
+          echo "== opendoc/relay paths"
+          docker run --rm --entrypoint sh "$IMAGE" -c \
+            'find / -xdev \( -iname "*opendoc*" -o -iname "*relay*" -o -iname "*collab*" \) 2>/dev/null' \
+            > artifacts/paths.txt || true
+          wc -l artifacts/paths.txt
+          grep -Ei '(relay|collab)' artifacts/paths.txt | head -80 || true
           echo "== executable candidates"
           docker run --rm --entrypoint sh "$IMAGE" -c \
-            'find / -xdev \( -iname "*opendoc*" -o -iname "*relay*" -o -iname "*collab*" \) -type f -perm -u+x 2>/dev/null | head -100' \
-            | tee artifacts/executables.txt
+            'find / -xdev \( -iname "*opendoc*" -o -iname "*relay*" -o -iname "*collab*" \) -type f -perm -u+x 2>/dev/null' \
+            > artifacts/executables.txt || true
+          cat artifacts/executables.txt
           while IFS= read -r path; do
             [ -n "$path" ] || continue
             safe=$(echo "$path" | tr '/ ' '__')
