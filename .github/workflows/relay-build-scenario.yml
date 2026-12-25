@@ -76,16 +76,16 @@ jobs:
           set -euo pipefail
           cd /tmp/opendoc
           RUSTUP_TOOLCHAIN=1.96.0 cargo build --locked --release --package opendoc-relay --bin opendoc-relay
-          mkdir -p "$PWD/relay-artifacts"
-          cp target/release/opendoc-relay "$PWD/relay-artifacts/opendoc-relay"
-          cp LICENSE NOTICE "$PWD/relay-artifacts/"
-          sha256sum "$PWD/relay-artifacts/opendoc-relay" | tee "$PWD/relay-artifacts/SHA256SUMS"
+          mkdir -p "$GITHUB_WORKSPACE/relay-artifacts"
+          cp target/release/opendoc-relay "$GITHUB_WORKSPACE/relay-artifacts/opendoc-relay"
+          cp LICENSE NOTICE "$GITHUB_WORKSPACE/relay-artifacts/"
+          sha256sum "$GITHUB_WORKSPACE/relay-artifacts/opendoc-relay" | tee "$GITHUB_WORKSPACE/relay-artifacts/SHA256SUMS"
           {
             echo "recipe: git clone https://github.com/CasualOffice/opendoc.git @ 5ac261ceadbb0fa0bcbe729ce3c2e20721756949"
             echo "patches: server/unified_office/patches/opendoc/*.patch (37, applied in order)"
             echo "toolchain: rust 1.96.0 on ubuntu-24.04-arm (aarch64)"
             echo "build: cargo build --locked --release --package opendoc-relay --bin opendoc-relay"
-          } | tee "$PWD/relay-artifacts/RECIPE.txt"
+          } | tee "$GITHUB_WORKSPACE/relay-artifacts/RECIPE.txt"
 
       - name: (4) Real two-client scenario and grant contract measurement
         shell: bash
