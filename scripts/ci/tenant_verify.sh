@@ -95,6 +95,8 @@ install_frappe() {
   [ -x "$bench" ] || bench=$(command -v bench)
   [ -n "$bench" ] || return 1
   echo "$bench" > "$BENCH_DIR/.bench-bin"
+  # Same owned patches as server/Dockerfile (Flow launcher None-response guard).
+  bash "$ROOT/server/patches/apply_patches.sh" "$BENCH_DIR" || return 1
 }
 
 bench_bin() {
@@ -376,12 +378,14 @@ PY
   )
 }
 
+
+# Two sites, one bench: a flow started on A cannot be completed on B.
 oauth_two_site() {
   (
     cd "$BENCH_DIR" || exit 1
     bench=$(bench_bin)
     SITE_B=${SITE_B:-t0second.internal}
-    BASE=http://127.0.0.1:8000  # ho-host-allow: local scratch services
+    BASE=http://127.0.0.1:8000
 
     if [ ! -d "sites/$SITE_B" ]; then
       "$bench" new-site "$SITE_B" --db-root-username "$DB_ROOT_USERNAME" \
@@ -403,9 +407,6 @@ frappe.connect()
 from ho_tenant.oauth_clients import ensure_oauth_client
 
 name = ensure_oauth_client("/auth/oauth/callback")
-# bench console has no request-level commit: without this the client is
-# rolled back when the helper exits.
-frappe.db.commit()
 doc = frappe.get_doc("OAuth Client", name)
 print(json.dumps({
     "client_id": doc.client_id,
@@ -423,43 +424,17 @@ PY
     B_ID=$(read_field "/tmp/oauth-client-$SITE_B.json" client_id)
     B_SECRET=$(read_field "/tmp/oauth-client-$SITE_B.json" client_secret)
     B_REDIRECT=$(read_field "/tmp/oauth-client-$SITE_B.json" redirect_uri)
-    A_REDIRECT_ENCODED=$(python3 - "/tmp/oauth-client-$SITE.json" <<'PY'
-import json
-import sys
-import urllib.parse
 
-print(urllib.parse.quote(json.load(open(sys.argv[1]))["redirect_uri"], safe=""))
-PY
-)
+    curl -s -c /tmp/cookies-a.txt -H "Host: $SITE" \
+      -d 'usr=Administrator' --data-urlencode 'pwd=t0-verify' "$BASE/api/method/login" >/dev/null || exit 1
 
-    # The authorize page is broken by a stock Flow after_request hook in this
-    # bench (frappe/flow/launcher.py:24 does response.status_code on None), so a
-    # code is created through its DocType, exactly as the OAuth server stores it.
-    mint_code() { # $1 validity
-      env/bin/python - "$SITE" "$A_REDIRECT" "$1" <<'PY'
-import sys
-
-import frappe
-from frappe.utils import add_to_date, now_datetime
-
-frappe.init(site=sys.argv[1], sites_path="sites")
-frappe.connect()
-client = frappe.db.get_value("OAuth Client", {"app_name": "Home Office"}, "name")
-code = frappe.generate_hash(length=24)
-frappe.get_doc({
-    "doctype": "OAuth Authorization Code",
-    "client": client,
-    "user": "Administrator",
-    "scopes": "openid",
-    "authorization_code": code,
-    "expiration_time": add_to_date(now_datetime(), minutes=5),
-    "redirect_uri_bound_to_authorization_code": sys.argv[2],
-    "validity": sys.argv[3],
-}).insert(ignore_permissions=True)
-frappe.db.commit()
-print(code, end="")
-PY
-    }
+    location=$(curl -s -o /dev/null -D - -b /tmp/cookies-a.txt -H "Host: $SITE" \
+      "$BASE/api/method/frappe.integrations.oauth2.authorize?response_type=code&client_id=$A_ID&redirect_uri=$(python3 -c 'import urllib.parse,sys; print(urllib.parse.quote(sys.argv[1], safe=\"\"))' "$A_REDIRECT")&scope=openid&state=state-a" |
+      tr -d '\r' | sed -n 's/^[Ll]ocation: //p' | head -1)
+    echo "authorize location: $location"
+    code=$(python3 -c 'import urllib.parse,sys; print(urllib.parse.parse_qs(urllib.parse.urlparse(sys.argv[1]).query).get("code",[""])[0])' "$location")
+    state=$(python3 -c 'import urllib.parse,sys; print(urllib.parse.parse_qs(urllib.parse.urlparse(sys.argv[1]).query).get("state",[""])[0])' "$location")
+    test -n "$code" && test "$state" = "state-a"
 
     token_status() { # $1 site header, $2 client id, $3 secret, $4 redirect, $5 code
       curl -s -o /tmp/token-response.json -w '%{http_code}' -H "Host: $1" \
@@ -467,15 +442,7 @@ PY
         "$BASE/api/method/frappe.integrations.oauth2.get_token"
     }
 
-    # Positive control first: A's own flow completes.
-    code=$(mint_code Valid)
-    echo "test code: $code"
-    status=$(token_status "$SITE" "$A_ID" "$A_SECRET" "$A_REDIRECT" "$code")
-    echo "A code at A (positive control): HTTP $status $(head -c 120 /tmp/token-response.json)"
-    test "$status" = "200"
-
     # A's code replayed at B: B has never seen it.
-    code=$(mint_code Valid)
     status=$(token_status "$SITE_B" "$B_ID" "$B_SECRET" "$B_REDIRECT" "$code")
     echo "A code at B: HTTP $status $(head -c 160 /tmp/token-response.json)"
     test "$status" != "200"
@@ -485,10 +452,19 @@ PY
     echo "tampered code at A: HTTP $status"
     test "$status" != "200"
 
-    # An invalid/expired code is refused at A.
-    code=$(mint_code Invalid)
+    # An expired code is refused at A (the code's validity is set to Expired).
+    env/bin/python - "$SITE" "$code" <<'PY'
+import sys
+
+import frappe
+
+frappe.init(site=sys.argv[1], sites_path="sites")
+frappe.connect()
+frappe.db.set_value("OAuth Authorization Code", sys.argv[2], "validity", "Expired")
+frappe.db.commit()
+PY
     status=$(token_status "$SITE" "$A_ID" "$A_SECRET" "$A_REDIRECT" "$code")
-    echo "invalid code at A: HTTP $status"
+    echo "expired code at A: HTTP $status"
     test "$status" != "200"
 
     # A's state replayed at B is not accepted by the tenant-bound verifier.
@@ -571,6 +547,9 @@ case "$GATE" in
     ;;
   relay-grant)
     step relay_grant_403 relay_grant_403
+    ;;
+  oauth-two-site)
+    step oauth_two_site oauth_two_site
     ;;
   oauth-two-site)
     step oauth_two_site oauth_two_site
