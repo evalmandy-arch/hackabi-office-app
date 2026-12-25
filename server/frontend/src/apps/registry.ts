@@ -17,6 +17,7 @@ import ravenLogo from '@/assets/app-logos/raven.svg'
 import settingsLogo from '@/assets/app-logos/settings.svg'
 import teamsLogo from '@/assets/app-logos/teams.svg'
 import formsLogo from '@/assets/app-logos/forms.svg'
+import { appEnabledByTenant } from '@/boot/tenantConfig'
 import { appUrl } from '@/utils/runtimeConfig'
 import sheetsLogo from '@/assets/app-logos/sheets.svg'
 import slidesLogo from '@/assets/app-logos/slides.svg'
@@ -106,7 +107,7 @@ export const SUITE_EXTERNAL_APPS: SuiteApp[] = [
     id: 'tymeslot',
     name: 'Booking',
     prefix: '/tymeslot',
-    href: appUrl('tymeslot', '/tymeslot/auth/oauth'),
+    href: appUrl('booking', appUrl('tymeslot', '/tymeslot/auth/oauth')),
     logo: bookingLogo,
   },
     // Pinned upstream service, served by Traefik under a path on this site.
@@ -129,7 +130,12 @@ function appAccessible(appId: string): boolean {
   // The AI gateway dashboard is an admin tool, like Admin itself: it is never
   // advertised to other accounts even though the URL is on the same site.
   const adminOnly = appId === 'admin' || appId === 'ai'
-  return appEnabled(appId) && (!adminOnly || isDeskAdmin.value)
+  return (
+    appEnabled(appId) &&
+    // The tenant's plan/entitlements (public_config) hide apps it does not buy.
+    appEnabledByTenant(appId) &&
+    (!adminOnly || isDeskAdmin.value)
+  )
 }
 
 /**
