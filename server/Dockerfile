@@ -50,6 +50,12 @@ RUN /home/frappe/frappe-bench/env/bin/python -c \
       > /etc/home-office-image-versions.txt \
  && cat /etc/home-office-image-versions.txt
 
+# Apply owned source patches (Flow launcher None-response guard). The same
+# script runs in the CI bench so image and CI never diverge (B amendment).
+COPY --chown=root:0 patches/apply_patches.sh patches/patch_flow_launcher.py /tmp/
+RUN /tmp/apply_patches.sh /home/frappe/frappe-bench \
+ && rm -f /tmp/apply_patches.sh /tmp/patch_flow_launcher.py
+
 COPY --chown=frappe:0 suite/ /home/frappe/frappe-bench/apps/suite/suite/
 
 # bench's raven install builds blurhash-python's C extension; gcc and libc6-dev

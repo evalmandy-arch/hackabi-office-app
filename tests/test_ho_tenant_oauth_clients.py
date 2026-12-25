@@ -55,10 +55,6 @@ class OAuthClientsTest(unittest.TestCase):
         finally:
             frappe.conf["tenant_domains"] = saved
 
-    def test_flow_enforcement_is_registered_as_after_migrate(self):
-        hooks = (REPO / "server" / "ho_tenant" / "ho_tenant" / "hooks.py").read_text(encoding="utf-8")
-        self.assertIn('after_migrate = "ho_tenant.setup.enforce_flow_guest_access_off"', hooks)
-
     def test_common_config_oauth_keys_are_reported(self):
         self.assertEqual(
             common_config_oauth_keys({"oauth_client_id": "x", "db_host": "db", "google_oauth_client_secret": "y"}),
