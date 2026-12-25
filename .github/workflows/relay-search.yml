@@ -1,0 +1,145 @@
+name: Relay binary search
+
+# One-hour time-boxed search (step 3 of the relay rule): on the native arm64
+# runner, pull the existing hackabi-office-backend image by digest, search its
+# filesystem for opendoc* and relay candidates, copy out any candidate binary
+# as an artifact, and compute its SHA-256.
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  relay-search-arm64:
+    name: relay-search-arm64
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: evalmandy-arch
+          password: ${{ secrets.GHCR_TOKEN }}
+
+      - name: Resolve digest and pull by digest
+        id: pull
+        shell: bash
+        run: |
+          set -euo pipefail
+          IMAGE=ghcr.io/evalmandy-arch/hackabi-office-backend:sha-3aff91d0c3a35ce2e84705ed2e726322ad0e2343
+          DIGEST=$(docker buildx imagetools inspect "$IMAGE" --format '{{.Manifest.Digest}}')
+          echo "image=$IMAGE digest=$DIGEST"
+          echo "digest=$DIGEST" >> "$GITHUB_OUTPUT"
+          docker pull "${IMAGE%%:*}@$DIGEST"
+
+      - name: Search filesystem for opendoc* and relay binaries
+        shell: bash
+        env:
+          DIGEST: ${{ steps.pull.outputs.digest }}
+        run: |
+          set -euo pipefail
+          IMAGE="ghcr.io/evalmandy-arch/hackabi-office-backend@$DIGEST"
+          mkdir -p artifacts
+          cid=$(docker create "$IMAGE")
+          echo "== opendoc/relay paths"
+          docker run --rm --entrypoint sh "$IMAGE" -c \
+            'find / -xdev \( -iname "*opendoc*" -o -iname "*relay*" -o -iname "*collab*" \) 2>/dev/null' \
+            > artifacts/paths.txt || true
+          wc -l artifacts/paths.txt
+          grep -Ei '(relay|collab)' artifacts/paths.txt | head -80 || true
+          echo "== executable candidates"
+          docker run --rm --entrypoint sh "$IMAGE" -c \
+            'find / -xdev \( -iname "*opendoc*" -o -iname "*relay*" -o -iname "*collab*" \) -type f -perm -u+x 2>/dev/null' \
+            > artifacts/executables.txt || true
+          cat artifacts/executables.txt
+          echo "== opendoc-share service tree"
+          docker cp "$cid:/home/frappe/frappe-bench/apps/unified_office/services/opendoc-share" artifacts/opendoc-share-dir || true
+          find artifacts/opendoc-share-dir -maxdepth 3 -type f -printf '%p %s\n' | head -100 | tee artifacts/opendoc-share-files.txt
+          echo "== ELF binaries >= 1MB in likely locations"
+          docker run --rm --entrypoint sh "$IMAGE" -c \
+            'find /usr/local/bin /opt /home/frappe/frappe-bench/apps/unified_office -type f -size +1M 2>/dev/null' \
+            | tee artifacts/large-files.txt
+          while IFS= read -r path; do
+            [ -n "$path" ] || continue
+            safe=$(echo "$path" | tr '/ ' '__')
+            docker cp "$cid:$path" "artifacts/$safe" 2>/dev/null || continue
+            if [ -f "artifacts/$safe" ]; then
+              sha256sum "artifacts/$safe" | tee -a artifacts/checksums.txt
+            fi
+          done < artifacts/executables.txt
+          docker rm -f "$cid" >/dev/null
+          echo "== checksums"
+          cat artifacts/checksums.txt 2>/dev/null || echo "no relay binary candidates found"
+
+      - name: List container packages for opendoc-share or similar
+        shell: bash
+        env:
+          GHCR_TOKEN: ${{ secrets.GHCR_TOKEN }}
+        run: |
+          set -euo pipefail
+          echo "== GHCR packages"
+          curl -fsSL -u "evalmandy-arch:$GHCR_TOKEN" "https://api.github.com/user/packages?package_type=container&per_page=100" \
+            | python3 -c 'import json,sys; d=json.load(sys.stdin); print("\n".join(f"{p[\"name\"]} ({p.get(\"package_type\")})" for p in d))' \
+            || echo "package listing unavailable (token scope)"
+          echo "== opendoc-share match"
+          curl -fsSL -u "evalmandy-arch:$GHCR_TOKEN" "https://api.github.com/user/packages?package_type=container&per_page=100" \
+            | python3 -c 'import json,sys; d=json.load(sys.stdin); print([p["name"] for p in d if "opendoc" in p["name"].lower() or "share" in p["name"].lower() or "relay" in p["name"].lower()])' \
+            || true
+
+      - name: Upload search artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: relay-search
+          retention-days: 7
+          path: artifacts/
+
+  relay-binary-collab:
+    name: relay-binary-collab
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: evalmandy-arch
+          password: ${{ secrets.GHCR_TOKEN }}
+      - name: Pull collab/backend packages by digest and extract opendoc-relay
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts
+          for pkg in hackabi-suite-collab hackabi-suite-backend; do
+            IMAGE="ghcr.io/evalmandy-arch/$pkg:latest"
+            DIGEST=$(docker buildx imagetools inspect "$IMAGE" --format '{{.Manifest.Digest}}')
+            echo "$pkg image digest: $DIGEST"
+            docker pull "ghcr.io/evalmandy-arch/$pkg@$DIGEST"
+            cid=$(docker create "ghcr.io/evalmandy-arch/$pkg@$DIGEST")
+            docker run --rm --entrypoint sh "ghcr.io/evalmandy-arch/$pkg@$DIGEST" -c \
+              'find / -xdev -type f 2>/dev/null' > "artifacts/${pkg}-files.txt" || true
+            echo "== $pkg relay/opendoc candidates"
+            grep -Ei '(relay|opendoc|share)' "artifacts/${pkg}-files.txt" | head -80 || true
+            while IFS= read -r path; do
+              [ -n "$path" ] || continue
+              safe=$(echo "$path" | tr '/ ' '__')
+              if docker cp "$cid:$path" "artifacts/${pkg}__$safe" 2>/dev/null; then
+                sha256sum "artifacts/${pkg}__$safe" | tee -a artifacts/checksums.txt
+                cp "artifacts/${pkg}__$safe" artifacts/opendoc-relay
+                break 2
+              fi
+            done < <(grep -Ei '/(opendoc-relay|[^/]*relay[^/]*)$' "artifacts/${pkg}-files.txt" | head -20)
+            docker rm -f "$cid" >/dev/null
+          done
+          test -f artifacts/opendoc-relay || { echo "NO RELAY BINARY FOUND"; exit 1; }
+      - name: Upload relay binary
+        uses: actions/upload-artifact@v4
+        with:
+          name: opendoc-relay
+          retention-days: 7
+          path: artifacts/
