@@ -13,7 +13,7 @@ const TENANT_A = process.env.HO_TENANT_A || 't_07aaaaaaaaaa'
 const TENANT_B = process.env.HO_TENANT_B || 't_07bbbbbbbbbb'
 const SECRET_A = process.env.HO_SECRET_A || 't0-7-secret-a'
 const SECRET_B = process.env.HO_SECRET_B || 't0-7-secret-b'
-let version = 100
+let version = Math.floor(Date.now() / 1000) + 10000
 
 async function applyBranding(site: string, tenant: string, secret: string, product_name: string, primary: string) {
   version += 1
