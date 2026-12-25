@@ -129,8 +129,10 @@ token = Fernet(key.encode()).encrypt(sys.argv[2].encode()).decode()
 print("DELETE FROM `__Auth` WHERE doctype='Email Account' AND name='CI-Planted-Secret';")
 print(f"INSERT INTO `__Auth` (doctype, name, fieldname, password, encrypted) VALUES ('Email Account', 'CI-Planted-Secret', 'password', '{token}', 1);")
 PY
-  mariadb "${db_args[@]}" "$SITE" < "$WORK/plant.sql"
-  echo "planted secret in $SITE.__Auth (name=$PLANTED_NAME)"
+  local dbname
+  dbname=$("$PYTHON" -c "import json;print(json.load(open('$BENCH_DIR/sites/$SITE/site_config.json'))['db_name'])")
+  mariadb "${db_args[@]}" "$dbname" < "$WORK/plant.sql" || return 1
+  echo "planted secret in $dbname.__Auth (name=$PLANTED_NAME)"
 }
 
 file_of() {
