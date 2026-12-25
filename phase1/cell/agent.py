@@ -1,28 +1,37 @@
 """Cell agent HTTP service: signed JSON API over HTTPS (or HTTP for local tests).
 
 The agent is the only component allowed to touch a cell. Every operation goes
-through the signed envelope and the allowlist; results are cached by
-idempotency_key for 24 h.
+through the signed envelope and the allowlist; successful results are cached
+for 24 h in SQLite by idempotency_key. The per-cell signing secret is resolved
+from a SecretStore ref (Vault/OpenBao in production) and is never logged.
 """
 from __future__ import annotations
 
 import json
-import time
-import uuid
+import ssl
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
 
 from .fake import FakeCellAgent
+from .persistence import IdempotencyCache
 from .protocol import Envelope, verify_request
-
-CACHE_TTL = 24 * 3600
+from .secrets import SecretStore, parse_ref
 
 
 class CellAgent:
-    def __init__(self, secret: str, backend: FakeCellAgent | None = None) -> None:
+    def __init__(self, secret: str | None = None, backend: FakeCellAgent | None = None,
+                 *, secret_store: SecretStore | None = None, secret_ref: str | None = None,
+                 cache_path: str = ":memory:") -> None:
+        if secret is None:
+            if secret_store is None or not secret_ref:
+                raise ValueError("provide secret or secret_store + secret_ref")
+            _, path, version = parse_ref(secret_ref)
+            secret = secret_store.get(secret_ref)
+            if not secret:
+                raise RuntimeError(f"empty cell secret at {path}#{version}")
         self.secret = secret
         self.backend = backend or FakeCellAgent()
-        self.cache: dict[str, tuple[float, dict[str, Any]]] = {}
+        self.cache = IdempotencyCache(cache_path)
 
     def handle(self, raw_body: bytes, signature: str | None, timestamp: str | None) -> tuple[int, dict[str, Any]]:
         try:
@@ -34,8 +43,8 @@ class CellAgent:
                             "error": {"code": code, "message": str(exc)}}
         key = payload["idempotency_key"]
         cached = self.cache.get(key)
-        if cached and time.time() - cached[0] < CACHE_TTL:
-            return 200, cached[1]
+        if cached:
+            return cached
         env = Envelope(
             request_id=payload["request_id"],
             tenant_id=payload["tenant_id"],
@@ -46,8 +55,10 @@ class CellAgent:
         )
         response = self.backend.call(env)
         if response["ok"]:
-            self.cache[key] = (time.time(), response)
-        status = 200 if response["ok"] else 502
+            status = 200
+            self.cache.put(key, status, response)
+        else:
+            status = 502
         return status, response
 
 
@@ -86,5 +97,11 @@ def make_handler(agent: CellAgent) -> type[BaseHTTPRequestHandler]:
     return Handler
 
 
-def serve(agent: CellAgent, host: str = "127.0.0.1", port: int = 8787) -> ThreadingHTTPServer:
-    return ThreadingHTTPServer((host, port), make_handler(agent))
+def serve(agent: CellAgent, host: str = "127.0.0.1", port: int = 8787,
+          *, certfile: str | None = None, keyfile: str | None = None) -> ThreadingHTTPServer:
+    srv = ThreadingHTTPServer((host, port), make_handler(agent))
+    if certfile and keyfile:
+        ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        ctx.load_cert_chain(certfile=certfile, keyfile=keyfile)
+        srv.socket = ctx.wrap_socket(srv.socket, server_side=True)
+    return srv
