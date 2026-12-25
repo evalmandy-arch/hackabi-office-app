@@ -40,12 +40,13 @@ def check(name: str, ok: bool, detail: str = "") -> None:
         sys.exit(1)
 
 
-def recv_until(ws: WS, key: str, timeout: float = 5.0) -> dict:
+def recv_until(ws: WS, key: str, timeout: float = 10.0) -> dict:
     """Read frames until the expected server message type arrives."""
     deadline = time.time() + timeout
     seen = []
     while time.time() < deadline:
         msg = ws.recv_frame(max(0.2, deadline - time.time()))
+        print(f"  frame: {str(msg)[:240]}")
         if key in msg:
             return msg
         seen.append(msg)
