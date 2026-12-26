@@ -1,0 +1,38 @@
+title = "Home Office gitleaks allowlist (verified non-live fixtures only)"
+
+# Any finding outside these verified fixture (path, rule) pairs fails CI.
+
+[[allowlists]]
+description = "CI harness curl calls using GitHub Actions secrets expressions or throwaway t0-verify credentials; no live token literals."
+ruleID = "curl-auth-header"
+paths = ['''^\.github/workflows/container\.yml$''']
+
+[[allowlists]]
+description = "Release-verify fixture payloads ('new_password': test value) used to exercise the archive/verify path."
+ruleID = "generic-api-key"
+paths = ['''^\.github/workflows/container\.yml$''']
+
+[[allowlists]]
+description = "Local scratch-site fixture password in the tenant verification harness."
+ruleID = "generic-api-key"
+paths = ['''^scripts/ci/tenant_verify\.sh$''']
+
+[[allowlists]]
+description = "Synthetic TOKEN constant used by the share service's redaction unit test."
+ruleID = "generic-api-key"
+paths = ['''^server/unified_office/share/test/redact\.test\.mjs$''']
+
+[[allowlists]]
+description = "Synthetic ghp_0123456789... string in sanitizeAgentPayload unit test input."
+ruleID = "github-pat"
+paths = ['''^server/frontend/src/ai/agent-core/tests/sanitize-payload\.test\.ts$''']
+
+[[allowlists]]
+description = "Synthetic AWS-shaped string in sanitizeAgentPayload unit test input."
+ruleID = "aws-access-token"
+paths = ['''^server/frontend/src/ai/agent-core/tests/sanitize-payload\.test\.ts$''']
+
+[[allowlists]]
+description = "Synthetic private-key-shaped string in sanitizeAgentPayload unit test input."
+ruleID = "private-key"
+paths = ['''^server/frontend/src/ai/agent-core/tests/sanitize-payload\.test\.ts$''']
