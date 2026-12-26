@@ -88,6 +88,25 @@ ENGINE_CACHE_LOCATION = """
 
 """
 
+# The host nginx terminates TLS and forwards every path (including /collab)
+# to 127.0.0.1:8080 with WebSocket upgrade. This stack nginx location mirrors
+# /socket.io and strips the /collab prefix before proxying to the relay service.
+COLLAB_LOCATION = """
+	location /collab {
+		proxy_http_version 1.1;
+		proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+		proxy_set_header X-Forwarded-Proto $proxy_x_forwarded_proto;
+		proxy_set_header Upgrade $http_upgrade;
+		proxy_set_header Connection "upgrade";
+		proxy_set_header X-Frappe-Site-Name $host;
+		proxy_set_header Origin $proxy_x_forwarded_proto://$host;
+		proxy_set_header Host $host;
+		rewrite ^/collab/?(.*)$ /$1 break;
+		proxy_pass http://opendoc-share:8100;
+		proxy_read_timeout 300s;
+	}
+"""
+
 def _drop_locations(text: str, contains: str) -> tuple[str, int]:
     """Remove every `location` block whose body mentions `contains`.
 
@@ -223,6 +242,16 @@ def patch_nginx() -> None:
         text = text.replace(anchor, ENGINE_CACHE_LOCATION + anchor, 1)
         changed = True
         print(f"nginx: added immutable caching and precompressed wasm for engine builds in {target}")
+
+    if "location /collab {" in text:
+        print(f"nginx: /collab relay route already present in {target}")
+    else:
+        anchor = "\tlocation /socket.io {"
+        if anchor not in text:
+            raise SystemExit(f"nginx: could not find the /socket.io location block in {target}")
+        text = text.replace(anchor, COLLAB_LOCATION + anchor, 1)
+        changed = True
+        print(f"nginx: added /collab WebSocket route with prefix stripping in {target}")
 
     text, stripped = strip_onlyoffice(text)
     if stripped:
