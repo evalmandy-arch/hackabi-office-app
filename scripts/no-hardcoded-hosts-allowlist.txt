@@ -45,6 +45,9 @@ server/Dockerfile           # comment quoting the legacy About-line assertion
 .github/workflows/android.yml       # legacy shell artifact names only
 .github/workflows/container.yml  # CI smoke uses loopback against ephemeral services
 .github/workflows/spa.yml    # hosts-file rule and the injected host for the lint negative control
+scripts/ci/relay_two_client.py  # CI relay harness uses loopback and synthetic .test audiences
+scripts/ci/relay_grant_chain.py  # CI issuer->relay chain harness uses loopback and synthetic .test audiences
+.github/workflows/relay-build-scenario.yml  # CI relay harness binds loopback
 
 # --- TEMPORARY ---
 scripts/standin/            # T0.7 test-only stand-in; replaced by real arm64 verification
