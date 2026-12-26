@@ -1,0 +1,196 @@
+# Home Office suite - dedicated stack for the new VPS (mandy2).
+#
+# Self-contained: its own MariaDB, two Redis instances and network, so it does
+# not touch the host's native MariaDB/Redis or any other Docker stack.
+# The application image is the published backend image, pinned by digest.
+#
+# Usage:
+#   cp .env.example .env   # fill in the secrets
+#   docker compose up -d
+#   docker compose run --rm office-init
+name: home-office
+
+x-app: &app
+  image: ${HO_IMAGE:?set HO_IMAGE to the digest-pinned backend image}
+  platform: linux/arm64
+  pull_policy: missing
+  networks: [suite_default]
+  volumes:
+    - suite_sites:/home/frappe/frappe-bench/sites
+
+services:
+  db:
+    image: mariadb:11.8
+    restart: unless-stopped
+    environment:
+      MARIADB_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:?set DB_ROOT_PASSWORD}
+    command: --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci
+    volumes: [db_data:/var/lib/mysql]
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks: [suite_default]
+
+  redis-cache:
+    image: redis:8.6-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes: [redis_cache_data:/data]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks: [suite_default]
+
+  redis-queue:
+    image: redis:8.6-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes: [redis_queue_data:/data]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks: [suite_default]
+
+  # Writes the bench-wide config once the services are healthy. Re-running is
+  # harmless: every set-config overwrites the same values.
+  office-configurator:
+    <<: *app
+    restart: "no"
+    entrypoint: [bash, -c]
+    command:
+      - |
+        ls -1 apps > sites/apps.txt
+        bench set-config -g db_host db
+        bench set-config -gp db_port 3306
+        bench set-config -g redis_cache redis://redis-cache:6379
+        bench set-config -g redis_queue redis://redis-queue:6379
+        bench set-config -g redis_socketio redis://redis-queue:6379
+        bench set-config -gp socketio_port 9000
+    depends_on:
+      db: { condition: service_healthy }
+      redis-cache: { condition: service_healthy }
+      redis-queue: { condition: service_healthy }
+
+  # Creates the site and installs the apps on the first run; a no-op after.
+  office-init:
+    <<: *app
+    restart: "no"
+    entrypoint: [bash, -c]
+    command:
+      - |
+        set -e
+        if [ ! -d "sites/${HO_SITE}" ]; then
+          bench new-site "${HO_SITE}" \
+            --db-root-password "${DB_ROOT_PASSWORD}" \
+            --admin-password "${HO_ADMIN_PASSWORD}" \
+            --mariadb-user-host-login-scope=% \
+            --install-app suite
+        fi
+        bench --site "${HO_SITE}" set-config host_name "${HO_SITE_URL}"
+        bench --site "${HO_SITE}" set-config tenant_id "${HO_TENANT_ID}"
+        bench --site "${HO_SITE}" set-config tenant_domains "${HO_TENANT_DOMAINS}"
+        bench --site "${HO_SITE}" set-config suite_primary_domain "${HO_PRIMARY_DOMAIN}"
+        bench --site "${HO_SITE}" set-config suite_booking_url "${HO_BOOKING_URL:-}"
+        bench --site "${HO_SITE}" set-config suite_calendar_url "${HO_SITE_URL}"
+        bench --site "${HO_SITE}" set-config collab_prefix /collab
+        bench --site "${HO_SITE}" set-config oauth_state_secret "${OAUTH_STATE_SECRET}"
+        bench --site "${HO_SITE}" set-config collab_signing_keys "${COLLAB_SIGNING_KEYS}"
+        bench --site "${HO_SITE}" set-config collab_signing_kid "${COLLAB_SIGNING_KID}"
+        bench --site "${HO_SITE}" set-config suite_webhook_secret "${SUITE_WEBHOOK_SECRET}"
+        bench --site "${HO_SITE}" migrate
+    env_file: [.env]
+    depends_on:
+      office-configurator: { condition: service_completed_successfully }
+
+  office-backend:
+    <<: *app
+    restart: unless-stopped
+    environment:
+      GUNICORN_THREADS: "4"
+      GUNICORN_TIMEOUT: "120"
+      GUNICORN_WORKERS: "2"
+    depends_on:
+      office-init: { condition: service_completed_successfully }
+
+  office-queue-long:
+    <<: *app
+    restart: unless-stopped
+    command: [bench, worker, --queue, "long,default,short"]
+    depends_on:
+      office-init: { condition: service_completed_successfully }
+
+  office-queue-short:
+    <<: *app
+    restart: unless-stopped
+    command: [bench, worker, --queue, "short,default"]
+    depends_on:
+      office-init: { condition: service_completed_successfully }
+
+  office-scheduler:
+    <<: *app
+    restart: unless-stopped
+    command: [bench, schedule]
+    depends_on:
+      office-init: { condition: service_completed_successfully }
+
+  office-websocket:
+    <<: *app
+    restart: unless-stopped
+    command: [node, /home/frappe/frappe-bench/apps/frappe/socketio.js]
+    depends_on:
+      office-init: { condition: service_completed_successfully }
+
+  office-frontend:
+    <<: *app
+    restart: unless-stopped
+    command: [nginx-entrypoint.sh]
+    environment:
+      BACKEND: office-backend:8000
+      CLIENT_MAX_BODY_SIZE: 50m
+      FRAPPE_SITE_NAME_HEADER: $$host
+      NGINX_LISTEN_PORT: "8080"
+      PROXY_READ_TIMEOUT: "120"
+      SOCKETIO: office-websocket:9000
+      UPSTREAM_REAL_IP_ADDRESS: 127.0.0.1
+      UPSTREAM_REAL_IP_HEADER: X-Forwarded-For
+      UPSTREAM_REAL_IP_RECURSIVE: "off"
+    ports:
+      - "${HO_HTTP_PORT:-8080}:8080"
+    depends_on:
+      office-backend: { condition: service_started }
+      office-websocket: { condition: service_started }
+
+  opendoc-share:
+    image: ghcr.io/evalmandy-arch/opendoc-share@sha256:7cce2927ae5f1ae6d62e2968a3fc5c9fa591d8f7d6f06cdbfedd2c54124fc045
+    platform: linux/arm64
+    restart: unless-stopped
+    environment:
+      TENANT_ID: ${HO_TENANT_ID}
+      SITE_URL: ${HO_SITE_URL}
+      SITE_NAME: ${HO_SITE}
+      RELAY_PUBLIC_KEY: ${GRANT_PUBLIC_KEY:?set GRANT_PUBLIC_KEY to the raw 32-byte Ed25519 public key}
+    volumes:
+      - opendoc_rooms:/var/lib/opendoc-rooms
+    networks: [suite_default]
+    # Host-level Traefik routes /collab to port 8100 on this container.
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.opendoc-collab.rule=Host(`${HO_PRIMARY_DOMAIN}`) && PathPrefix(`/collab`)"
+      - "traefik.http.routers.opendoc-collab.entrypoints=websecure"
+      - "traefik.http.services.opendoc-collab.loadbalancer.server.port=8100"
+
+networks:
+  suite_default:
+
+volumes:
+  suite_sites:
+  db_data:
+  redis_cache_data:
+  redis_queue_data:
+  opendoc_rooms:
