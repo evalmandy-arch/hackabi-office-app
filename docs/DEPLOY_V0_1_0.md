@@ -3,8 +3,8 @@
 Prerequisites:
 - All required gates green; tag `v0.1.0` published by the verified tag workflow
   (no `latest` in the deploy reference).
-- **Owner has replaced the GHCR token with a read-only token.** Do not pull any
-  image on the VPS until the owner confirms this.
+- Use the existing GHCR credentials already on the VPS (read-only where
+  possible, masked in logs); rotation is deferred by owner instruction.
 - PC holds `C:\Users\DELL\.config\home-office\backup-age.key` (age private key),
   the read-only SSH key `backup-readonly.key`, and
   `C:\Users\DELL\.ssh\migration_key` for authorized ops.
@@ -163,10 +163,10 @@ docker exec home-office-office-backend-1 bench --site office.internal migrate
 
 ## 7. Secrets in logs
 
-Rotate any other secret that appeared in logs (the owner is replacing the GHCR
-token with a read-only token; the admin password was rotated on 2026-12-25).
-Search `/var/log/home-office-backup.log`, `/tmp/*.log` and CI logs for tokens
-before declaring the deploy complete.
+Secret rotation is deferred until the project is complete (owner instruction).
+Use the existing GHCR credentials on the VPS without copying, printing or
+logging them; mask them in all logs. The `secret-scan` CI job reports findings
+(redacted) over the working tree and history without rotating anything.
 
 ## CI rehearsal
 
