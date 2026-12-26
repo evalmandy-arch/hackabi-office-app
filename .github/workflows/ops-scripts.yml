@@ -1,0 +1,79 @@
+name: Ops scripts
+
+# The backup/deploy scripts run against the live stack: a syntax or shellcheck
+# error must be caught before they do. The proof job seeds a scratch stack and
+# verifies a real encrypted restore with a planted secret.
+on:
+  pull_request:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ops-scripts-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ops-scripts-verify:
+    name: ops-scripts-verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Syntax check every ops script
+        shell: bash
+        run: |
+          set -euo pipefail
+          status=0
+          for script in scripts/*.sh scripts/ci/*.sh deploy/vps/*.sh; do
+            [ -f "$script" ] || continue
+            echo "== $script"
+            bash -n "$script" || status=1
+          done
+          exit $status
+
+      - name: Install shellcheck
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq shellcheck
+
+      - name: ShellCheck
+        shell: bash
+        run: |
+          set -euo pipefail
+          shellcheck -S warning scripts/backup_stack.sh scripts/deploy.sh \
+            scripts/nightly_backup.sh scripts/backup-pull-server.sh scripts/restore_proof.sh \
+            scripts/ci/backup_restore_verify.sh
+
+  ops-backup-verify:
+    name: ops-backup-verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    services:
+      mariadb:
+        image: mariadb:11.8
+        env:
+          MARIADB_ROOT_PASSWORD: t0-verify
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=10s --health-timeout=5s --health-retries=10
+      redis:
+        image: redis:8.6-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd="redis-cli ping" --health-interval=5s
+          --health-timeout=3s --health-retries=10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Install age and MariaDB client
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq age mariadb-client
+
+      - name: Backup and restore proof on seeded scratch stack
+        shell: bash
+        run: bash scripts/ci/backup_restore_verify.sh

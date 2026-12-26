@@ -35,6 +35,8 @@ scripts/check_no_hardcoded_hosts.py  # the gate itself names the hosts it reject
 scripts/ci/tenant_http_tests.py     # CI harness talks to the local bench and checks internal URLs are rejected
 scripts/ci/tenant_verify.sh         # CI harness uses loopback against ephemeral services
 scripts/ci/stub_relay.py            # CI stub relay binds loopback only
+scripts/ci/relay_two_client.py  # CI relay harness uses loopback and synthetic .test audiences
+scripts/ci/relay_grant_chain.py  # CI issuer->relay chain harness uses loopback and synthetic .test audiences
 scripts/ci/t0_7_two_tenant.sh       # CI two-tenant harness binds loopback and hosts-file entries
 scripts/no-hardcoded-hosts-allowlist.txt  # this file documents the reviewed exceptions
 server/frontend/vite.config.ts      # dev-only proxy target; production build has no host
@@ -45,9 +47,12 @@ server/Dockerfile           # comment quoting the legacy About-line assertion
 .github/workflows/android.yml       # legacy shell artifact names only
 .github/workflows/container.yml  # CI smoke uses loopback against ephemeral services
 .github/workflows/spa.yml    # hosts-file rule and the injected host for the lint negative control
-scripts/ci/relay_two_client.py  # CI relay harness uses loopback and synthetic .test audiences
-scripts/ci/relay_grant_chain.py  # CI issuer->relay chain harness uses loopback and synthetic .test audiences
-.github/workflows/relay-build-scenario.yml  # CI relay harness binds loopback
+scripts/ci/backup_restore_verify.sh  # CI harness binds loopback
+scripts/deploy.sh            # deploy harness verifies loopback ping on the stack
+scripts/verify_assets.sh      # operational verifier takes the tenant URL as a runtime argument
+scripts/ci/deploy_rehearsal.sh  # CI rehearsal uses loopback and synthetic tenant domain
+.github/workflows/deploy-rehearsal.yml  # CI rehearsal harness
+deploy/vps/docker-compose.yml  # nginx UPSTREAM_REAL_IP_ADDRESS loopback only
 
 # --- TEMPORARY ---
 scripts/standin/            # T0.7 test-only stand-in; replaced by real arm64 verification
@@ -59,4 +64,3 @@ scripts/bench/              # T1.8 legacy operational scripts; host records move
 server/suite/suite_core/scripts/provision_newapi.py  # T0.5 per-tenant OAuth provisioning
 .github/workflows/mobile.yml  # T0.6 legacy shell comments and release-body URL
 phase1/                      # dev-only control plane/cell agent loopback defaults; production origins come from the registry
-.github/workflows/phase1-arm64-integration.yml  # CI harness binds ephemeral loopback cell

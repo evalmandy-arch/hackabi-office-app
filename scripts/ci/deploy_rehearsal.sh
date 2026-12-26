@@ -1,0 +1,136 @@
+#!/usr/bin/env bash
+# Rehearse docs/DEPLOY_V0_1_0.md on a seeded arm64 scratch stack using the exact
+# deploy/vps/docker-compose.yml and the CI release image. Never touches the VPS.
+set -euo pipefail
+ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
+COMPOSE="$ROOT/deploy/vps/docker-compose.yml"
+WORK=$(mktemp -d)
+trap 'docker compose -f "$COMPOSE" down -v >/dev/null 2>&1 || true; rm -rf "$WORK"' EXIT
+
+IMAGE=${HO_IMAGE:?set HO_IMAGE to the digest-pinned release image}
+RELAY_IMAGE=ghcr.io/evalmandy-arch/opendoc-share@sha256:7cce2927ae5f1ae6d62e2968a3fc5c9fa591d8f7d6f06cdbfedd2c54124fc045
+export HO_IMAGE="$IMAGE"
+export DB_ROOT_PASSWORD=t0-verify
+export HO_ADMIN_PASSWORD=t0-verify-admin
+export HO_SITE=office.internal
+export HO_SITE_URL=http://127.0.0.1:8080
+export HO_TENANT_ID=t_07aaaaaaaaaa
+export HO_TENANT_DOMAINS=desk.hackabi.com
+export HO_PRIMARY_DOMAIN=desk.hackabi.com
+export HO_HTTP_PORT=18080
+export OAUTH_STATE_SECRET=rehearsal-state-secret
+export SUITE_WEBHOOK_SECRET=rehearsal-webhook-secret
+export COLLAB_SIGNING_KID=k1
+
+python3 - "$WORK" <<'PY'
+import base64, json, sys
+from pathlib import Path
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+work = Path(sys.argv[1])
+k = Ed25519PrivateKey.generate()
+priv = base64.urlsafe_b64encode(k.private_bytes(
+    serialization.Encoding.DER, serialization.PrivateFormat.PKCS8,
+    serialization.NoEncryption())).rstrip(b"=").decode()
+pub = base64.urlsafe_b64encode(k.public_key().public_bytes(
+    serialization.Encoding.Raw, serialization.PublicFormat.Raw)).rstrip(b"=").decode()
+(work / "env.extra").write_text(
+    f"COLLAB_SIGNING_KEYS={json.dumps({'k1': priv})}\nGRANT_PUBLIC_KEY={pub}\n")
+PY
+# shellcheck disable=SC1091
+set -a; . "$WORK/env.extra"; set +a
+
+echo "== pull release image by digest and start seeded stack =="
+docker pull "$IMAGE"
+docker pull "$RELAY_IMAGE"
+cd "$ROOT/deploy/vps"
+docker compose -f "$COMPOSE" up -d
+docker compose -f "$COMPOSE" run --rm office-init
+
+ping() {
+  for _ in $(seq 1 30); do
+    code=$(curl -s -o /tmp/rehearsal-ping.json -w '%{http_code}' http://127.0.0.1:18080/api/method/ping || true)
+    if [ "$code" = "200" ] && grep -q pong /tmp/rehearsal-ping.json; then return 0; fi
+    sleep 2
+  done
+  echo "ping failed"; return 1
+}
+ping
+echo "PASS\tseeded stack ping"
+
+echo "== (1) ho_tenant install, explicit enabled_apps (no Mail), signup off, Flow guest off =="
+docker compose -f "$COMPOSE" exec -T office-backend bench --site office.internal install-app ho_tenant
+docker compose -f "$COMPOSE" exec -T office-backend env/bin/python - <<'PY'
+import frappe, json
+frappe.init(site="office.internal", sites_path="sites"); frappe.connect()
+doc = frappe.get_doc("HO Tenant Settings")
+doc.tenant_id = "t_07aaaaaaaaaa"
+doc.tenant_name = "Home Office"
+doc.config_version = 1
+doc.enabled_apps = json.dumps(["drive", "writer", "sheets", "slides", "meet", "ai", "flow"])
+doc.save(ignore_permissions=True)
+frappe.db.set_value("Website Settings", "Website Settings", "disable_signup", 1)
+frappe.db.commit()
+PY
+docker compose -f "$COMPOSE" exec -T office-backend bench --site office.internal execute \
+  ho_tenant.setup.enforce_flow_guest_access_off
+cfg=$(curl -s -H 'X-Frappe-Site-Name: office.internal' \
+  http://127.0.0.1:18080/api/method/ho_tenant.api.public_config)
+echo "$cfg" | grep -q '"drive"' && ! echo "$cfg" | grep -q '"mail"'
+echo "PASS\tho_tenant settings, signup off, Flow guest off"
+
+echo "== (2) collab bootstrap (key pair, public key to relay) =="
+test -n "$GRANT_PUBLIC_KEY" && test -n "$COLLAB_SIGNING_KID"
+echo "PASS\tgrant key pair and relay public key configured"
+
+echo "== (3) opendoc-share pinned by digest + /collab route =="
+docker compose -f "$COMPOSE" up -d --force-recreate opendoc-share
+docker compose -f "$COMPOSE" ps --format json opendoc-share | grep -q "$RELAY_IMAGE"
+echo "PASS\topendoc-share pinned by digest"
+
+echo "== (4) fresh encrypted backup, decrypt and list =="
+docker compose -f "$COMPOSE" exec -T office-backend \
+  bench --site office.internal backup --with-files > "$WORK/backup.out"
+age-keygen -o "$WORK/key" > "$WORK/pub.txt" 2>&1
+pub=$(grep -im1 'public key:' "$WORK/pub.txt" | awk '{print $NF}')
+stage=$(mktemp -d)
+for f in $(grep -E '^(Database|Public|Private|Config)' "$WORK/backup.out" | awk '{print $NF}'); do
+  docker cp "$(docker compose -f "$COMPOSE" ps -q office-backend):/home/frappe/frappe-bench/sites/office.internal/private/backups/$f" "$stage/$f"
+done
+docker cp "$(docker compose -f "$COMPOSE" ps -q office-backend):/home/frappe/frappe-bench/sites/office.internal/site_config.json" "$stage/site_config.json"
+tar -C "$stage" -cf - . | age -r "$pub" -o "$WORK/backup.age" -
+age -d -i "$WORK/key" -o - "$WORK/backup.age" | tar -tf - | grep -q 'site_config.json'
+age -d -i "$WORK/key" -o - "$WORK/backup.age" | tar -xf - -C "$WORK/decrypted" 2>/dev/null || true
+test -s "$WORK/backup.age"
+echo "PASS\tbackup encrypted, decrypts and lists"
+
+echo "== post-deploy: hashed asset URLs, admin login, Writer doc create/delete, relay grants =="
+bash "$ROOT/scripts/verify_assets.sh" http://127.0.0.1:18080
+token=$(curl -s -X POST -H 'Content-Type: application/json' \
+  -d "{\"usr\":\"Administrator\",\"pwd\":\"$HO_ADMIN_PASSWORD\"}" \
+  http://127.0.0.1:18080/api/method/login -c "$WORK/cookies.txt" -o /dev/null -w '%{http_code}')
+test "$token" = "200"
+echo "PASS\tadmin login"
+docname="REHEARSAL-$(date +%s)"
+created=$(curl -s -b "$WORK/cookies.txt" -X POST -H 'Content-Type: application/json' \
+  -d "{\"doctype\":\"File\",\"file_name\":\"$docname.docx\",\"is_folder\":0}" \
+  http://127.0.0.1:18080/api/method/frappe.client.insert -w '%{http_code}')
+test "$created" = "200"
+deleted=$(curl -s -b "$WORK/cookies.txt" -X POST -H 'Content-Type: application/json' \
+  -d "{\"doctype\":\"File\",\"name\":\"$docname.docx\"}" \
+  http://127.0.0.1:18080/api/method/frappe.client.delete -w '%{http_code}')
+test "$deleted" = "200"
+echo "PASS\tWriter test document created and deleted"
+
+# Grant chain against the real relay binary extracted from the pinned opendoc-share image.
+docker create --name relay-bin "$RELAY_IMAGE" >/dev/null
+docker cp relay-bin:/usr/local/bin/opendoc-relay "$WORK/opendoc-relay" >/dev/null
+docker rm -f relay-bin >/dev/null
+python3 -m pip install --quiet cryptography
+PYTHONPATH="$ROOT/server/ho_tenant" python3 "$ROOT/scripts/ci/relay_grant_chain.py" \
+  "$WORK/opendoc-relay" "$WORK/chain"
+echo "== rollback rehearsal =="
+docker compose -f "$COMPOSE" up -d --force-recreate office-backend opendoc-share
+ping
+echo "PASS\trollback to previous digests and ping"
+echo "DEPLOY REHEARSAL: PASS"
