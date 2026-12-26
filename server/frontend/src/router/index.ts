@@ -23,6 +23,7 @@ import { routes as slidesRoutes } from '@/apps/slides/routes'
 import { routes as writerRoutes } from '@/apps/writer/routes'
 import { routes as pdfRoutes } from '@/apps/pdf/routes'
 import { hasServerBoot, useSessionStore } from '@/boot/session'
+import { tenantBranding } from '@/boot/tenantConfig'
 import APPLE_SPLASH_DEVICES from './pwa-splash-devices.json'
 
 declare module 'vue-router' {
@@ -297,7 +298,12 @@ export function setDocumentTitle(
   if (view && viewOf(view) === viewOf(from.matched.at(-1))) return
 
   if (to.meta.title) {
-    document.title = to.meta.title
+    // The tenant's product name replaces the default one in route titles
+    // ("Set up Home Office" -> "Set up <product>"). Navigation runs after
+    // loadTenantConfig(), so without this the route title would overwrite the
+    // branding applied at boot.
+    const product = tenantBranding.product_name
+    document.title = product ? to.meta.title.replace('Home Office', product) : to.meta.title
   }
 }
 

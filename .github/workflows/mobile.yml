@@ -117,6 +117,39 @@ jobs:
         working-directory: mobile
         run: npx cap sync android
 
+      # JUnit tests first: DiscoveryTest proves an entered origin is normalised
+      # and verified, and the build must not hide a failing test. The app has
+      # product flavors, so the office variant is the one to run.
+      - name: Unit tests (JUnit)
+        working-directory: mobile/android
+        run: ./gradlew testOfficeDebugUnitTest --no-daemon --stacktrace
+
+      - name: Unit test report
+        if: always()
+        working-directory: mobile/android
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import glob
+          import xml.etree.ElementTree as ET
+
+          total = failed = skipped = 0
+          discovery = []
+          for path in glob.glob('app/build/test-results/testOfficeDebugUnitTest/*.xml'):
+              root = ET.parse(path).getroot()
+              total += int(root.get('tests', 0))
+              failed += int(root.get('failures', 0)) + int(root.get('errors', 0))
+              skipped += int(root.get('skipped', 0))
+              for case in root.iter('testcase'):
+                  if 'DiscoveryTest' in (case.get('classname') or ''):
+                      discovery.append(case.get('name'))
+          print(f'tests={total} failed={failed} skipped={skipped}')
+          print(f'DiscoveryTest: {len(discovery)} methods')
+          for name in discovery:
+              print('  -', name)
+          raise SystemExit(1 if failed else 0)
+          PY
+
       - name: Build ${{ matrix.flavor }} release APK
         working-directory: mobile/android
         run: ./gradlew "${{ matrix.task }}" --no-daemon --stacktrace
@@ -193,7 +226,7 @@ jobs:
           retention-days: 90
 
       - name: Publish to android-latest
-        if: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'workflow_dispatch' }}
+        if: ${{ startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch' }}
         uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
         with:
           tag_name: android-latest
@@ -205,7 +238,7 @@ jobs:
       # Immutable companion tag: `android-latest` above is mutable by design
       # (the download page needs it), so any pinned consumer uses this one.
       - name: Publish immutable Android tag
-        if: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'workflow_dispatch' }}
+        if: ${{ startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch' }}
         uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
         with:
           tag_name: android-v${{ steps.verify.outputs.version_name }}-${{ steps.verify.outputs.version_code }}-sha-${{ github.sha }}
@@ -217,7 +250,7 @@ jobs:
       # `app-debug.apk` was the legacy shell's asset. Leaving it in the release
       # would let anyone with the release URL download the build these replace.
       - name: Retire the legacy asset
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && matrix.flavor == 'office'
+        if: (startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch') && matrix.flavor == 'office'
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release delete-asset android-latest app-debug.apk --yes || true

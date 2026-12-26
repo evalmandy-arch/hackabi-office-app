@@ -50,6 +50,12 @@ RUN /home/frappe/frappe-bench/env/bin/python -c \
       > /etc/home-office-image-versions.txt \
  && cat /etc/home-office-image-versions.txt
 
+# Apply owned source patches (Flow launcher None-response guard). The same
+# script runs in the CI bench so image and CI never diverge (B amendment).
+COPY --chown=root:0 patches/apply_patches.sh patches/patch_flow_launcher.py /tmp/
+RUN /tmp/apply_patches.sh /home/frappe/frappe-bench \
+ && rm -f /tmp/apply_patches.sh /tmp/patch_flow_launcher.py
+
 COPY --chown=frappe:0 suite/ /home/frappe/frappe-bench/apps/suite/suite/
 
 # bench's raven install builds blurhash-python's C extension; gcc and libc6-dev
@@ -64,9 +70,21 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
 USER frappe
 # Pin the app by commit SHA, not just a mutable branch name (apps.json is the
 # source of truth; keep this line in sync with it).
-RUN bench get-app https://github.com/frappe/raven --branch v3.2.0 --skip-assets \
+# Network flake guard (T0.3): the registry can time out mid-install. A long
+# yarn timeout plus bounded retries keeps one bad connection from failing the
+# whole image build.
+# `yarn` is not on PATH in this stage; yarn reads the timeout from the env.
+RUN YARN_NETWORK_TIMEOUT=600000 \
+ && for attempt in 1 2 3; do \
+      if bench get-app https://github.com/frappe/raven --branch v3.2.0 --skip-assets; then break; fi; \
+      echo "raven get-app failed (attempt $attempt), retrying"; sleep 15; \
+    done \
+ && test -d /home/frappe/frappe-bench/apps/raven \
  && git -C /home/frappe/frappe-bench/apps/raven checkout 5a5e4c48e477831d82943ba241e20cc9fb6ce578 \
- && bench build --app raven \
+ && for attempt in 1 2 3; do \
+      if bench build --app raven; then break; fi; \
+      echo "raven build failed (attempt $attempt), retrying"; sleep 15; \
+    done \
  && rm -rf /home/frappe/.cache/pip
 USER root
 RUN ln -sfn /home/frappe/frappe-bench/apps/raven/raven/public /home/frappe/frappe-bench/assets/raven
@@ -87,11 +105,28 @@ RUN mkdir -p /home/frappe/frappe-bench/apps/unified_office/unified_office/public
  && ln -sfn /home/frappe/frappe-bench/apps/unified_office/unified_office/public /home/frappe/frappe-bench/assets/unified_office \
  && /home/frappe/frappe-bench/env/bin/python -c "import unified_office; print('unified_office', unified_office.__version__)"
 
+# Tenant runtime app (T0.3): HO Tenant Settings, public/private config and the
+# signed apply_config endpoint. Same .pth install as unified_office above; it is
+# installed onto a site by adoption (T1.8), not by this image.
+COPY --chown=frappe:0 ho_tenant/ /home/frappe/frappe-bench/apps/ho_tenant/
+RUN SP=$(/home/frappe/frappe-bench/env/bin/python -c "import site; print(site.getsitepackages()[0])") \
+ && echo /home/frappe/frappe-bench/apps/ho_tenant > "$SP/ho_tenant.pth" \
+ && chown -R frappe:0 "$SP/ho_tenant.pth" \
+ && /home/frappe/frappe-bench/env/bin/python -c "import ho_tenant; print('ho_tenant', ho_tenant.__version__)"
+
 # Image-level branding and serving fixes: immutable caching for the hashed
 # bundles (the frontend container serves /assets itself) and the suite
 # stylesheet on the Teams SPA page. See image_setup.py.
 COPY image_setup.py /tmp/image_setup.py
 RUN /home/frappe/frappe-bench/env/bin/python /tmp/image_setup.py && rm -f /tmp/image_setup.py
+
+# Assets must match the code in this image (base Frappe + suite sources).
+# The frontend container serves its own /assets, so assets built only at
+# runtime would diverge from the manifest the site uses (broken CSS).
+USER frappe
+RUN --mount=type=cache,target=/home/frappe/.cache/yarn,sharing=locked,uid=1000,gid=0 \
+    bench build
+USER root
 
 # Fail the build instead of publishing a broken image.
 COPY check.py /tmp/check.py

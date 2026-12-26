@@ -1,0 +1,11 @@
+[project]
+name = "ho_tenant"
+version = "0.1.0"
+requires-python = ">=3.11"
+dependencies = ["frappe>=16,<18"]
+
+[tool.bench.frappe-dependencies]
+frappe = ">=16,<18"
+
+[tool.bench.modules]
+"Home Office Tenant" = "home_office_tenant"

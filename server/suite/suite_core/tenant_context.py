@@ -48,13 +48,28 @@ def allowed_origins() -> list[str]:
     return [f"https://{host}" for host in tenant_domains()]
 
 
+def oauth_redirect_uris(callback_path: str) -> list[str]:
+    """Redirect URIs for every domain this tenant is served on (T0.5).
+
+    An OAuth client belongs to a tenant, not to one host: when a domain is
+    added or made primary, its callback is already registered and no code or
+    config change is needed. ``callback_path`` is the client's callback route
+    (for example ``/auth/oauth/callback``).
+    """
+    scheme = urlparse(get_url()).scheme or "https"
+    path = "/" + callback_path.lstrip("/")
+    return [f"{scheme}://{host}{path}" for host in tenant_domains()]
+
+
 def runtime_config_json() -> str:
     """JSON for window.__HO_RUNTIME__, injected by the suite shell at boot."""
-    tymeslot_url = frappe.conf.get("suite_tymeslot_url") or ""
+    # Neutral key: `booking`. The old key remains readable for existing sites
+    # until adoption (T1.8) migrates it; it is never written back.
+    booking_url = frappe.conf.get("suite_booking_url") or frappe.conf.get("suite_tymeslot_url") or ""
     native_hosts = _hosts(frappe.conf.get("suite_native_app_hosts"))
     return json.dumps(
         {
-            "appUrls": {"tymeslot": tymeslot_url},
+            "appUrls": {"booking": booking_url},
             "nativeAppHosts": sorted(native_hosts),
             "tenantDomains": tenant_domains(),
             "primaryDomain": primary_domain(),
