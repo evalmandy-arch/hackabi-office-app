@@ -114,8 +114,10 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p share-build
-          cp "$GITHUB_WORKSPACE/server/unified_office/share/app.mjs" share-build/
-          cp "$GITHUB_WORKSPACE/server/unified_office/share/Dockerfile" share-build/
+          cp "$GITHUB_WORKSPACE/server/unified_office/share/Dockerfile" \
+             "$GITHUB_WORKSPACE/server/unified_office/share/app.mjs" \
+             "$GITHUB_WORKSPACE/server/unified_office/share/atomic.mjs" share-build/
+          cp -r "$GITHUB_WORKSPACE/server/unified_office/share/lib" share-build/lib
           cp "$GITHUB_WORKSPACE/relay-artifacts/opendoc-relay" share-build/opendoc-relay
           IMAGE=ghcr.io/evalmandy-arch/opendoc-share
           TAG="sha-${GITHUB_SHA}"
