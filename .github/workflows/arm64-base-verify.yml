@@ -1,0 +1,62 @@
+name: Real arm64 base verification
+
+# Builds and verifies the real arm64 base image on a native ubuntu-24.04-arm
+# runner (release blocker #2). Never runs on the live VPS.
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  arm64-base-verify:
+    name: arm64-base-verify
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: evalmandy-arch
+          password: ${{ secrets.GHCR_TOKEN }}
+
+      - name: Resolve pinned v3 base digest (arm64)
+        id: base
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = aarch64
+          DIGEST=$(docker buildx imagetools inspect ghcr.io/evalmandy-arch/hackabi-suite-base:v3 --format '{{.Manifest.Digest}}')
+          echo "v3 digest: $DIGEST"
+          echo "digest=$DIGEST" >> "$GITHUB_OUTPUT"
+          docker pull "ghcr.io/evalmandy-arch/hackabi-suite-base@$DIGEST"
+
+      - name: Build real arm64 base v4
+        shell: bash
+        env:
+          DIGEST: ${{ steps.base.outputs.digest }}
+        run: |
+          set -euo pipefail
+          docker build --platform linux/arm64 -f server/base-v4.Dockerfile \
+            --build-arg "BASE_IMAGE=ghcr.io/evalmandy-arch/hackabi-suite-base@$DIGEST" \
+            -t ho-base-v4:verify server
+
+      - name: Verify base v4 contents
+        shell: bash
+        run: |
+          set -euo pipefail
+          DIGEST=$(docker inspect --format '{{index .RepoDigests 0}}' ho-base-v4:verify || true)
+          echo "built digest: $DIGEST"
+          docker run --rm --entrypoint sh ho-base-v4:verify -c '
+            set -e
+            /home/frappe/frappe-bench/env/bin/python -c "import sys; print(sys.version); assert sys.version_info[:2] == (3, 14)"
+            grep -m1 "__version__" /home/frappe/frappe-bench/apps/frappe/frappe/__init__.py
+            grep -m1 "__version__" /home/frappe/frappe-bench/apps/frappe/frappe/__init__.py | grep -q "16.64.0"
+            node --version
+            test -f /home/frappe/frappe-bench/apps/suite/suite/public/frontend/index.html
+            echo "ARM64 BASE VERIFY OK"
+          '
