@@ -6,6 +6,7 @@ RUN useradd -r -u 10010 share && mkdir -p /var/lib/opendoc-rooms && chown -R sha
 WORKDIR /opt/opendoc-share
 COPY opendoc-relay /usr/local/bin/opendoc-relay
 COPY app.mjs atomic.mjs ./
+COPY lib ./lib
 RUN chown -R share:share /opt/opendoc-share && chmod 755 /usr/local/bin/opendoc-relay
 USER share
 VOLUME /var/lib/opendoc-rooms

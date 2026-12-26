@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Collaboration service for the OpenDoc engine on office.hackabi.com.
+// Collaboration service for the OpenDoc engine on a tenant's domain.
 //
 // The engine (client) is a pure CRDT over WebSocket; this service is the
 // other half: rooms, document storage and Frappe-authenticated grants.
@@ -20,18 +20,28 @@ import crypto from "node:crypto";
 import { execFileSync, spawn } from "node:child_process";
 import { createReadStream, mkdirSync, readFileSync, existsSync, rmSync, readdirSync, readFileSync as readFileSyncOnce } from "node:fs";
 import { atomicWrite } from "./atomic.mjs";
+import { redactError, redactGrant } from "./lib/redact.mjs";
 import http from "node:http";
 import net from "node:net";
 import { resolve } from "node:path";
+import { frappeHeaders, relayConfig, requireConfig } from "./lib/config.mjs";
+import { GrantError, GrantReplayCache, verifyGrant } from "./lib/grant.mjs";
+import { resolverFromConfig } from "./lib/keys.mjs";
+import { parseRoomId, roomDir } from "./lib/rooms.mjs";
+import { attachSessionWindow } from "./lib/session.mjs";
 
-const ROOMS = process.env.ROOMS_DIR || "/var/lib/opendoc-rooms";
+// Per-instance configuration (T0.4): no fixed host or site name.
+const CONFIG = requireConfig(relayConfig());
+const ROOMS = CONFIG.storageRoot;
 const PORT = Number(process.env.PORT || 8100);
-const FRAPPE_BASE = process.env.FRAPPE_BASE || "http://backend:8000";
-const SITE_NAME = process.env.SITE_NAME || "office.hackabi.com";
-const FRAPPE_HEADERS = { "X-Frappe-Site-Name": SITE_NAME };
-const PUBLIC_BASE = process.env.PUBLIC_BASE || "https://office.hackabi.com";
-const COLLAB_PREFIX = process.env.COLLAB_PREFIX || "/collab";
+const FRAPPE_BASE = CONFIG.frappeBase;
+const SITE_NAME = CONFIG.siteName;
+const FRAPPE_HEADERS = frappeHeaders(CONFIG);
+const PUBLIC_BASE = CONFIG.publicBase;
+const COLLAB_PREFIX = CONFIG.collabPrefix;
 const RELAY_BIN = process.env.RELAY_BIN || "/usr/local/bin/opendoc-relay";
+const KEY_RESOLVER = resolverFromConfig(CONFIG);
+const REPLAY = new GrantReplayCache();
 const MAX_BYTES = 32 * 1024 * 1024;
 const MAX_VERSIONS = 200;
 const MAX_PAGE = 50;
@@ -108,6 +118,44 @@ async function frappeAuth(cookie, fileId) {
 	return response.body.message;
 }
 
+/**
+ * Verify a suite-issued collaboration grant for one room.
+ * Returns the claims, or null when there is no grant to verify.
+ */
+async function verifyRoomGrant(token, roomId) {
+	if (!token) return null;
+	const claims = await verifyGrant(token, {
+		tenantId: CONFIG.tenantId,
+		keyResolver: KEY_RESOLVER,
+		clockSkewSeconds: CONFIG.clockSkewSeconds,
+		maxLifetimeSeconds: CONFIG.grantMaxLifetimeSeconds,
+	});
+	if (!REPLAY.claim(claims.jti, claims.exp)) throw new GrantError("replayed_grant");
+	// The grant names one document; the room must be that document.
+	const [doctype, ...rest] = String(claims.doc).split(":");
+	const expected = parseRoomId(roomId);
+	if (!expected || expected.tid !== claims.tid || expected.doctype !== doctype || expected.name !== rest.join(":")) {
+		throw new GrantError("room_mismatch");
+	}
+	return claims;
+}
+
+/** Suite grant for a cookie-authenticated user, minted by ho_tenant. */
+async function issueSuiteGrant(cookie, roomId, mode) {
+	const [doctype, ...rest] = roomId.split(":");
+	const response = await frappeJson(
+		"ho_tenant.collab.issue_grant",
+		cookie,
+		{
+			method: "POST",
+			headers: { "Content-Type": "application/json" },
+			body: JSON.stringify({ doctype, name: rest.join(":"), mode }),
+		},
+	);
+	if (response.status !== 200 || !response.body?.message) return null;
+	return response.body.message;
+}
+
 async function bytes(request) {
 	const chunks = [];
 	let total = 0;
@@ -130,6 +178,10 @@ function intentFor(cookie) {
 }
 
 function roomPath(roomId) {
+	// Tenant rooms: tenants/<tid>/collab/<doctype>/<name>. Link rooms created by
+	// the engines keep their opaque key and the legacy directory.
+	const parsed = parseRoomId(roomId);
+	if (parsed) return roomDir(ROOMS, parsed.tid, parsed.doctype, parsed.name);
 	return resolve(ROOMS, "rooms", roomId);
 }
 function journalPath(roomId) {
@@ -218,11 +270,11 @@ async function ensureRelay(roomId) {
 	// own model — anyone with the link edits while a member is in the room.
 	// Grant-controlled rooms keep the EdDSA ceremony.
 	const spawnArgs = isAnonRoom(roomId)
-		? ["serve", journalPath(roomId), `127.0.0.1:${port}`, "editor"]
-		: ["serve", journalPath(roomId), `127.0.0.1:${port}`, "granted", publicKeyB64Url, `${PUBLIC_BASE}${COLLAB_PREFIX}/rooms/${roomId}`];
+		? ["serve", journalPath(roomId), `127.0.0.1:${port}`, "editor"] // ho-host-allow: loopback to the local relay child
+		: ["serve", journalPath(roomId), `127.0.0.1:${port}`, "granted", publicKeyB64Url, `${PUBLIC_BASE}${COLLAB_PREFIX}/rooms/${roomId}`]; // ho-host-allow: loopback to the local relay child
 	const child = spawn(bin, spawnArgs, { stdio: ["ignore", "pipe", "pipe"] });
-	child.stdout.on("data", (data) => process.stdout.write(`relay[${roomId}] ${data}`));
-	child.stderr.on("data", (data) => process.stderr.write(`relay[${roomId}] ${data}`));
+	child.stdout.on("data", (data) => process.stdout.write(`relay[${roomId}] ${redactGrant(data)}`));
+	child.stderr.on("data", (data) => process.stderr.write(`relay[${roomId}] ${redactGrant(data)}`));
 	relayChildren.set(roomId, { child, port });
 	child.on("exit", () => relayChildren.delete(roomId));
 	await new Promise((done, reject) => {
@@ -250,7 +302,7 @@ function getFreePort() {
 	return new Promise((done, fail) => {
 		const listener = net.createServer();
 		listener.once("error", fail);
-		listener.listen(0, "127.0.0.1", () => {
+		listener.listen(0, "127.0.0.1", () => { // ho-host-allow: loopback to the local relay child
 			const port = listener.address().port;
 			listener.close(() => done(port));
 		});
@@ -259,13 +311,13 @@ function getFreePort() {
 
 function roomForFile(fileId) {
 	// mkdir acts as the room-existence marker.
-	const dir = resolve(ROOMS, "rooms", fileId);
+	const dir = resolve(roomPath(fileId));
 	if (!existsSync(dir)) return null;
 	return dir;
 }
 
 async function createRoom(fileId, seed) {
-	const dir = resolve(ROOMS, "rooms", fileId);
+	const dir = resolve(roomPath(fileId));
 	mkdirSync(dir, { recursive: true });
 	mkdirSync(resolve(dir, "versions"), { recursive: true });
 	const journal = resolve(dir, "journal");
@@ -285,20 +337,20 @@ async function createRoom(fileId, seed) {
 }
 
 function readRoomState(roomId) {
-	const dir = resolve(ROOMS, "rooms", roomId);
+	const dir = resolve(roomPath(roomId));
 	if (!existsSync(dir)) return null;
 	return dir;
 }
 
 function readSnapshot(roomId) {
-	const path = resolve(ROOMS, "rooms", roomId, "snapshot.json");
+	const path = resolve(roomPath(roomId), "snapshot.json");
 	if (!existsSync(path)) return null;
 	const raw = readFileSync(path);
 	return raw;
 }
 async function snapshotRevision(roomId) {
 	// Monotonic revision counter on disk; bump happens on publish.
-	const path = resolve(ROOMS, "rooms", roomId, "snapshot.revision");
+	const path = resolve(roomPath(roomId), "snapshot.revision");
 	try {
 		const raw = readFileSync(path, "utf8").trim();
 		const n = Number(raw);
@@ -313,7 +365,7 @@ async function startServer() {
 	const server = http.createServer(async (request, response) => {
 		try {
 			const cookie = request.headers.cookie || "";
-			const url = new URL(request.url, `http://${request.headers.host || "localhost"}`);
+			const url = new URL(request.url, `http://${request.headers.host || "localhost"}`); // ho-host-allow: URL parse fallback, never a connection target
 			const path = url.pathname;
 
 			if (path === "/healthz") {
@@ -370,13 +422,13 @@ async function startServer() {
 					const body = await bytes(request);
 					const parsed = JSON.parse(body.toString("utf8"));
 					if (parsed?.collabSnapshotVersion !== 1) throw new Error("malformed collab snapshot");
-					atomicWrite(resolve(ROOMS, "rooms", id, "snapshot.json"), body);
+					atomicWrite(resolve(roomPath(id), "snapshot.json"), body);
 					try {
-						const current = Number(readFileSync(resolve(ROOMS, "rooms", id, "snapshot.revision"), "utf8").trim());
+						const current = Number(readFileSync(resolve(roomPath(id), "snapshot.revision"), "utf8").trim());
 						const next = (Number.isFinite(current) ? current : 0) + 1;
-						atomicWrite(resolve(ROOMS, "rooms", id, "snapshot.revision"), String(next));
+						atomicWrite(resolve(roomPath(id), "snapshot.revision"), String(next));
 					} catch {
-						atomicWrite(resolve(ROOMS, "rooms", id, "snapshot.revision"), "1");
+						atomicWrite(resolve(roomPath(id), "snapshot.revision"), "1");
 					}
 					response.writeHead(204);
 					return response.end();
@@ -397,7 +449,7 @@ async function startServer() {
 					return sendBuffer(response, 200, readFileSync(p), { "Content-Type": "application/json" });
 				}
 				if (request.method === "GET") {
-					const list = readJsonSafe(resolve(ROOMS, "rooms", id, "versions.json"), []);
+					const list = readJsonSafe(resolve(roomPath(id), "versions.json"), []);
 					const MAX_PAGE_TIGHT = Math.min(MAX_PAGE, Number(url.searchParams.get("limit") || 25));
 					const before = url.searchParams.get("before");
 					const ordered = [...list].reverse();
@@ -412,12 +464,12 @@ async function startServer() {
 					const parsed = JSON.parse(body.toString("utf8"));
 					if (parsed?.collabSnapshotVersion !== 1) throw new Error("malformed collab snapshot");
 					const idv = crypto.randomUUID();
-					mkdirSync(resolve(ROOMS, "rooms", id, "versions"), { recursive: true });
-					atomicWrite(resolve(ROOMS, "rooms", id, "versions", `${idv}.json`), body);
-					const list = readJsonSafe(resolve(ROOMS, "rooms", id, "versions.json"), []);
+					mkdirSync(resolve(roomPath(id), "versions"), { recursive: true });
+					atomicWrite(resolve(roomPath(id), "versions", `${idv}.json`), body);
+					const list = readJsonSafe(resolve(roomPath(id), "versions.json"), []);
 					list.push({ id: idv, revision, createdAt: Date.now(), author: { id: auth.user, name: auth.full_name || auth.user }, name, bytes: undefined, kind: name ? "named" : "manual" });
 					if (list.length > MAX_VERSIONS) list.splice(0, list.length - MAX_VERSIONS);
-					atomicWrite(resolve(ROOMS, "rooms", id, "versions.json"), JSON.stringify(list));
+					atomicWrite(resolve(roomPath(id), "versions.json"), JSON.stringify(list));
 					return sendJson(response, 200, { id: idv, revision });
 				}
 				return sendJson(response, 405, { error: "method not allowed" });
@@ -446,16 +498,17 @@ async function startServer() {
 			if (grantMatch && request.method === "POST") {
 				const id = grantMatch[1];
 				const cookie = request.headers.cookie || "";
-				// Frappe's permission answer -> `grantFor` with sub/name/role/audience.
+				// Frappe decides access; the suite signs the short-lived grant.
 				const auth = await frappeAuth(cookie, id);
 				if (!auth) return sendJson(response, 403, { error: "no access to this file" });
-				const token = grantFor(id, auth, auth.role);
+				const token = await issueSuiteGrant(cookie, id, auth.can_edit ? "write" : "read");
+				if (!token) return sendJson(response, 403, { error: "no collaboration grant" });
 				return sendBuffer(response, 200, Buffer.from(token), { "Content-Type": "text/plain" });
 			}
 
 			sendJson(response, 404, { error: "not found" });
 		} catch (err) {
-			console.error("share error:", err);
+			console.error("share error:", redactError(err));
 			sendJson(response, 500, { error: "internal error" });
 		}
 	});
@@ -473,7 +526,7 @@ function countRooms() {
 	return readdirSync(dir).filter((n) => n !== "versions").length;
 }
 function versionPath(id, versionId) {
-	return resolve(ROOMS, "rooms", id, "versions", `${versionId}.json`);
+	return resolve(roomPath(id), "versions", `${versionId}.json`);
 }
 
 // ── Link-edit rooms (Sheets and Slides) ───────────────────────────
@@ -488,7 +541,7 @@ function versionPath(id, versionId) {
 const ANON_KEY = /^[A-Za-z0-9-]{8,64}$/;
 
 function anonMarkerPath(roomId) {
-	return resolve(ROOMS, "rooms", roomId, "anon");
+	return resolve(roomPath(roomId), "anon");
 }
 
 function isAnonRoom(roomId) {
@@ -515,7 +568,7 @@ function countAnonRooms() {
 
 async function createAnonRoom(roomId) {
 	if (!ANON_KEY.test(roomId)) throw new Error("malformed room key");
-	const dir = resolve(ROOMS, "rooms", roomId);
+	const dir = resolve(roomPath(roomId));
 	mkdirSync(dir, { recursive: true });
 	if (isAnonRoom(roomId)) {
 		// Re-creating an existing room is a no-op; callers may retry safely.
@@ -548,7 +601,7 @@ function readJsonSafe(path, fallback) {
 }
 
 async function handleUpgrade(request, socket) {
-	const url = new URL(request.url, `http://${request.headers.host || "localhost"}`);
+	const url = new URL(request.url, `http://${request.headers.host || "localhost"}`); // ho-host-allow: URL parse fallback, never a connection target
 	// The engines behind Sheets and Slides connect with the room in a query
 	// parameter — OpenPresent: /collab?room=<key>, OpenCalc: /collab?doc=<key>.
 	// Both are created on the fly from a shared link, so a path match on
@@ -561,7 +614,7 @@ async function handleUpgrade(request, socket) {
 			: null;
 	const roomId = pathMatch ? pathMatch[1] : queryKey;
 	if (!roomId) return socket.destroy();
-	const dir = resolve(ROOMS, "rooms", roomId);
+	const dir = resolve(roomPath(roomId));
 	const cookie = request.headers.cookie || "";
 	if (!existsSync(dir)) {
 		// A Sheets or Slides link-edit room is minted by the engine at click
@@ -580,6 +633,31 @@ async function handleUpgrade(request, socket) {
 			return socket.destroy();
 		}
 	}
+	// Suite-issued grant: the tenant is resolved from the signed token, not
+	// from a fixed host. Takes precedence over the legacy cookie path.
+	const grantToken = url.searchParams.get("grant");
+	if (grantToken) {
+		try {
+			await verifyRoomGrant(grantToken, roomId);
+		} catch (error) {
+			console.error("collab: grant rejected", error.code || error);
+			socket.write("HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n");
+			return socket.destroy();
+		}
+		const relay = await ensureRelay(roomId);
+		const head = serializeUpgradeHead(request, roomId);
+		const upstream = net.connect(relay.port, "127.0.0.1", () => { // ho-host-allow: loopback to the local relay child
+			upstream.write(head);
+			socket.pipe(upstream);
+			upstream.pipe(socket);
+		});
+		upstream.on("error", () => socket.destroy());
+		socket.on("error", () => upstream.destroy());
+		// The grant is short-lived: the client must reconnect with a fresh one
+		// before this window ends.
+		attachSessionWindow(socket, { windowSeconds: CONFIG.sessionWindowSeconds });
+		return;
+	}
 	if (isAnonRoom(roomId)) {
 		// Link rooms: a Frappe session is enough — the key is the credential.
 		// Drive permission still governs who can open a file; the room only
@@ -590,7 +668,7 @@ async function handleUpgrade(request, socket) {
 		}
 		const relay = await ensureRelay(roomId);
 		const head = serializeUpgradeHead(request, roomId);
-		const upstream = net.connect(relay.port, "127.0.0.1", () => {
+		const upstream = net.connect(relay.port, "127.0.0.1", () => { // ho-host-allow: loopback to the local relay child
 			upstream.write(head);
 			socket.pipe(upstream);
 			upstream.pipe(socket);
@@ -606,7 +684,7 @@ async function handleUpgrade(request, socket) {
 	}
 	const relay = await ensureRelay(roomId);
 	const head = serializeUpgradeHead(request, roomId);
-	const upstream = net.connect(relay.port, "127.0.0.1", () => {
+	const upstream = net.connect(relay.port, "127.0.0.1", () => { // ho-host-allow: loopback to the local relay child
 		upstream.write(head);
 		socket.pipe(upstream);
 		upstream.pipe(socket);
@@ -617,7 +695,7 @@ async function handleUpgrade(request, socket) {
 function serializeUpgradeHead(request, roomId) {
 	const requestLine = `${request.method} /rooms/${roomId}?file=${roomId} HTTP/1.1\r\n`;
 	const headers = [
-		["Host", request.headers.host || "localhost"],
+		["Host", request.headers.host || "localhost"], // ho-host-allow: URL parse fallback, never a connection target
 		["Connection", "Upgrade"],
 		["Upgrade", "websocket"],
 		["Sec-WebSocket-Key", request.headers["sec-websocket-key"] || ""],
