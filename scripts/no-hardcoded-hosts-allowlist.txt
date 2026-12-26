@@ -58,3 +58,4 @@ server/unified_office/frontend/src-tauri/  # T0.6 desktop dev config, dev-only l
 scripts/bench/              # T1.8 legacy operational scripts; host records move to the registry
 server/suite/suite_core/scripts/provision_newapi.py  # T0.5 per-tenant OAuth provisioning
 .github/workflows/mobile.yml  # T0.6 legacy shell comments and release-body URL
+phase1/                      # dev-only control plane/cell agent loopback defaults; production origins come from the registry
