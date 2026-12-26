@@ -384,7 +384,11 @@ jobs:
         run: python scripts/check_no_hardcoded_hosts.py
 
       - name: Set up Buildx (native arm64 base image)
-        run: docker buildx create --use --driver docker-container
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker buildx create --name ho-buildx --driver docker-container --use
+          echo "BUILDX_BUILDER=ho-buildx" >> "$GITHUB_ENV"
 
       - name: Log in to GHCR
         uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
