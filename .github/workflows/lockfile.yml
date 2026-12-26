@@ -1,0 +1,49 @@
+name: Refresh frontend lockfile
+
+# Applies the websocket-driver resolution and regenerates server/yarn.lock.
+# Artifact only, no write permission: the lockfile is committed after review.
+# Dispatch-only so it never runs by accident.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lockfile-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Apply the websocket-driver resolution
+        working-directory: server
+        run: |
+          node -e '
+            const fs = require("fs");
+            const pkg = JSON.parse(fs.readFileSync("package.json", "utf8"));
+            pkg.resolutions = { ...(pkg.resolutions || {}), "websocket-driver": "^0.8.3" };
+            fs.writeFileSync("package.json", JSON.stringify(pkg, null, 2) + "\n");
+          '
+
+      - name: Regenerate yarn.lock
+        working-directory: server
+        run: |
+          yarn config set network-timeout 600000 -g
+          yarn install --ignore-scripts
+
+      - name: Upload the lockfile for review
+        uses: actions/upload-artifact@v4
+        with:
+          name: yarn-lock
+          path: |
+            server/yarn.lock
+            server/package.json

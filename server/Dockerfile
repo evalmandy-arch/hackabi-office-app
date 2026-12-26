@@ -50,6 +50,12 @@ RUN /home/frappe/frappe-bench/env/bin/python -c \
       > /etc/home-office-image-versions.txt \
  && cat /etc/home-office-image-versions.txt
 
+# Apply owned source patches (Flow launcher None-response guard). The same
+# script runs in the CI bench so image and CI never diverge (B amendment).
+COPY --chown=root:0 patches/apply_patches.sh patches/patch_flow_launcher.py /tmp/
+RUN /tmp/apply_patches.sh /home/frappe/frappe-bench \
+ && rm -f /tmp/apply_patches.sh /tmp/patch_flow_launcher.py
+
 COPY --chown=frappe:0 suite/ /home/frappe/frappe-bench/apps/suite/suite/
 
 # bench's raven install builds blurhash-python's C extension; gcc and libc6-dev
@@ -113,6 +119,14 @@ RUN SP=$(/home/frappe/frappe-bench/env/bin/python -c "import site; print(site.ge
 # stylesheet on the Teams SPA page. See image_setup.py.
 COPY image_setup.py /tmp/image_setup.py
 RUN /home/frappe/frappe-bench/env/bin/python /tmp/image_setup.py && rm -f /tmp/image_setup.py
+
+# Assets must match the code in this image (base Frappe + suite sources).
+# The frontend container serves its own /assets, so assets built only at
+# runtime would diverge from the manifest the site uses (broken CSS).
+USER frappe
+RUN --mount=type=cache,target=/home/frappe/.cache/yarn,sharing=locked,uid=1000,gid=0 \
+    bench build
+USER root
 
 # Fail the build instead of publishing a broken image.
 COPY check.py /tmp/check.py

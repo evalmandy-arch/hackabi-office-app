@@ -116,6 +116,33 @@ class TenantContextTest(unittest.TestCase):
         self.assertEqual(payload["appUrls"]["booking"], "https://booking.legacy.localtest.me/auth")
         self.assertNotIn("tymeslot", payload["appUrls"])
 
+    def test_oauth_redirect_uris_cover_every_domain(self):
+        install_site(SITE_A)
+        from suite.suite_core.tenant_context import oauth_redirect_uris
+
+        uris = oauth_redirect_uris("/auth/oauth/callback")
+        self.assertEqual(
+            uris,
+            [
+                "https://a-alt.localtest.me/auth/oauth/callback",
+                "https://a.localtest.me/auth/oauth/callback",
+            ],
+        )
+        # A bare path is normalised the same way.
+        self.assertEqual(oauth_redirect_uris("auth/oauth/callback"), uris)
+
+    def test_oauth_redirect_uris_follow_a_domain_change(self):
+        install_site({**SITE_A, "config": {**SITE_A["config"], "tenant_domains": "new.localtest.me"}})
+        from suite.suite_core.tenant_context import oauth_redirect_uris
+
+        self.assertEqual(
+            oauth_redirect_uris("/auth/oauth/callback"),
+            [
+                "https://a.localtest.me/auth/oauth/callback",
+                "https://new.localtest.me/auth/oauth/callback",
+            ],
+        )
+
     def test_no_host_literal_in_the_module(self):
         # The helpers themselves must not contain a production hostname.
         source = (REPO / "server" / "suite" / "suite_core" / "tenant_context.py").read_text(

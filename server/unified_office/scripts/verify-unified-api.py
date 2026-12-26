@@ -2,7 +2,7 @@
 
 Run it on the bench host against the site that hosts the editors:
 
-    bench --site office.hackabi.com console < scripts/verify-unified-api.py
+    bench --site <tenant site> console < scripts/verify-unified-api.py
 
 It exercises the real functions (`suite.drive.api.unified`) against real DOCX
 files, through the same code path the browser host uses, and leaves the site as
@@ -225,7 +225,10 @@ def run(fixtures):
         print("RESULT: PASS")
 
 
-DESK = "/home/frappe/frappe-bench/sites/desk.hackabi.com/private/files/Users/evalmandy@gmail.com"
+# The tenant site and user are supplied by the operator, never fixed here.
+DESK = os.environ.get("VERIFY_FILES_DIR", "")
+if not DESK:
+    raise SystemExit("set VERIFY_FILES_DIR to the user's private files directory")
 FIXTURES = [
     os.path.join(DESK, "Statement (1).docx"),
     os.path.join(DESK, "Hackabi_FMC_IT_Support_SLA (2).docx"),

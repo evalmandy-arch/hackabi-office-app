@@ -8,6 +8,7 @@ import App from '@/App.vue'
 import router from '@/router'
 import { configureFrappeUI } from '@/boot/config'
 import { loadTenantConfig } from '@/boot/tenantConfig'
+import { refreshFlowAvailability } from '@/apps/flow/availability'
 import { translationPlugin } from '@/boot/translation'
 import { userResource, getSessionUser } from '@/boot/session'
 import { initSentry } from '@/boot/sentry'
@@ -36,6 +37,8 @@ app.use(translationPlugin)
 
 router.isReady().then(() => {
   app.mount('#app')
+  // Hide the Assistant tile unless Flow is enabled for this user.
+  refreshFlowAvailability()
   // Anything queued while offline sends as soon as the app can reach the
   // server, whichever app the user opens first. The Forms runtime calls this
   // too; it only ever installs one listener per page.
