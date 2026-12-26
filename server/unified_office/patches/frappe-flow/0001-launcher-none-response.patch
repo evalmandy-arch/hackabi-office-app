@@ -1,0 +1,29 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Home Office <dev@home-office.invalid>
+Date: Mon, 21 Dec 2026 00:00:00 +0000
+Subject: [PATCH] fix(flow): skip launcher injection when there is no response
+
+after_request hooks also run while an error response is being built; there is
+nothing to inject into then, and reading response.status_code raised
+AttributeError and masked the original error.
+
+Upstream: frappe/frappe, frappe/flow/launcher.py.
+Drop this patch when scripts/ci/check_flow_launcher_guard.py reports the fix.
+---
+ frappe/flow/launcher.py | 3 +++
+ 1 file changed, 3 insertions(+)
+
+diff --git a/frappe/flow/launcher.py b/frappe/flow/launcher.py
+--- a/frappe/flow/launcher.py
++++ b/frappe/flow/launcher.py
+@@ -12,6 +12,9 @@
+ def add_to_page(request=None, response=None):
+ 	"""Inject the launcher into HTML pages when they can set it up."""
++	# Error handling runs the after-request hooks without a response yet.
++	if request is None or response is None:
++		return
+ 	if (
+ 		request.method != "GET"
+ 		or response.status_code != 200
+-- 
+2.39.5

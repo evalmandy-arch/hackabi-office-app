@@ -1202,7 +1202,9 @@ jobs:
   # allowlist entries.
   collab-verify:
     needs: changes
-    if: github.event_name == 'workflow_dispatch' && inputs.target == 'collab'
+    if: >-
+      (github.event_name == 'pull_request' && needs.changes.outputs.server == 'true') ||
+      (github.event_name == 'workflow_dispatch' && inputs.target == 'collab')
     runs-on: ubuntu-latest
     timeout-minutes: 120
 
