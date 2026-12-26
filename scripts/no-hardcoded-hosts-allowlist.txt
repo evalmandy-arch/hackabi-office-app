@@ -34,6 +34,7 @@ server/suite/sheets/api.py                          # comment: localhost in dev 
 scripts/check_no_hardcoded_hosts.py  # the gate itself names the hosts it rejects
 scripts/ci/tenant_http_tests.py     # CI harness talks to the local bench and checks internal URLs are rejected
 scripts/ci/tenant_verify.sh         # CI harness uses loopback against ephemeral services
+phase1/                      # dev-only control plane/cell agent loopback defaults; production origins come from the registry
 scripts/ci/stub_relay.py            # CI stub relay binds loopback only
 scripts/ci/t0_7_two_tenant.sh       # CI two-tenant harness binds loopback and hosts-file entries
 scripts/no-hardcoded-hosts-allowlist.txt  # this file documents the reviewed exceptions
