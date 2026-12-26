@@ -54,6 +54,7 @@ scripts/ci/deploy_rehearsal.sh  # CI rehearsal uses loopback and synthetic tenan
 scripts/ci/upgrade_rehearsal.sh  # PC scratch upgrade rehearsal binds loopback MariaDB
 scripts/post_deploy_verify.sh  # live post-deploy verifier uses loopback ping
 scripts/ci/live_relay_chain.py  # live relay check binds loopback and reads site config
+scripts/bootstrap_tenant0.sh  # tenant #0 bootstrap sets SITE_URL in .env
 .github/workflows/deploy-rehearsal.yml  # CI rehearsal harness
 deploy/vps/docker-compose.yml  # nginx UPSTREAM_REAL_IP_ADDRESS loopback only
 
