@@ -5,7 +5,7 @@ set -euo pipefail
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
 COMPOSE="$ROOT/deploy/vps/docker-compose.yml"
 WORK=$(mktemp -d)
-trap 'docker compose -f "$COMPOSE" down -v >/dev/null 2>&1 || true; rm -rf "$WORK"' EXIT
+trap 'docker compose -f "$COMPOSE" down -v >/dev/null 2>&1 || true; rm -rf "$WORK" "$ROOT/deploy/vps/.env"' EXIT
 
 IMAGE=${HO_IMAGE:?set HO_IMAGE to the digest-pinned release image}
 RELAY_IMAGE=ghcr.io/evalmandy-arch/opendoc-share@sha256:7cce2927ae5f1ae6d62e2968a3fc5c9fa591d8f7d6f06cdbfedd2c54124fc045
@@ -22,7 +22,7 @@ export OAUTH_STATE_SECRET=rehearsal-state-secret
 export SUITE_WEBHOOK_SECRET=rehearsal-webhook-secret
 export COLLAB_SIGNING_KID=k1
 
-python3 - "$WORK" <<'PY'
+python3 - "$WORK" "$ROOT" <<'PY'
 import base64, json, sys
 from pathlib import Path
 from cryptography.hazmat.primitives import serialization
@@ -34,11 +34,28 @@ priv = base64.urlsafe_b64encode(k.private_bytes(
     serialization.NoEncryption())).rstrip(b"=").decode()
 pub = base64.urlsafe_b64encode(k.public_key().public_bytes(
     serialization.Encoding.Raw, serialization.PublicFormat.Raw)).rstrip(b"=").decode()
+import shlex
+keys = json.dumps({"k1": priv})
 (work / "env.extra").write_text(
-    f"COLLAB_SIGNING_KEYS={json.dumps({'k1': priv})}\nGRANT_PUBLIC_KEY={pub}\n")
+    f"export COLLAB_SIGNING_KEYS={shlex.quote(keys)}\n"
+    f"export GRANT_PUBLIC_KEY={shlex.quote(pub)}\n")
+# compose reads .env in the project directory (no shell evaluation)
+env_lines = [
+    f"HO_IMAGE={__import__('os').environ['HO_IMAGE']}",
+    "DB_ROOT_PASSWORD=t0-verify", "HO_ADMIN_PASSWORD=t0-verify-admin",
+    "HO_SITE=office.internal", "HO_SITE_URL=http://127.0.0.1:8080",
+    "HO_TENANT_ID=t_07aaaaaaaaaa", "HO_TENANT_DOMAINS=desk.hackabi.com",
+    "HO_PRIMARY_DOMAIN=desk.hackabi.com", "HO_HTTP_PORT=18080",
+    "OAUTH_STATE_SECRET=rehearsal-state-secret",
+    "SUITE_WEBHOOK_SECRET=rehearsal-webhook-secret",
+    "COLLAB_SIGNING_KID=k1",
+    f"COLLAB_SIGNING_KEYS={keys}",
+    f"GRANT_PUBLIC_KEY={pub}",
+]
+(Path(sys.argv[2]) / "deploy" / "vps" / ".env").write_text("\n".join(env_lines) + "\n")
 PY
 # shellcheck disable=SC1091
-set -a; . "$WORK/env.extra"; set +a
+. "$WORK/env.extra"
 
 echo "== pull release image by digest and start seeded stack =="
 docker pull "$IMAGE"
