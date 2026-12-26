@@ -48,6 +48,8 @@ server/Dockerfile           # comment quoting the legacy About-line assertion
 scripts/ci/backup_restore_verify.sh  # CI harness binds loopback
 scripts/deploy.sh            # deploy harness verifies loopback ping on the stack
 scripts/verify_assets.sh      # operational verifier takes the tenant URL as a runtime argument
+scripts/ci/deploy_rehearsal.sh  # CI rehearsal uses loopback and synthetic tenant domain
+.github/workflows/deploy-rehearsal.yml  # CI rehearsal harness
 
 # --- TEMPORARY ---
 scripts/standin/            # T0.7 test-only stand-in; replaced by real arm64 verification
