@@ -52,6 +52,8 @@ scripts/deploy.sh            # deploy harness verifies loopback ping on the stac
 scripts/verify_assets.sh      # operational verifier takes the tenant URL as a runtime argument
 scripts/ci/deploy_rehearsal.sh  # CI rehearsal uses loopback and synthetic tenant domain
 scripts/ci/upgrade_rehearsal.sh  # PC scratch upgrade rehearsal binds loopback MariaDB
+scripts/post_deploy_verify.sh  # live post-deploy verifier uses loopback ping
+scripts/ci/live_relay_chain.py  # live relay check binds loopback and reads site config
 .github/workflows/deploy-rehearsal.yml  # CI rehearsal harness
 deploy/vps/docker-compose.yml  # nginx UPSTREAM_REAL_IP_ADDRESS loopback only
 
