@@ -260,7 +260,7 @@ branding() {
     done
     cd "$ROOT/server/frontend" || exit 1
     HO_API_BASE=$BASE HO_SITE=$SITE HO_TENANT_ID=$TENANT_ID HO_SECRET=$AGENT_SECRET \
-      node ./node_modules/@playwright/test/cli.js test --config playwright.tenant.config.ts
+      node ./node_modules/@playwright/test/cli.js test --config playwright.tenant.config.ts e2e-tenant/branding.spec.ts
   )
 }
 
