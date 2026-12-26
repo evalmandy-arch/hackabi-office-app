@@ -35,6 +35,8 @@ scripts/check_no_hardcoded_hosts.py  # the gate itself names the hosts it reject
 scripts/ci/tenant_http_tests.py     # CI harness talks to the local bench and checks internal URLs are rejected
 scripts/ci/tenant_verify.sh         # CI harness uses loopback against ephemeral services
 scripts/ci/stub_relay.py            # CI stub relay binds loopback only
+scripts/ci/relay_two_client.py  # CI relay harness uses loopback and synthetic .test audiences
+scripts/ci/relay_grant_chain.py  # CI issuer->relay chain harness uses loopback and synthetic .test audiences
 scripts/ci/t0_7_two_tenant.sh       # CI two-tenant harness binds loopback and hosts-file entries
 scripts/no-hardcoded-hosts-allowlist.txt  # this file documents the reviewed exceptions
 server/frontend/vite.config.ts      # dev-only proxy target; production build has no host
