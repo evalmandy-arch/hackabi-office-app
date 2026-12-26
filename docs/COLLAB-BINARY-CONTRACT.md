@@ -27,6 +27,10 @@ build, no image-only modifications). CI job: `relay-build-scenario`, green on
   ```
 - Binary artifact `opendoc-relay-arm64` (3,937,000 bytes), SHA-256:
   **`f06ed35d06f320451fac78481fabc4007f2cb722e7c0d9f186d2eae1ef728e25`**.
+- Published `opendoc-share` image (CI stage: `server/unified_office/share/app.mjs`
+  + `Dockerfile` + the patched relay binary), pinned by digest:
+  **`ghcr.io/evalmandy-arch/opendoc-share@sha256:7cce2927ae5f1ae6d62e2968a3fc5c9fa591d8f7d6f06cdbfedd2c54124fc045`**
+  (tag `sha-843b0e29be0569064122dd6abe0a17a1b92c38a5`).
 
 ## Measured protocol contract (replaces the previous inferred contract)
 
@@ -69,6 +73,16 @@ build, no image-only modifications). CI job: `relay-build-scenario`, green on
 - Read grant cannot write, forged client id and pre-join Submit refused.
 - Tenant B (different key and audience) refused on tenant A's relay.
 - Grant contract measured with test tokens as listed above.
+
+## Issuer -> real relay chain test (3 checks, all PASS)
+
+`scripts/ci/relay_grant_chain.py` calls the actual
+`ho_tenant.collab.issue_grant("File", "doc-1", "write"|"read")` with real Ed25519
+keys, then starts the real binary in granted mode using the derived raw
+public key and the grant's `aud`. Result: the write grant was accepted
+(`Welcome` with edit capability) and ordered a binary frame (`Ack revision 1`);
+the read grant was accepted for joining but refused on write
+(`Refused ReadOnlyAccess`).
 
 ## Upstream licence
 
