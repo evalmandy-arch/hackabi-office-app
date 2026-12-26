@@ -64,3 +64,4 @@ scripts/bench/              # T1.8 legacy operational scripts; host records move
 server/suite/suite_core/scripts/provision_newapi.py  # T0.5 per-tenant OAuth provisioning
 .github/workflows/mobile.yml  # T0.6 legacy shell comments and release-body URL
 phase1/                      # dev-only control plane/cell agent loopback defaults; production origins come from the registry
+.github/workflows/phase1-arm64-integration.yml  # CI harness binds ephemeral loopback cell

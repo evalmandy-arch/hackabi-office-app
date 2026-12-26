@@ -118,9 +118,11 @@ class VaultSecretStore:
     def __init__(self, url: str, token: str | None = None, mount: str = "secret") -> None:
         self.url = url.rstrip("/")
         self.token = token or os.environ.get("VAULT_TOKEN", "")
-        if not self.token:
-            raise RuntimeError("VAULT_TOKEN is required")
         self.mount = mount
+        if not self.token and os.environ.get("VAULT_ROLE_ID") and os.environ.get("VAULT_SECRET_ID"):
+            self.login_approle(os.environ["VAULT_ROLE_ID"], os.environ["VAULT_SECRET_ID"])
+        if not self.token:
+            raise RuntimeError("VAULT_TOKEN or AppRole credentials are required")
 
     def _request(self, method: str, path: str, body: dict | None = None) -> dict:
         data = json.dumps(body).encode() if body is not None else None
@@ -136,11 +138,15 @@ class VaultSecretStore:
         except urllib.error.HTTPError as exc:
             raise RuntimeError(f"vault {method} {path}: HTTP {exc.code}") from exc
 
+    def login_approle(self, role_id: str, secret_id: str) -> None:
+        resp = self._request("POST", "auth/approle/login", {"role_id": role_id, "secret_id": secret_id})
+        self.token = resp["auth"]["client_token"]
+
     def _data_path(self, path: str) -> str:
         return f"{self.mount}/data/{path}"
 
     def put(self, path: str, value: str) -> str:
-        meta = self._request("POST", f"{self.mount}/metadata/{path}")
+        meta = self._request("GET", f"{self.mount}/metadata/{path}")
         version = int(meta.get("data", {}).get("current_version", 0)) + 1
         self._request("POST", self._data_path(path), {"data": {"value": value}})
         return make_ref(self.backend, path, version)
