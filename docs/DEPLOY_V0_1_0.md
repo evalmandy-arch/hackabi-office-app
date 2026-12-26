@@ -83,11 +83,12 @@ pin the service by digest, never a moving tag:
       RELAY_PUBLIC_KEY: ${GRANT_PUBLIC_KEY}
     volumes:
       - opendoc_rooms:/var/lib/opendoc-rooms
+    # Host nginx (443/80 with TLS) already forwards all paths to 127.0.0.1:8080
+    # with WebSocket upgrade. The stack's own nginx in the release image handles
+    # /collab (WebSocket upgrade + prefix stripping -> opendoc-share:8100),
+    # copied from the /socket.io location by server/image_setup.py.
     labels:
-      - "traefik.enable=true"
-      - "traefik.http.routers.opendoc-collab.rule=Host(`desk.hackabi.com`) && PathPrefix(`/collab`)"
-      - "traefik.http.routers.opendoc-collab.entrypoints=websecure"
-      - "traefik.http.services.opendoc-collab.loadbalancer.server.port=8100"
+      - "traefik.enable=false"
 ```
 
 `scripts/deploy.sh` force-recreates `opendoc-share` along with the office

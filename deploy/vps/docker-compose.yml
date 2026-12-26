@@ -178,12 +178,11 @@ services:
     volumes:
       - opendoc_rooms:/var/lib/opendoc-rooms
     networks: [suite_default]
-    # Host-level Traefik routes /collab to port 8100 on this container.
+    # Host nginx fronts 443/80 -> 127.0.0.1:8080 with WebSocket upgrade; the
+    # stack's own nginx (release image, server/image_setup.py) routes /collab
+    # with prefix stripping to opendoc-share:8100.
     labels:
-      - "traefik.enable=true"
-      - "traefik.http.routers.opendoc-collab.rule=Host(`${HO_PRIMARY_DOMAIN}`) && PathPrefix(`/collab`)"
-      - "traefik.http.routers.opendoc-collab.entrypoints=websecure"
-      - "traefik.http.services.opendoc-collab.loadbalancer.server.port=8100"
+      - "traefik.enable=false"
 
 networks:
   suite_default:
