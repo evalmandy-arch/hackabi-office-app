@@ -66,7 +66,7 @@ docker compose -f "$COMPOSE" run --rm office-init
 
 ping() {
   for _ in $(seq 1 30); do
-    code=$(curl -s -o /tmp/rehearsal-ping.json -w '%{http_code}' http://127.0.0.1:18080/api/method/ping || true)
+    code=$(curl -s -H 'Host: office.internal' -o /tmp/rehearsal-ping.json -w '%{http_code}' http://127.0.0.1:18080/api/method/ping || true)
     if [ "$code" = "200" ] && grep -q pong /tmp/rehearsal-ping.json; then return 0; fi
     sleep 2
   done
@@ -122,18 +122,18 @@ test -s "$WORK/backup.age"
 echo "PASS\tbackup encrypted, decrypts and lists"
 
 echo "== post-deploy: hashed asset URLs, admin login, Writer doc create/delete, relay grants =="
-bash "$ROOT/scripts/verify_assets.sh" http://127.0.0.1:18080
-token=$(curl -s -X POST -H 'Content-Type: application/json' \
+HO_HOST_HEADER=office.internal bash "$ROOT/scripts/verify_assets.sh" http://127.0.0.1:18080
+token=$(curl -s -X POST -H 'Host: office.internal' -H 'Content-Type: application/json' \
   -d "{\"usr\":\"Administrator\",\"pwd\":\"$HO_ADMIN_PASSWORD\"}" \
   http://127.0.0.1:18080/api/method/login -c "$WORK/cookies.txt" -o /dev/null -w '%{http_code}')
 test "$token" = "200"
 echo "PASS\tadmin login"
 docname="REHEARSAL-$(date +%s)"
-created=$(curl -s -b "$WORK/cookies.txt" -X POST -H 'Content-Type: application/json' \
+created=$(curl -s -b "$WORK/cookies.txt" -X POST -H 'Host: office.internal' -H 'Content-Type: application/json' \
   -d "{\"doctype\":\"File\",\"file_name\":\"$docname.docx\",\"is_folder\":0}" \
   http://127.0.0.1:18080/api/method/frappe.client.insert -w '%{http_code}')
 test "$created" = "200"
-deleted=$(curl -s -b "$WORK/cookies.txt" -X POST -H 'Content-Type: application/json' \
+deleted=$(curl -s -b "$WORK/cookies.txt" -X POST -H 'Host: office.internal' -H 'Content-Type: application/json' \
   -d "{\"doctype\":\"File\",\"name\":\"$docname.docx\"}" \
   http://127.0.0.1:18080/api/method/frappe.client.delete -w '%{http_code}')
 test "$deleted" = "200"

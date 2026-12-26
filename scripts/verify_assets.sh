@@ -8,9 +8,11 @@ TMP=$(mktemp)
 trap 'rm -f "$TMP"' EXIT
 
 fail=0
+HOST_ARGS=()
+if [ -n "${HO_HOST_HEADER:-}" ]; then HOST_ARGS=(-H "Host: $HO_HOST_HEADER"); fi
 check() {
   local url=$1 code
-  code=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 20 "$url" || true)
+  code=$(curl -sS "${HOST_ARGS[@]}" -o /dev/null -w '%{http_code}' --max-time 20 "$url" || true)
   if [ "$code" = "200" ]; then
     echo "PASS $code $url"
   else
@@ -24,7 +26,7 @@ check "$BASE/login"
 
 # Collect shells and extract every hashed asset reference.
 for shell in "$BASE/suite" "$BASE/assets/suite/suite.html"; do
-  code=$(curl -sS -o "$TMP" -w '%{http_code}' --max-time 20 "$shell" || true)
+  code=$(curl -sS "${HOST_ARGS[@]}" -o "$TMP" -w '%{http_code}' --max-time 20 "$shell" || true)
   if [ "$code" != "200" ]; then
     echo "FAIL $code $shell (shell)"
     fail=$((fail + 1))
@@ -40,7 +42,7 @@ done
 # Unified editor entry pages and their direct hashed references.
 for engine in opendoc xlsx pptx; do
   editor="$BASE/assets/suite/unified/$engine/editor.html"
-  code=$(curl -sS -o "$TMP" -w '%{http_code}' --max-time 20 "$editor" || true)
+  code=$(curl -sS "${HOST_ARGS[@]}" -o "$TMP" -w '%{http_code}' --max-time 20 "$editor" || true)
   if [ "$code" != "200" ]; then
     echo "FAIL $code $editor (editor)"
     fail=$((fail + 1))
