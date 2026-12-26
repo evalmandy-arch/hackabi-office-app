@@ -11,7 +11,9 @@ ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 LAUNCHER="$BENCH/apps/frappe/frappe/flow/launcher.py"
 
 if [ ! -f "$LAUNCHER" ]; then
-  echo "apply_patches: no launcher.py at $LAUNCHER" >&2
-  exit 1
+  # The release-verify stand-in base has no Flow tree; the guard check tests
+  # the patch against pristine pinned upstream independently.
+  echo "apply_patches: no launcher.py at $LAUNCHER (stand-in base); skipping"
+  exit 0
 fi
 python3 "$ROOT/patch_flow_launcher.py" "$LAUNCHER"
