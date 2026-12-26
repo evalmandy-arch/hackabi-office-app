@@ -8,6 +8,11 @@
 RESULTS_FILE=${RESULTS_FILE:-$(mktemp)}
 : > "$RESULTS_FILE"
 
+# Every gate log starts with the commit it tested.
+print_commit() {
+  echo "tested commit: $(git -C "${1:-.}" rev-parse HEAD 2>/dev/null || echo unknown)"
+}
+
 step() {
   local name=$1
   shift

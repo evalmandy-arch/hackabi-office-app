@@ -8,7 +8,7 @@ const API = process.env.HO_API_BASE || 'http://127.0.0.1:8000'
 const SITE = process.env.HO_SITE || 't0test.internal'
 const TENANT = process.env.HO_TENANT_ID || 't_test12345678'
 const BASE_SECRET = process.env.HO_SECRET || 't0-verify-secret'
-const HOST = 'a.localtest.me'
+const HOST = process.env.HO_HOST || 'a.localtest.me'
 
 let version = Math.floor(Date.now() / 1000)
 

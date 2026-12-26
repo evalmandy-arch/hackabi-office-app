@@ -1,0 +1,63 @@
+name: T0.7 two-tenant gate
+
+on:
+  pull_request:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: t0-7-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  t0-7-two-tenant:
+    name: t0-7-two-tenant
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    services:
+      mariadb:
+        image: mariadb:11.8
+        env:
+          MARIADB_ROOT_PASSWORD: t0-verify
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=10s --health-timeout=5s --health-retries=10
+      redis:
+        image: redis:8.6-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd="redis-cli ping" --health-interval=5s
+          --health-timeout=3s --health-retries=10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: '3.14'
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '24'
+          cache: yarn
+          cache-dependency-path: server/yarn.lock
+      - name: Two-tenant end-to-end gate (stub relay)
+        shell: bash
+        run: bash scripts/ci/t0_7_two_tenant.sh
+      - name: Server log on failure
+        if: failure()
+        run: tail -n 80 /tmp/t07-serve.log || true
+
+  arm64-runner-check:
+    name: arm64-runner-check
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 5
+    steps:
+      - run: |
+          echo "arch=$(uname -m)"
+          test "$(uname -m)" = aarch64
+          docker --version
