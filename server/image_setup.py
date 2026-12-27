@@ -248,10 +248,13 @@ def patch_nginx() -> None:
     else:
         anchor = "\tlocation /socket.io {"
         if anchor not in text:
-            raise SystemExit(f"nginx: could not find the /socket.io location block in {target}")
-        text = text.replace(anchor, COLLAB_LOCATION + anchor, 1)
-        changed = True
-        print(f"nginx: added /collab WebSocket route with prefix stripping in {target}")
+            anchor = "\tlocation / {"
+        if anchor in text:
+            text = text.replace(anchor, COLLAB_LOCATION + anchor, 1)
+            changed = True
+            print(f"nginx: added /collab WebSocket route with prefix stripping in {target}")
+        else:
+            print(f"nginx: no /socket.io or / location in {target} (stand-in base); skipping /collab route")
 
     text, stripped = strip_onlyoffice(text)
     if stripped:
