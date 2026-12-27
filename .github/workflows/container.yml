@@ -383,12 +383,12 @@ jobs:
       - name: No hardcoded hosts (T0.2)
         run: python scripts/check_no_hardcoded_hosts.py
 
-      - name: Set up Buildx (native arm64 base image)
+      - name: Native arm64 builder check
         shell: bash
         run: |
           set -euo pipefail
-          docker buildx create --name ho-buildx --driver docker-container --use
-          echo "BUILDX_BUILDER=ho-buildx" >> "$GITHUB_ENV"
+          docker version >/dev/null
+          echo "using native docker driver on aarch64"
 
       - name: Log in to GHCR
         uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
@@ -416,7 +416,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          docker build --load -t ho-standin-base:ci scripts/standin
+          docker build -t ho-standin-base:ci scripts/standin
           docker image inspect ho-standin-base:ci >/dev/null
           echo "base=ho-standin-base:ci" >> "$GITHUB_OUTPUT"
           echo "digest=standin" >> "$GITHUB_OUTPUT"
