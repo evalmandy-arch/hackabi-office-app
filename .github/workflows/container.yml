@@ -438,8 +438,8 @@ jobs:
           docker builder prune --all --force
           start=$(date +%s)
           SOURCE_DATE_EPOCH="${{ steps.commit.outputs.epoch }}" \
-          STANDIN=1 COPY_ASSETS_TO_CONTEXT=1 IMAGE_PLATFORM=linux/amd64 \
-          EXPORT_BUILD_CACHE=1 \
+          STANDIN=1 COPY_ASSETS_TO_CONTEXT=1 IMAGE_PLATFORM=linux/arm64 \
+          EXPORT_BUILD_CACHE=0 \
           BASE_IMAGE="${{ steps.standin.outputs.base }}" \
           BASE_IMAGE_DIGEST="${{ steps.standin.outputs.digest }}" \
           BUILD_IMAGE=1 \
@@ -456,10 +456,10 @@ jobs:
         run: |
           set -euo pipefail
           test -d "$CACHE_DIR/yarn-cache"
-          test -d "$CACHE_DIR/buildkit"
+          mkdir -p "$CACHE_DIR"
           start=$(date +%s)
           SOURCE_DATE_EPOCH="${{ steps.commit.outputs.epoch }}" \
-          STANDIN=1 COPY_ASSETS_TO_CONTEXT=1 IMAGE_PLATFORM=linux/amd64 \
+          STANDIN=1 COPY_ASSETS_TO_CONTEXT=1 IMAGE_PLATFORM=linux/arm64 \
           EXPORT_BUILD_CACHE=0 CACHE_IMAGE="$IMAGE" \
           BASE_IMAGE="${{ steps.standin.outputs.base }}" \
           BASE_IMAGE_DIGEST="${{ steps.standin.outputs.digest }}" \
@@ -509,13 +509,11 @@ jobs:
           set -euo pipefail
           for n in 1 2; do
             DOCKER_BUILDKIT=1 docker build \
-              --cache-from "type=local,src=$CACHE_DIR/buildkit" \
-              --cache-to "type=local,dest=$CACHE_DIR/buildkit-next-$n,mode=max" \
               --build-arg "BASE_IMAGE=${{ steps.standin.outputs.base }}" \
               --build-arg "SOURCE_DATE_EPOCH=${{ steps.commit.outputs.epoch }}" \
-              --platform linux/amd64 \
+              --platform linux/arm64 \
               -t "ho-verify:$n" server
-            docker run --rm --platform linux/amd64 --entrypoint bash "ho-verify:$n" -c \
+            docker run --rm --platform linux/arm64 --entrypoint bash "ho-verify:$n" -c \
               'cd /home/frappe/frappe-bench && bench version && \
                find /home/frappe/frappe-bench /etc/home-office-image-versions.txt \
                  -type f -print0 | sort -z | xargs -0 sha256sum' \
@@ -523,7 +521,7 @@ jobs:
           done
           diff -u /tmp/image-tree-1.txt /tmp/image-tree-2.txt
           echo "image file trees identical (SOURCE_DATE_EPOCH=${{ steps.commit.outputs.epoch }})"
-          docker run --rm --platform linux/amd64 --entrypoint bench ho-verify:1 version
+          docker run --rm --platform linux/arm64 --entrypoint bench ho-verify:1 version
 
       # The .dockerignore change must not starve the image of the built SPA.
       # Hash the exact files inside the image and compare them with the
@@ -536,9 +534,9 @@ jobs:
           set -euo pipefail
           # No per-run build-info file may be baked into the image: its only
           # purpose was metadata, which now lives in release-manifest.json.
-          docker run --rm --platform linux/amd64 --entrypoint bash ho-verify:1 -c \
+          docker run --rm --platform linux/arm64 --entrypoint bash ho-verify:1 -c \
             'test ! -f /home/frappe/frappe-bench/apps/suite/suite/build-info.txt'
-          docker run --rm --platform linux/amd64 --entrypoint bash ho-verify:1 -c \
+          docker run --rm --platform linux/arm64 --entrypoint bash ho-verify:1 -c \
             'cd /home/frappe/frappe-bench/apps/suite/suite/public/frontend && \
              find . -type f -print0 | sort -z | xargs -0 sha256sum' \
             > /tmp/image-spa-hashes.txt
