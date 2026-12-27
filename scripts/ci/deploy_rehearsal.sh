@@ -65,11 +65,6 @@ docker compose -f "$COMPOSE" up -d
 sleep 3
 echo "== relay startup log =="
 docker logs --tail 30 home-office-opendoc-share-1 2>&1 || true
-echo "== frappe logger path diagnostic =="
-docker compose -f "$COMPOSE" exec -T office-backend \
-  sed -n '18,30p' /home/frappe/frappe-bench/apps/frappe/frappe/utils/logger.py || true
-docker compose -f "$COMPOSE" exec -T office-backend \
-  bash -c 'pwd; ls -ld /home/frappe/logs /home/frappe/frappe-bench/logs /home/frappe/frappe-bench/sites/office.internal/logs 2>&1' || true
 docker compose -f "$COMPOSE" run --rm office-init
 
 ping() {
@@ -88,13 +83,11 @@ ping
 echo "PASS\tseeded stack ping"
 
 echo "== (1) ho_tenant install, explicit enabled_apps (no Mail), signup off, Flow guest off =="
-docker compose -f "$COMPOSE" exec -T -u root office-backend mkdir -p /home/frappe/logs
-docker compose -f "$COMPOSE" exec -T -u root office-backend chown -R frappe:0 /home/frappe/logs
 docker compose -f "$COMPOSE" exec -T office-backend bench --site office.internal install-app ho_tenant
 docker compose -f "$COMPOSE" exec -T office-backend \
-  bash -c 'cd /home/frappe/frappe-bench && exec env/bin/python -' <<'PY'
+  bash -c 'cd /home/frappe/frappe-bench/sites && exec env/bin/python -' <<'PY'
 import frappe, json
-frappe.init(site="office.internal", sites_path="/home/frappe/frappe-bench/sites"); frappe.connect()
+frappe.init(site="office.internal", sites_path="."); frappe.connect()
 doc = frappe.get_doc("HO Tenant Settings")
 doc.tenant_id = "t_07aaaaaaaaaa"
 doc.tenant_name = "Home Office"
