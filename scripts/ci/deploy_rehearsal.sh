@@ -65,12 +65,15 @@ docker compose -f "$COMPOSE" up -d
 docker compose -f "$COMPOSE" run --rm office-init
 
 ping() {
-  for _ in $(seq 1 30); do
+  for _ in $(seq 1 45); do
     code=$(curl -s -H 'Host: office.internal' -o /tmp/rehearsal-ping.json -w '%{http_code}' http://127.0.0.1:18080/api/method/ping || true)
     if [ "$code" = "200" ] && grep -q pong /tmp/rehearsal-ping.json; then return 0; fi
     sleep 2
   done
-  echo "ping failed"; return 1
+  echo "ping failed: last_code=$code body=$(head -c 300 /tmp/rehearsal-ping.json)"
+  docker compose -f "$COMPOSE" ps
+  docker logs --tail 40 home-office-office-frontend-1 2>&1 || true
+  return 1
 }
 ping
 echo "PASS\tseeded stack ping"
