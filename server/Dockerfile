@@ -120,6 +120,10 @@ RUN SP=$(/home/frappe/frappe-bench/env/bin/python -c "import site; print(site.ge
 COPY image_setup.py /tmp/image_setup.py
 RUN /home/frappe/frappe-bench/env/bin/python /tmp/image_setup.py && rm -f /tmp/image_setup.py
 
+# Frappe's logger resolves its bench log directory relative to sites_path;
+# direct `env/bin/python` invocations started from /home/frappe need this path.
+RUN mkdir -p /home/frappe/logs && chown -R frappe:0 /home/frappe/logs
+
 # Assets must match the code in this image (base Frappe + suite sources).
 # The frontend container serves its own /assets, so assets built only at
 # runtime would diverge from the manifest the site uses (broken CSS).

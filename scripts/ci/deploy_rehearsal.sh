@@ -83,6 +83,8 @@ ping
 echo "PASS\tseeded stack ping"
 
 echo "== (1) ho_tenant install, explicit enabled_apps (no Mail), signup off, Flow guest off =="
+docker compose -f "$COMPOSE" exec -T -u root office-backend mkdir -p /home/frappe/logs
+docker compose -f "$COMPOSE" exec -T -u root office-backend chown -R frappe:0 /home/frappe/logs
 docker compose -f "$COMPOSE" exec -T office-backend bench --site office.internal install-app ho_tenant
 docker compose -f "$COMPOSE" exec -T office-backend \
   bash -c 'cd /home/frappe/frappe-bench && exec env/bin/python -' <<'PY'
