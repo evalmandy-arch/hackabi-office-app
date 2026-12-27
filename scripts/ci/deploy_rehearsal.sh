@@ -128,7 +128,9 @@ for f in "$(file_of Database)" "$(file_of Public)" "$(file_of Private)" "$(file_
   docker cp "$(docker compose -f "$COMPOSE" ps -q office-backend):/home/frappe/frappe-bench/sites/office.internal/private/backups/$f" "$stage/$f"
 done
 docker cp "$(docker compose -f "$COMPOSE" ps -q office-backend):/home/frappe/frappe-bench/sites/office.internal/site_config.json" "$stage/site_config.json"
-tar -C "$stage" -cf - . | age -r "$pub" -o "$WORK/backup.age" -
+echo "age version: $(age --version) recipient=${pub:0:12}... staged=$(ls -1 "$stage" | wc -l)"
+age -r "$pub" -o "$WORK/age-probe.age" "$stage/site_config.json" || { echo "age recipient encryption failed"; exit 1; }
+tar -C "$stage" -cf - . | age -r "$pub" -o "$WORK/backup.age" - || { echo "age tar stream encryption failed"; exit 1; }
 age -d -i "$WORK/key" -o - "$WORK/backup.age" | tar -tf - | grep -q 'site_config.json'
 mkdir -p "$WORK/decrypted"
 age -d -i "$WORK/key" -o - "$WORK/backup.age" | tar -xf - -C "$WORK/decrypted"
