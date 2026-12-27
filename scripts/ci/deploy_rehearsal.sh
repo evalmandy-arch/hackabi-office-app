@@ -118,14 +118,20 @@ docker compose -f "$COMPOSE" exec -T office-backend \
   bench --site office.internal backup --with-files > "$WORK/backup.out"
 age-keygen -o "$WORK/key" > "$WORK/pub.txt" 2>&1
 pub=$(grep -im1 'public key:' "$WORK/pub.txt" | awk '{print $NF}')
+file_of() {
+  awk -F': ' -v key="$1" '$0 ~ "^" key "[[:space:]]*:" {print $2; exit}' "$WORK/backup.out" \
+    | awk '{print $1}' | xargs -r basename
+}
 stage=$(mktemp -d)
-for f in $(grep -E '^(Database|Public|Private|Config)' "$WORK/backup.out" | awk '{print $NF}'); do
+for f in "$(file_of Database)" "$(file_of Public)" "$(file_of Private)" "$(file_of Config)"; do
+  [ -n "$f" ] || continue
   docker cp "$(docker compose -f "$COMPOSE" ps -q office-backend):/home/frappe/frappe-bench/sites/office.internal/private/backups/$f" "$stage/$f"
 done
 docker cp "$(docker compose -f "$COMPOSE" ps -q office-backend):/home/frappe/frappe-bench/sites/office.internal/site_config.json" "$stage/site_config.json"
 tar -C "$stage" -cf - . | age -r "$pub" -o "$WORK/backup.age" -
 age -d -i "$WORK/key" -o - "$WORK/backup.age" | tar -tf - | grep -q 'site_config.json'
-age -d -i "$WORK/key" -o - "$WORK/backup.age" | tar -xf - -C "$WORK/decrypted" 2>/dev/null || true
+mkdir -p "$WORK/decrypted"
+age -d -i "$WORK/key" -o - "$WORK/backup.age" | tar -xf - -C "$WORK/decrypted"
 test -s "$WORK/backup.age"
 echo "PASS\tbackup encrypted, decrypts and lists"
 
