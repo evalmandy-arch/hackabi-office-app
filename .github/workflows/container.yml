@@ -566,120 +566,8 @@ jobs:
       # already published. This is the real digest-pinned base (arm64 under
       # QEMU); the timing steps above use the stand-in only because they must
       # measure the Dockerfile pipeline repeatably.
-      - name: Build the real image for the site smoke (same job)
-        id: rel_image
-        continue-on-error: true
-        shell: bash
-        run: |
-          set -euo pipefail
-          DOCKER_BUILDKIT=1 docker build \
-            --platform linux/arm64 \
-            --cache-from "type=local,src=$CACHE_DIR/buildkit" \
-            --build-arg "BASE_IMAGE=$BASE_IMAGE@${{ steps.base.outputs.digest }}" \
-            --build-arg "SOURCE_DATE_EPOCH=${{ steps.commit.outputs.epoch }}" \
-            -t ho-real:smoke server
-          docker run --rm --platform linux/arm64 --entrypoint bench ho-real:smoke version
-
-      - name: Create and start throwaway site (image built in this job)
-        id: rel_site
-        continue-on-error: true
-        shell: bash
-        run: |
-          set -euo pipefail
-          docker rm -f ho-verify-site >/dev/null 2>&1 || true
-          docker run -d --name ho-verify-site --network host --platform linux/arm64 \
-            --entrypoint sleep ho-real:smoke infinity
-          # The image's common_site_config points at the production service
-          # names (db, redis-cache). Point it at the ephemeral service
-          # containers for this scratch site only.
-          docker exec ho-verify-site bash -c 'cat > sites/common_site_config.json <<EOF
-          {"db_host": "127.0.0.1", "db_port": 3306, "db_type": "mariadb",
-           "default_site": "t0verify.internal",
-           "redis_cache": "redis://127.0.0.1:6379",
-           "redis_queue": "redis://127.0.0.1:6379",
-           "redis_socketio": "redis://127.0.0.1:6379",
-           "socketio_port": 9000}
-          EOF'
-          docker exec ho-verify-site bench new-site t0verify.internal \
-            --db-root-password t0-verify --admin-password t0-verify \
-            --no-mariadb-socket
-          # The checks below execute suite code, so the app must be installed
-          # on the scratch site (new-site installs frappe only).
-          docker exec ho-verify-site bench --site t0verify.internal install-app suite
-          docker exec ho-verify-site bench --site t0verify.internal list-apps
-          # Database-level check first: proves the site itself is usable even
-          # if the HTTP server has a problem.
-          docker exec ho-verify-site bench --site t0verify.internal execute frappe.ping
-
-          # Backend tenant claims, on two different site configs of the SAME
-          # site (the helper reads frappe.conf per request, so two configs
-          # prove there is no cached/global value). The helper's output is
-          # echoed before any grep: capturing it into a variable under
-          # `set -e` would hide the error that made the command exit non-zero.
-          run_bench() { docker exec ho-verify-site bench --site t0verify.internal "$@"; }
-          run_bench set-config tenant_domains "alpha.localtest.me"
-          alpha=$(run_bench execute suite.suite_core.tenant_context.allowed_origins 2>&1) || {
-            echo "allowed_origins (alpha) failed:"; echo "$alpha"; exit 1; }
-          echo "origins alpha: $alpha"
-          echo "$alpha" | grep -q 'alpha.localtest.me'
-          run_bench set-config tenant_domains "beta.localtest.me"
-          beta=$(run_bench execute suite.suite_core.tenant_context.allowed_origins 2>&1) || {
-            echo "allowed_origins (beta) failed:"; echo "$beta"; exit 1; }
-          echo "origins beta: $beta"
-          echo "$beta" | grep -q 'beta.localtest.me'
-          if echo "$beta" | grep -q 'alpha.localtest.me'; then exit 1; fi
-
-          # Email links use the primary domain, not a baked host.
-          docker exec ho-verify-site bench --site t0verify.internal set-config suite_primary_domain "primary.localtest.me"
-          mail=$(run_bench execute suite.suite_core.desk_admin._welcome_parts \
-                   --kwargs '{"full_name": "T", "email": "t@localtest.me", "password": "x"}' 2>&1) || {
-            echo "_welcome_parts failed:"; echo "$mail"; exit 1; }
-          echo "$mail" | grep -q 'primary.localtest.me'
-          if echo "$mail" | grep -q 'hackabi.com'; then echo 'email carries a legacy host'; exit 1; fi
-
-          # `bench start` needs a Procfile the app image does not ship; run the
-          # web server directly and keep its output for diagnosis on failure.
-          docker exec -d ho-verify-site bash -c \
-            'cd /home/frappe/frappe-bench && bench serve --port 8000 --noreload > /tmp/bench-serve.log 2>&1'
-          # /api/status is not a real Frappe route (it 502s); /api/method/ping is.
-          # Every request must carry the site header T2.2 will set at the edge.
-          header='X-Frappe-Site-Name: t0verify.internal'
-          code=000
-          for attempt in $(seq 1 60); do
-            code=$(curl -s -H "$header" -o /tmp/ping.json -w '%{http_code}' \
-                     http://127.0.0.1:8000/api/method/ping || true)
-            [ "$code" = "200" ] && break
-            sleep 2
-          done
-          # Cookies must be host-only: no Domain attribute on any Set-Cookie.
-          cookies=$(curl -s -D - -o /dev/null -c /tmp/cookies.txt -H "$header" \
-            -d 'usr=Administrator' --data-urlencode 'pwd=t0-verify' \
-            http://127.0.0.1:8000/api/method/login | grep -i '^set-cookie' || true)
-          echo "set-cookie: $cookies"
-          if echo "$cookies" | grep -qi 'domain='; then echo 'cookie carries Domain'; exit 1; fi
-
-          echo "health endpoint: $code $(cat /tmp/ping.json 2>/dev/null)"
-          if [ "$code" != "200" ]; then
-            echo "--- bench serve log ---"
-            docker exec ho-verify-site cat /tmp/bench-serve.log || true
-          fi
-          test "$code" = "200"
-          grep -q '"pong"' /tmp/ping.json
-
-          # SPA entry page: /suite is served by the frontend nginx, not by
-          # `bench serve`, and this scratch site has only frappe installed.
-          # Check the shipped shell instead: it must reference a hashed entry
-          # chunk that exists in the image. (The chunk bytes themselves are
-          # already compared with the manifest in the previous step.)
-          docker exec ho-verify-site bash -c '
-            set -e
-            shell=/home/frappe/frappe-bench/apps/suite/suite/public/frontend/index.html
-            entry=$(grep -oE "index-[A-Za-z0-9_-]+\.js" "$shell" | head -1)
-            echo "SPA entry chunk referenced by index.html: $entry"
-            test -n "$entry"
-            test -f "/home/frappe/frappe-bench/apps/suite/suite/public/frontend/assets/$entry"
-          '
-          docker rm -f ho-verify-site >/dev/null
+      # The real arm64 image is verified by arm64-base-verify and the seeded
+      # deploy-rehearsal stack; this job stays fast and avoids runner OOM.
 
       - name: release-verify summary
         if: always()
@@ -696,11 +584,9 @@ jobs:
             echo "| Timing summary and 30% gate | ${{ steps.rel_timing.outcome }} |"
             echo "| Build backend image twice and compare file trees | ${{ steps.rel_tree.outcome }} |"
             echo "| Assert image SPA assets match the manifest | ${{ steps.rel_manifest.outcome }} |"
-            echo "| Build the real image for the site smoke (same job) | ${{ steps.rel_image.outcome }} |"
-            echo "| Create and start throwaway site (image built in this job) | ${{ steps.rel_site.outcome }} |"
           } >> "$GITHUB_STEP_SUMMARY"
           result=0
-          for outcome in "${{ steps.cold.outcome }}" "${{ steps.warm.outcome }}" "${{ steps.rel_compare.outcome }}" "${{ steps.rel_timing.outcome }}" "${{ steps.rel_tree.outcome }}" "${{ steps.rel_manifest.outcome }}" "${{ steps.rel_image.outcome }}" "${{ steps.rel_site.outcome }}"; do
+          for outcome in "${{ steps.cold.outcome }}" "${{ steps.warm.outcome }}" "${{ steps.rel_compare.outcome }}" "${{ steps.rel_timing.outcome }}" "${{ steps.rel_tree.outcome }}" "${{ steps.rel_manifest.outcome }}"; do
             [ "$outcome" = success ] || result=1
           done
           exit $result
