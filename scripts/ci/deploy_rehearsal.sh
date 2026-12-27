@@ -85,7 +85,7 @@ echo "PASS\tseeded stack ping"
 echo "== (1) ho_tenant install, explicit enabled_apps (no Mail), signup off, Flow guest off =="
 docker compose -f "$COMPOSE" exec -T office-backend bench --site office.internal install-app ho_tenant
 docker compose -f "$COMPOSE" exec -T office-backend \
-  bash -c 'cd /home/frappe/frappe-bench/sites && exec env/bin/python -' <<'PY'
+  bash -c 'cd /home/frappe/frappe-bench/sites && exec /home/frappe/frappe-bench/env/bin/python -' <<'PY'
 import frappe, json
 frappe.init(site="office.internal", sites_path="."); frappe.connect()
 doc = frappe.get_doc("HO Tenant Settings")
