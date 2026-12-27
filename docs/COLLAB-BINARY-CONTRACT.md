@@ -29,7 +29,7 @@ build, no image-only modifications). CI job: `relay-build-scenario`, green on
   **`f06ed35d06f320451fac78481fabc4007f2cb722e7c0d9f186d2eae1ef728e25`**.
 - Published `opendoc-share` image (CI stage: `server/unified_office/share/app.mjs`
   + `Dockerfile` + the patched relay binary), pinned by digest:
-  **`ghcr.io/evalmandy-arch/opendoc-share@sha256:7cce2927ae5f1ae6d62e2968a3fc5c9fa591d8f7d6f06cdbfedd2c54124fc045`**
+  **`ghcr.io/evalmandy-arch/opendoc-share@sha256:86110558721b28b7ffc1989ffb00c1e24aa3680d5a004db028535611e1e39c95`**
   (tag `sha-843b0e29be0569064122dd6abe0a17a1b92c38a5`).
 
 ## Measured protocol contract (replaces the previous inferred contract)

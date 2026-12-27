@@ -8,7 +8,7 @@ WORK=$(mktemp -d)
 trap 'docker compose -f "$COMPOSE" down -v >/dev/null 2>&1 || true; rm -rf "$WORK" "$ROOT/deploy/vps/.env"' EXIT
 
 IMAGE=${HO_IMAGE:?set HO_IMAGE to the digest-pinned release image}
-RELAY_IMAGE=ghcr.io/evalmandy-arch/opendoc-share@sha256:7cce2927ae5f1ae6d62e2968a3fc5c9fa591d8f7d6f06cdbfedd2c54124fc045
+RELAY_IMAGE=ghcr.io/evalmandy-arch/opendoc-share@sha256:86110558721b28b7ffc1989ffb00c1e24aa3680d5a004db028535611e1e39c95
 export HO_IMAGE="$IMAGE"
 export DB_ROOT_PASSWORD=t0-verify
 export HO_ADMIN_PASSWORD=t0-verify-admin

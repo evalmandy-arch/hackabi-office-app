@@ -102,7 +102,11 @@ COLLAB_LOCATION = """
 		proxy_set_header Origin $proxy_x_forwarded_proto://$host;
 		proxy_set_header Host $host;
 		rewrite ^/collab/?(.*)$ /$1 break;
-		proxy_pass http://opendoc-share:8100;
+		# Resolve via Docker's embedded DNS at request time so nginx starts even
+		# when the relay container is still coming up or restarting.
+		resolver 127.0.0.11 valid=10s ipv6=off;
+		set $relay_upstream "opendoc-share:8100";
+		proxy_pass http://$relay_upstream;
 		proxy_read_timeout 300s;
 	}
 """

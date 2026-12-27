@@ -54,7 +54,7 @@ if not get("GRANT_PUBLIC_KEY"):
         f.write("TENANT_ID=t_07aaaaaaaaaa\n")
         f.write("SITE_URL=https://desk.hackabi.com\n")
         f.write("SITE_NAME=office.internal\n")
-        f.write("HO_RELAY_IMAGE=ghcr.io/evalmandy-arch/opendoc-share@sha256:7cce2927ae5f1ae6d62e2968a3fc5c9fa591d8f7d6f06cdbfedd2c54124fc045\n")
+        f.write("HO_RELAY_IMAGE=ghcr.io/evalmandy-arch/opendoc-share@sha256:86110558721b28b7ffc1989ffb00c1e24aa3680d5a004db028535611e1e39c95\n")
     os.chmod(env_path, 0o600)
 print("collab bootstrap complete (key material not printed)")
 PY

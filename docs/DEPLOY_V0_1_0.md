@@ -75,7 +75,7 @@ pin the service by digest, never a moving tag:
 
 ```yaml
   opendoc-share:
-    image: ghcr.io/evalmandy-arch/opendoc-share@sha256:7cce2927ae5f1ae6d62e2968a3fc5c9fa591d8f7d6f06cdbfedd2c54124fc045
+    image: ghcr.io/evalmandy-arch/opendoc-share@sha256:86110558721b28b7ffc1989ffb00c1e24aa3680d5a004db028535611e1e39c95
     environment:
       TENANT_ID: ${TENANT_ID}
       SITE_URL: ${SITE_URL}
