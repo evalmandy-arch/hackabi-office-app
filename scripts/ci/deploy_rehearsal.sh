@@ -62,6 +62,9 @@ docker pull "$IMAGE"
 docker pull "$RELAY_IMAGE"
 cd "$ROOT/deploy/vps"
 docker compose -f "$COMPOSE" up -d
+sleep 3
+echo "== relay startup log =="
+docker logs --tail 30 home-office-opendoc-share-1 2>&1 || true
 docker compose -f "$COMPOSE" run --rm office-init
 
 ping() {
@@ -73,6 +76,7 @@ ping() {
   echo "ping failed: last_code=$code body=$(head -c 300 /tmp/rehearsal-ping.json)"
   docker compose -f "$COMPOSE" ps
   docker logs --tail 40 home-office-office-frontend-1 2>&1 || true
+  docker logs --tail 40 home-office-opendoc-share-1 2>&1 || true
   return 1
 }
 ping
