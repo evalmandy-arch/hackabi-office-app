@@ -416,7 +416,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          docker build -t ho-standin-base:ci scripts/standin
+          docker build --load -t ho-standin-base:ci scripts/standin
           docker image inspect ho-standin-base:ci >/dev/null
           echo "base=ho-standin-base:ci" >> "$GITHUB_OUTPUT"
           echo "digest=standin" >> "$GITHUB_OUTPUT"
