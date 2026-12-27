@@ -9,9 +9,9 @@ SITE=office.internal
 echo "== ho_tenant install and settings (explicit enabled_apps excludes Mail)"
 docker exec "$CONTAINER" bench --site "$SITE" install-app ho_tenant || true
 docker exec -i "$CONTAINER" \
-  bash -lc 'cd /home/frappe/frappe-bench && exec env/bin/python -' <<'PY'
+  bash -c 'cd /home/frappe/frappe-bench && exec env/bin/python -' <<'PY'
 import frappe, json
-frappe.init(site="office.internal", sites_path="sites"); frappe.connect()
+frappe.init(site="office.internal", sites_path="/home/frappe/frappe-bench/sites"); frappe.connect()
 doc = frappe.get_doc("HO Tenant Settings")
 doc.tenant_id = "t_07aaaaaaaaaa"
 doc.tenant_name = "Home Office"
