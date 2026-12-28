@@ -40,11 +40,24 @@ fi
 note "pull by digest"
 docker pull "$image"
 
+rollback() {
+  echo "== $1 - rolling back to $previous"
+  sed -i "s#^HO_IMAGE=.*#HO_IMAGE=$previous#" "$ENV_FILE"
+  $COMPOSE up -d --force-recreate office-backend office-queue-long office-queue-short \
+    office-scheduler office-websocket office-frontend opendoc-share || true
+  sleep 15
+  curl -s -o /dev/null -w 'ping after rollback: %{http_code}\n' "$VERIFY_URL" || true
+  echo "the database backup from this run must be restored if office-init migrated before the failure"
+  exit 1
+}
+
 note "switch HO_IMAGE and restart"
 cp "$ENV_FILE" "$ENV_FILE.bak-$(date -u +%Y%m%dT%H%M%SZ)"
 sed -i "s#^HO_IMAGE=.*#HO_IMAGE=$image#" "$ENV_FILE"
-$COMPOSE up -d --force-recreate office-backend office-queue-long office-queue-short office-scheduler office-websocket office-frontend opendoc-share
-$COMPOSE run --rm office-init
+$COMPOSE up -d --force-recreate office-backend office-queue-long office-queue-short \
+  office-scheduler office-websocket office-frontend opendoc-share \
+  || rollback "container start failed"
+$COMPOSE run --rm office-init || rollback "office-init failed"
 
 note "verify"
 ok=0
@@ -53,16 +66,7 @@ for _ in $(seq 1 30); do
   if [ "$code" = "200" ] && grep -q pong /tmp/deploy-ping.json; then ok=1; break; fi
   sleep 4
 done
-if [ "$ok" = 1 ]; then
-  note "deployed $image"
-  docker exec home-office-office-backend-1 bench version | head -6
-  exit 0
-fi
+[ "$ok" = 1 ] || rollback "verification failed"
 
-note "verification failed - rolling back to $previous"
-sed -i "s#^HO_IMAGE=.*#HO_IMAGE=$previous#" "$ENV_FILE"
-$COMPOSE up -d --force-recreate office-backend office-queue-long office-queue-short office-scheduler office-websocket office-frontend opendoc-share
-sleep 15
-curl -s -o /dev/null -w 'ping after rollback: %{http_code}\n' "$VERIFY_URL" || true
-echo "the database backup from this run must be restored if office-init migrated before the failure"
-exit 1
+note "deployed $image"
+docker exec home-office-office-backend-1 bench version | head -6
