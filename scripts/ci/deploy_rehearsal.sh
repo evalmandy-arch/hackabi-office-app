@@ -61,7 +61,12 @@ echo "== pull release image by digest and start seeded stack =="
 docker pull "$IMAGE"
 docker pull "$RELAY_IMAGE"
 cd "$ROOT/deploy/vps"
-docker compose -f "$COMPOSE" up -d
+if ! docker compose -f "$COMPOSE" up -d; then
+  echo "== compose up failed: office-init log"
+  docker logs home-office-office-init-1 2>&1 | tr '\r' '\n' \
+    | grep -v 'Updating DocTypes\|Updating Dashboard' | tail -40 || true
+  exit 1
+fi
 sleep 3
 echo "== relay startup log =="
 docker logs --tail 30 home-office-opendoc-share-1 2>&1 || true
