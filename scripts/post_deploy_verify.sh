@@ -32,17 +32,19 @@ code=$(curl -s -o /tmp/post-login.json -w '%{http_code}' -c /tmp/post-cookies.tx
 echo "PASS admin login"
 
 echo "== create and delete a test Writer document"
-doc="V010-VERIFY-$(date +%s).docx"
+doc="V010-VERIFY-$(date +%s)"
 created=$(curl -s -b /tmp/post-cookies.txt -o /tmp/post-create.json -w '%{http_code}' \
   -X POST -H 'Content-Type: application/json' \
-  -d "{\"doctype\":\"File\",\"file_name\":\"$doc\",\"is_folder\":0}" \
-  "$BASE/api/method/frappe.client.insert" || true)
-[ "$created" = "200" ] || rollback "Writer doc create HTTP $created"
+  -d "{\"kind\":\"docx\",\"title\":\"$doc\"}" \
+  "$BASE/api/method/suite.drive.api.office.create" || true)
+[ "$created" = "200" ] || rollback "Writer doc create HTTP $created: $(head -c 300 /tmp/post-create.json)"
+filename=$(jq -r '.message.name' /tmp/post-create.json)
+[ -n "$filename" ] && [ "$filename" != "null" ] || rollback "Writer doc create returned no File name"
 deleted=$(curl -s -b /tmp/post-cookies.txt -o /tmp/post-delete.json -w '%{http_code}' \
   -X POST -H 'Content-Type: application/json' \
-  -d "{\"doctype\":\"File\",\"name\":\"$doc\"}" \
+  -d "{\"doctype\":\"File\",\"name\":\"$filename\"}" \
   "$BASE/api/method/frappe.client.delete" || true)
-[ "$deleted" = "200" ] || rollback "Writer doc delete HTTP $deleted"
+[ "$deleted" = "200" ] || rollback "Writer doc delete HTTP $deleted: $(head -c 300 /tmp/post-delete.json)"
 echo "PASS Writer document create/delete"
 
 echo "== two editor clients through the relay with real grants"
