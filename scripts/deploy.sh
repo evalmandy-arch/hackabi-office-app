@@ -61,12 +61,18 @@ $COMPOSE run --rm office-init || rollback "office-init failed"
 
 note "verify"
 ok=0
-for _ in $(seq 1 30); do
+for _ in $(seq 1 45); do
   code=$(curl -s -o /tmp/deploy-ping.json -w '%{http_code}' "$VERIFY_URL" || true)
   if [ "$code" = "200" ] && grep -q pong /tmp/deploy-ping.json; then ok=1; break; fi
   sleep 4
 done
-[ "$ok" = 1 ] || rollback "verification failed"
+if [ "$ok" != 1 ]; then
+  echo "last ping: code=$code body=$(head -c 300 /tmp/deploy-ping.json)"
+  $COMPOSE ps
+  docker logs --tail 30 home-office-office-frontend-1 2>&1 || true
+  docker logs --tail 30 home-office-opendoc-share-1 2>&1 || true
+  rollback "verification failed"
+fi
 
 note "deployed $image"
 docker exec home-office-office-backend-1 bench version | head -6
