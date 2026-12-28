@@ -42,6 +42,11 @@ docker pull "$image"
 
 rollback() {
   echo "== $1 - rolling back to $previous"
+  echo "== office-init log (tail)"
+  docker logs home-office-office-init-1 2>&1 | tr '\r' '\n' \
+    | grep -v 'Updating DocTypes\|Updating Dashboard' | tail -40 || true
+  echo "== frontend log (tail)"
+  docker logs --tail 20 home-office-office-frontend-1 2>&1 || true
   sed -i "s#^HO_IMAGE=.*#HO_IMAGE=$previous#" "$ENV_FILE"
   $COMPOSE up -d --force-recreate office-backend office-queue-long office-queue-short \
     office-scheduler office-websocket office-frontend opendoc-share || true
