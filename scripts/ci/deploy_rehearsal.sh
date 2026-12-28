@@ -141,7 +141,10 @@ for attempt in 1 2 3; do
   rm -f "$WORK/backup.age"
 done
 [ "$encrypted" = "1" ] || exit 1
-age -d -i "$WORK/key" -o - "$WORK/backup.age" | tar -tf - | grep -q 'site_config.json'
+# Write the listing to a file first: piping tar -tf into grep -q can SIGPIPE
+# tar when site_config.json appears early in the archive.
+age -d -i "$WORK/key" -o - "$WORK/backup.age" | tar -tf - > "$WORK/backup.list"
+grep -q 'site_config.json' "$WORK/backup.list"
 mkdir -p "$WORK/decrypted"
 age -d -i "$WORK/key" -o - "$WORK/backup.age" | tar -xf - -C "$WORK/decrypted"
 test -s "$WORK/backup.age"
