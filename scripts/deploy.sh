@@ -34,6 +34,10 @@ echo "new image:      $image"
 
 if [ "$backup" != "--no-backup" ]; then
   note "backup"
+  # A container left paused by a prior aborted compose run cannot be exec'd.
+  for c in $(docker ps -a --filter status=paused --format '{{.Names}}'); do
+    docker unpause "$c" || true
+  done
   bash "$BACKUP_SCRIPT"
 fi
 
