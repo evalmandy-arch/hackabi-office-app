@@ -51,6 +51,28 @@ rollback() {
   exit 1
 }
 
+note "clear stale module-map cache from previous image"
+docker exec home-office-redis-cache-1 redis-cli --scan --pattern '*app_modules*' \
+  | xargs -r docker exec -i home-office-redis-cache-1 redis-cli DEL
+# Previous image shipped Frappe Studio; v0.1.0 does not. Drop the verified-empty
+# legacy DocTypes before switching so bench migrate never imports frappe.studio.
+docker exec -i -w /home/frappe/frappe-bench home-office-office-backend-1 \
+  /home/frappe/frappe-bench/env/bin/python - <<'PY' || die "legacy Studio cleanup failed"
+import frappe
+frappe.init(site="office.internal", sites_path="sites"); frappe.connect()
+names = frappe.db.sql("select name from tabDocType where module='Studio' order by name", pluck=True)
+if names:
+    assert len(names) == 7 and all(frappe.db.count(n) == 0 for n in names), f"non-empty Studio data: {names}"
+    for n in names:
+        for t in ("tabDocField", "tabDocPerm", "tabCustom Field", "tabProperty Setter"):
+            if frappe.db.has_table(t[3:]) and frappe.db.has_column(t[3:], "parent"):
+                frappe.db.sql(f"delete from `{t}` where parenttype='DocType' and parent=%s", n)
+        frappe.db.sql_ddl(f"drop table if exists `tab{n}`")
+        frappe.db.sql("delete from tabDocType where name=%s and module='Studio'", n)
+    frappe.db.commit()
+    print("cleaned", len(names), "empty legacy Studio DocTypes")
+PY
+
 note "switch HO_IMAGE and restart"
 cp "$ENV_FILE" "$ENV_FILE.bak-$(date -u +%Y%m%dT%H%M%SZ)"
 sed -i "s#^HO_IMAGE=.*#HO_IMAGE=$image#" "$ENV_FILE"
