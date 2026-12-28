@@ -87,6 +87,7 @@ RUN YARN_NETWORK_TIMEOUT=600000 \
 # native task UI, consolidated Gameplan/Raven profile + shared theme, and the
 # Frappe OAuth2 HTTPS redirect behind the TLS-terminating proxy. See
 # customizations/README.md.
+USER root
 COPY --chown=root:0 customizations /tmp/customizations
 RUN bash /tmp/customizations/apply_customizations.sh /home/frappe/frappe-bench \
  && rm -rf /tmp/customizations
