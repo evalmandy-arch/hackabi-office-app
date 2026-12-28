@@ -153,6 +153,9 @@ if tag not in text:
 print("   suite-host.js injected into editor.html")
 PY
 
+echo "== chrome parity overlay =="
+python3 "$ROOT/scripts/apply-parity.py" pptx "$OUT" "$ROOT/patches"
+
 echo "== AI dock =="
 # Engine-side AI, beside the engine and mounted by one tag (see
 # build-opencalc.sh). The stylesheet is a `<link>`, not an injected `<style>`:

@@ -184,6 +184,9 @@ path.write_text(text, encoding="utf-8")
 print("   ribbon wait extended to 4000 tries (~100s)")
 PY
 
+echo "== chrome parity overlay =="
+python3 "$ROOT/scripts/apply-parity.py" xlsx "$OUT" "$ROOT/patches"
+
 echo "== AI dock =="
 # Engine-side AI, beside the engine and mounted by one tag: the platform copied
 # from OpenDoc (`ai_provider*`, `ai_settings`, `ai_edit_mode`, `i18n`) plus this

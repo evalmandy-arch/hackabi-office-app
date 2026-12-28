@@ -105,6 +105,7 @@ const {
     id: props.id,
     engineRoot: '/assets/suite/unified/pptx',
     framePage: 'editor.html',
+    frameQuery: '?mode=wopi',
     saveEndpoint: 'suite.drive.api.unified.save_pptx',
     formats: ['pptx', 'pptm'],
     mime: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',

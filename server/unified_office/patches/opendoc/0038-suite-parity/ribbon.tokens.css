@@ -1,0 +1,27 @@
+/* Shared Suite ribbon token spine (Slides/Sheets parity) for OpenDoc.
+ *
+ * Colours stay OpenDoc's own: every alias resolves to a token in ./style.css,
+ * so dark mode and host theming keep working. Geometry numbers are ported
+ * verbatim from OpenPresent's ribbon.tokens.css (measured against ONLYOFFICE
+ * and Google Docs; --icon-control is deliberately touch-usable).
+ */
+:root {
+  --fs-body: 13px;
+  --fs-small: 12px;
+  --fs-caption: 10px;
+  --fs-ribbon-tab: 13.5px;
+  --fs-ribbon-caption: 10.5px;
+  --icon-control: 18px;
+  --radius: 8px;
+  --radius-sm: 6px;
+  --radius-popover: 10px;
+  --chrome-card-radius: clamp(10px, 1.1vw, 18px);
+  --chrome-card-inset-x: clamp(2px, 0.3vw, 10px);
+  --chrome-card-inset-y: clamp(1px, 0.25vh, 4px);
+  --shadow-popover: 0 8px 28px rgba(15, 23, 42, 0.14), 0 1px 3px rgba(15, 23, 42, 0.08);
+  --z-selection-toolbar: 40;
+  --z-menu: 60;
+  --z-tooltip: 1000;
+  --rb-accent-fill: var(--accent-text);
+  --rb-on-accent: var(--accent-ink, #fff);
+}

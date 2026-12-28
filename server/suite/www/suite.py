@@ -26,6 +26,7 @@ def get_context(context):
 
     context.boot = get_boot()
     context.boot.csrf_token = csrf_token
+    context.ho_runtime = context.boot.ho_runtime
     context.csrf_token = csrf_token
     context.desk_theme = get_desk_theme()
     context.title = "Home Office"

@@ -29,6 +29,9 @@ function warmOne(root: string, wasm: string): void {
 }
 
 export function warmEngines(): void {
+  // Opt-in only: prefetching ~100 MB of WASM on first paint slows down every
+  // new account. Editors load their own engine on demand.
+  if (!(window as unknown as { __HO_RUNTIME__?: { warmEngines?: boolean } }).__HO_RUNTIME__?.warmEngines) return
   const run = () => ENGINES.forEach(({ root, wasm }) => warmOne(root, wasm))
   if (typeof window.requestIdleCallback === 'function') {
     window.requestIdleCallback(run, { timeout: 4_000 })

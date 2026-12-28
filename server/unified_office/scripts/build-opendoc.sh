@@ -153,6 +153,9 @@ path.write_text(text, encoding="utf-8")
 print("   share-provider.js and suite-host.js injected into editor.html")
 PY
 
+echo "== chrome parity overlay =="
+python3 "$ROOT/scripts/apply-parity.py" opendoc "$OUT" "$ROOT/patches"
+
 echo "== gates =="
 test -f "$OUT/editor.html" || { echo "no editor.html" >&2; exit 1; }
 test -f "$OUT/pkg/casual_doc_wasm_bg.wasm" || { echo "no wasm module" >&2; exit 1; }

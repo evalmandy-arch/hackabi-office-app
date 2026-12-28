@@ -1,0 +1,370 @@
+/* ---- Slides header parity + enterprise Share dialog -----------------------
+ * Loaded after parity.slides_phone.css. Brings Writer's chrome above the
+ * ribbon into line with OpenPresent's measured title/tab rows.
+ */
+
+/* Slides' `.rb-search`: centred 420x30 field in the title row. */
+.document-title-row {
+  gap: 0.5rem;
+}
+.rb-search {
+  flex: 1 1 0;
+  min-width: 0;
+  max-width: 420px;
+  margin: 0 auto;
+  height: 30px;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 10px;
+  background: var(--surface);
+  border: 0.8px solid var(--line-strong);
+  border-radius: 6px;
+  color: var(--muted);
+}
+.rb-search:focus-within {
+  border-color: var(--accent-text);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent-text) 14%, transparent);
+}
+.rb-search .rb-ico {
+  width: 16px;
+  height: 16px;
+  fill: currentColor;
+  stroke: none;
+}
+.rb-search-input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  font: inherit;
+  font-size: 13px;
+  color: var(--ink);
+}
+.rb-search-input::-webkit-search-cancel-button { display: none; }
+.rb-search-results {
+  position: fixed;
+  z-index: 320;
+  min-width: 180px;
+  max-height: 60vh;
+  overflow-y: auto;
+  padding: 6px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  box-shadow: var(--shadow-popover);
+}
+.rb-pop-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  width: 100%;
+  min-height: 28px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+.rb-pop-item:hover:not(:disabled),
+.rb-pop-item:focus-visible { background: var(--hover); outline: none; }
+.rb-pop-item[aria-checked="true"],
+.rb-pop-item[aria-selected="true"] { color: var(--accent-text); font-weight: 600; }
+.rb-pop-item:disabled { opacity: 0.45; cursor: default; }
+.rb-pop-empty { padding: 8px 10px; color: var(--muted); font-size: 13px; }
+
+/* Slides' `.rb-tabs-end`: Comments, Editing ▾, Share on the tab row right. */
+body.ribbon-mode .controls-doc { display: none !important; }
+.controls-app {
+  gap: 6px;
+}
+.rb-end-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 10px;
+  border: 0.8px solid var(--line-strong);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.2;
+  white-space: nowrap;
+  cursor: pointer;
+  box-sizing: border-box;
+}
+.rb-end-btn:hover:not(:disabled) { background: var(--hover); }
+.rb-end-btn .rb-ico,
+.rb-end-btn .ms {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  fill: currentColor;
+  stroke: none;
+  font-size: 1rem;
+}
+.rb-end-btn .header-mode-caret,
+.rb-end-btn .rb-caret {
+  width: 10px;
+  height: 10px;
+  font-size: 0.75rem;
+  margin-left: -2px;
+}
+.rb-end-btn.rb-share {
+  border: 0;
+  font-weight: 400;
+  padding: 0 8px;
+}
+body.ribbon-mode .header-mode {
+  display: inline-flex !important;
+}
+body.ribbon-mode #headerModeBtn.rb-mode {
+  display: inline-flex !important;
+  margin: 0;
+  min-width: 0;
+  width: auto;
+}
+.rb-end-btn[hidden] { display: none !important; }
+
+/* slides-matching neutral body font for the header cluster */
+.rb-end-label { font-weight: 400; }
+.suite-view-only .rb-end-btn:not(.rb-share):not(.suite-comments-btn):disabled { opacity: 0.5; }
+
+/* ---- Enterprise Share dialog --------------------------------------------- */
+.suite-share-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 450;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 14px;
+  box-sizing: border-box;
+}
+.suite-share-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.42);
+}
+.suite-share-card {
+  position: relative;
+  width: min(440px, 100%);
+  max-height: 88vh;
+  overflow-y: auto;
+  padding: 18px 20px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--shadow-popover);
+  box-sizing: border-box;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  font-size: 13px;
+}
+.suite-share-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 14px;
+}
+.suite-share-head h2 {
+  margin: 0;
+  font-size: 1.0625rem;
+  font-weight: 600;
+}
+.suite-share-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+.suite-share-close .rb-ico { fill: currentColor; stroke: none; }
+.suite-share-add {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 16px;
+}
+.suite-share-input,
+.suite-share-select,
+.suite-share-role {
+  height: 32px;
+  padding: 0 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+  box-sizing: border-box;
+}
+.suite-share-input { flex: 1 1 auto; min-width: 0; }
+.suite-share-select { flex: 1 1 auto; min-width: 0; }
+.suite-share-primary,
+.suite-share-done {
+  height: 32px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--accent-text);
+  color: var(--surface);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.suite-share-primary:disabled { opacity: 0.5; cursor: default; }
+.suite-share-section {
+  border-top: 1px solid var(--line);
+  padding: 14px 0;
+}
+.suite-share-section h3 {
+  margin: 0 0 10px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.suite-share-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 38px;
+}
+.suite-share-row + .suite-share-row { margin-top: 6px; }
+.suite-share-person {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.suite-share-avatar {
+  display: inline-grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  font-size: 12px;
+  font-weight: 600;
+}
+.suite-share-meta {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.3;
+}
+.suite-share-meta strong {
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.suite-share-email {
+  font-size: 11px;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.suite-share-owner {
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.suite-share-remove {
+  height: 30px;
+  padding: 0 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.suite-share-hint {
+  margin: 8px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+.suite-share-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+.suite-share-copy {
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.suite-share-toast {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  transform: translate(-50%, 12px);
+  z-index: 500;
+  padding: 8px 14px;
+  border-radius: 8px;
+  background: var(--ink);
+  color: var(--surface);
+  font-size: 13px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 140ms ease, transform 140ms ease;
+}
+.suite-share-toast.is-on { opacity: 1; transform: translate(-50%, 0); }
+
+@media (max-width: 600px) {
+  body.phone-mode .rb-search { display: none; }
+  body.phone-mode.ribbon-mode .controls-app {
+    display: flex !important;
+    grid-area: docstate;
+    gap: 2px;
+  }
+  body.phone-mode .rb-end-label,
+  body.phone-mode #headerModeText,
+  body.phone-mode .share-label { display: none; }
+  body.phone-mode .rb-end-btn,
+  body.phone-mode #headerModeBtn.rb-mode {
+    width: 30px;
+    height: 30px;
+    min-width: 30px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+  }
+  .suite-share-add { flex-wrap: wrap; }
+  .suite-share-add .suite-share-input { flex: 1 1 100%; }
+  .suite-share-row { flex-wrap: wrap; }
+}

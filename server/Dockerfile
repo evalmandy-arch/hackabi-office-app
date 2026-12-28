@@ -81,11 +81,24 @@ RUN YARN_NETWORK_TIMEOUT=600000 \
     done \
  && test -d /home/frappe/frappe-bench/apps/raven \
  && git -C /home/frappe/frappe-bench/apps/raven checkout 5a5e4c48e477831d82943ba241e20cc9fb6ce578 \
- && for attempt in 1 2 3; do \
+ && rm -rf /home/frappe/.cache/pip
+
+# Live Home Office customizations baked into the image: Raven Teams merge and
+# native task UI, consolidated Gameplan/Raven profile + shared theme, and the
+# Frappe OAuth2 HTTPS redirect behind the TLS-terminating proxy. See
+# customizations/README.md.
+COPY --chown=root:0 customizations /tmp/customizations
+RUN bash /tmp/customizations/apply_customizations.sh /home/frappe/frappe-bench \
+ && chown frappe:0 /home/frappe/frappe-bench/apps/frappe/frappe/integrations/oauth2.py \
+ && rm -rf /tmp/customizations
+
+# Build the patched Raven app assets with the bench's own build pipeline.
+USER frappe
+RUN for attempt in 1 2 3; do \
       if bench build --app raven; then break; fi; \
       echo "raven build failed (attempt $attempt), retrying"; sleep 15; \
     done \
- && rm -rf /home/frappe/.cache/pip
+ && test -d /home/frappe/frappe-bench/apps/raven/raven/public/raven
 USER root
 RUN ln -sfn /home/frappe/frappe-bench/apps/raven/raven/public /home/frappe/frappe-bench/assets/raven
 

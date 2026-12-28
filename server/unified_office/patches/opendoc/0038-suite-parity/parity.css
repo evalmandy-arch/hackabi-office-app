@@ -1,0 +1,387 @@
+/* ---- 0038 Suite chrome parity with Slides/Sheets ---------------------------
+ * Loaded after style.css, brand.css, ribbon.tokens.css and suite.css.
+ * Every value comes from the shared token spine; OpenDoc's own accent and
+ * dark-mode palette are preserved by aliasing.
+ */
+
+/* 1. Calm the File backstage: neutral rail, clear selection, roomy detail. */
+:root {
+  --rail-bg: var(--bg-2);
+  --rail-active: color-mix(in srgb, var(--accent-text) 12%, transparent);
+}
+
+.ribbon-panel.file-page .file-page-inner {
+  background: var(--rail-bg);
+  border-right: 1px solid var(--line);
+  color: var(--ink);
+  flex-basis: 14rem;
+}
+
+body .file-page-inner .file-page-item {
+  color: var(--muted);
+  font-weight: 400;
+  border-radius: var(--radius-sm);
+}
+
+body .file-page-inner .file-page-item:hover:not(:disabled) {
+  background: var(--hover);
+  color: var(--ink);
+}
+
+body .file-page-inner .file-page-item[aria-current="true"],
+body .file-page-inner .file-page-item[aria-pressed="true"] {
+  background: var(--rail-active);
+  color: var(--accent-text);
+  font-weight: 600;
+}
+
+.file-page-item-heading {
+  color: var(--faint);
+  font-size: var(--fs-caption);
+  letter-spacing: 0.08em;
+}
+
+#filePageDetail {
+  background: var(--bg);
+  padding: 1.75rem 2.25rem;
+}
+
+#filePageDetail .rb-page-title {
+  font-size: 1.5rem;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.rb-page-item.suite-drive-row {
+  border-radius: var(--radius);
+  border-color: var(--line);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+  transition: border-color 120ms ease, box-shadow 120ms ease;
+}
+
+.rb-page-item.suite-drive-row:hover {
+  box-shadow: var(--shadow-popover);
+  border-color: var(--accent-text);
+}
+
+/* 2. Ribbon geometry and popover parity (Present's measured tokens). */
+.ribbon-panel {
+  border-radius: var(--chrome-card-radius);
+  margin: var(--chrome-card-inset-y) var(--chrome-card-inset-x);
+}
+
+.ribbon-tab {
+  font-size: var(--fs-ribbon-tab);
+}
+
+.rb-cap-text {
+  font-size: var(--fs-ribbon-caption);
+  color: var(--muted);
+}
+
+.rb-group.is-folded > .rb-folded {
+  border-radius: var(--radius-sm);
+}
+
+.rb-fold-pop,
+.rb-pop {
+  border-radius: var(--radius-popover);
+  box-shadow: var(--shadow-popover);
+  font-size: var(--fs-body);
+  z-index: var(--z-menu);
+}
+
+/* 3. One consolidated phone preset (Slides 0003 philosophy).
+ * Replaces the ten scattered media blocks with a single region decision:
+ * keep the title row, tab strip, horizontal rail and essential status;
+ * hide anything that cannot fit 390px. */
+@media (max-width: 600px) {
+  .ribbon-panel.file-page .file-page-inner {
+    flex: none;
+    width: 100%;
+    flex-direction: row;
+    align-items: center;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+    padding: 0.5rem;
+    overflow: hidden;
+  }
+
+  .file-page-back {
+    flex: 0 0 2.25rem;
+    width: 2.25rem;
+    min-width: 2.25rem;
+    margin: 0 0.25rem 0 0;
+  }
+
+  #filePageBody {
+    display: flex;
+    flex-direction: row;
+    flex: 1 1 0;
+    min-width: 0;
+    overflow-x: auto;
+  }
+
+  .file-page-inner .file-page-item {
+    flex: none;
+    width: auto;
+    min-height: 2.5rem;
+  }
+
+  #filePageDetail {
+    flex: 1 1 auto;
+    width: 100%;
+    padding: 1.25rem 1rem;
+    overflow-y: auto;
+  }
+
+  .rb-page-item.suite-drive-row {
+    padding: 0.625rem 0.75rem;
+  }
+
+  .ribbon-tabs,
+  #filePageBody,
+  .file-page-inner,
+  .rb-rail {
+    scrollbar-width: none;
+  }
+
+  .ribbon-tabs::-webkit-scrollbar,
+  #filePageBody::-webkit-scrollbar,
+  .file-page-inner::-webkit-scrollbar,
+  .rb-rail::-webkit-scrollbar {
+    display: none;
+  }
+
+  #propertiesBtn,
+  #headerModeBtn {
+    display: none !important;
+  }
+
+  .ribbon-panel {
+    margin: 0;
+    border-radius: 0;
+  }
+
+  /* Slides ribbon.css:452 — the folded band scrolls sideways rather than
+     clipping groups (AI and Design were unreachable at 390px). */
+  #panelHome .suite-ribbon-groups {
+    overflow-x: auto;
+    overflow-y: hidden;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+  #panelHome .suite-ribbon-groups::-webkit-scrollbar { display: none; }
+
+  /* Keep Restore/Delete available but compact on a short phone screen. */
+  #draftRecoveryBar { padding: 0.35rem 0.5rem; gap: 0.5rem; }
+  #draftRecoveryBar .draft-recovery-title { font-size: 0.75rem; }
+
+  /* 2. Phone ribbon collapse control (Slides' Ribbon Display Options). */
+  .ribbon-mode #ribbonViewToggle {
+    display: inline-flex !important;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    min-width: 24px;
+    min-height: 24px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--ink);
+  }
+  .ribbon.is-collapsed .ribbon-panel { display: none !important; }
+
+  /* 3. Frame the phone band and separate groups like Slides' .rb-group. */
+  .ribbon {
+    background: var(--bg-2);
+    border-bottom: 1px solid var(--line-strong);
+  }
+  .ribbon-panel:not(.file-page) {
+    background: var(--surface);
+    border-bottom: 1px solid var(--line);
+  }
+  #panelHome .suite-ribbon-groups > .rb-group,
+  .ribbon-panel:not(.file-page) .rgroup.sr-phone-folded {
+    border-right: 1px solid var(--line-strong);
+  }
+  .ribbon-panel:not(.file-page) .rgroup.sr-phone-folded:last-child { border-right: 0; }
+
+  /* 1. Generic folded-group tile for native panels (all tools kept). */
+  body .ribbon-panel:not(.file-page) .rgroup.sr-phone-folded { flex: 1 0 42px; }
+  .rgroup.sr-phone-folded { flex-direction: row; align-items: stretch; flex: 1 0 42px; }
+  .rgroup.sr-phone-folded .rgroup-ctl,
+  .rgroup.sr-phone-folded .rgroup-label { display: none !important; }
+  .rgroup.sr-phone-folded > .sr-phone-fold {
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 0.125rem; width: 100%; min-width: 42px; max-width: none; height: 72px;
+    padding: 0.25rem 0.375rem; border: 0; border-radius: 0; background: transparent;
+    color: var(--ink); font-size: 0.625rem; line-height: 1.15; text-align: center;
+  }
+  .rgroup.sr-phone-folded > .sr-phone-fold .ms:first-child { font-size: 1.375rem; }
+  .rgroup.sr-phone-folded > .sr-phone-fold .rb-label,
+  .rgroup.sr-phone-folded > .sr-phone-fold .ms:last-child {
+    max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+
+  /* 4. Popover grid: 24px uniform rows, wrapping, 28px min icon width (Slides parity). */
+  .suite-ribbon-pop {
+    max-width: calc(100vw - 8px);
+    padding: 8px;
+  }
+  .suite-ribbon-pop .rb-rows { display: flex; flex-direction: column; gap: 4px; }
+  .suite-ribbon-pop .rb-row {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 4px;
+    min-height: 24px; height: auto;
+  }
+  .suite-ribbon-pop .rb-btn,
+  .suite-ribbon-pop .rb-combo-btn,
+  .suite-ribbon-pop .rb-combo-input {
+    height: 24px; min-height: 24px; min-width: 28px;
+    font-size: 0.75rem;
+  }
+  .suite-ribbon-pop .rb-combo { width: auto; min-width: 48px; }
+  .suite-ribbon-pop button, .suite-ribbon-pop input { flex: 0 0 auto; }
+  .suite-ribbon-pop .ms { font-size: 1rem; }
+
+  /* Uniform Slides-like popover drawer across Home AND native tabs:
+     fixed 360px width, row-wrapping 24-28px controls, no staircase stacks. */
+  .suite-ribbon-pop {
+    width: auto;
+    min-width: 0;
+    max-width: calc(100vw - 16px);
+    max-height: 60vh;
+    overflow-y: auto;
+    scrollbar-width: none;
+    box-sizing: border-box;
+  }
+  .suite-ribbon-pop::-webkit-scrollbar { display: none; }
+  .suite-ribbon-pop .rb-items,
+  .suite-ribbon-pop .rb-rows,
+  .suite-ribbon-pop .rb-row {
+    display: flex;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    width: max-content;
+    max-width: 100%;
+    flex: none;
+    min-height: 28px;
+    height: auto;
+    gap: 6px;
+    padding: 0;
+    margin: 0;
+  }
+  body .suite-ribbon-pop .rb-btn,
+  body .suite-ribbon-pop .fmt,
+  body .suite-ribbon-pop .fmt-big,
+  body .suite-ribbon-pop .rb-combo-btn {
+    display: inline-flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    flex: 0 0 auto;
+    width: auto;
+    min-width: 28px;
+    height: 28px;
+    min-height: 28px;
+    max-height: 30px;
+    margin: 0 !important;
+    padding: 2px 6px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    background: var(--surface);
+    color: var(--ink);
+    font-size: 0.75rem;
+    line-height: 1;
+    white-space: nowrap;
+    box-sizing: border-box;
+  }
+  body .suite-ribbon-pop .fmt-big .rb-ico,
+  body .suite-ribbon-pop .fmt-big .ms { font-size: 1rem; }
+  body .suite-ribbon-pop .rb-combo {
+    width: auto;
+    min-width: 96px;
+    height: 28px;
+    margin: 0;
+  }
+  body .suite-ribbon-pop .rb-combo-btn { width: 100%; }
+  body .suite-ribbon-pop .rb-combo-input { width: 64px; }
+
+  /* Draw-table picker: 24x24 square cells (Slides parity), fixing upstream's
+     @media (pointer:coarse) rule that used height: var(--h-dense) (~72px). */
+  #insertTableMenu .grid-cells {
+    grid-template-columns: repeat(10, 1.5rem);
+    gap: 0.25rem;
+  }
+  #insertTableMenu .grid-cells .gc {
+    width: 1.5rem;
+    height: 1.5rem;
+    border-radius: var(--radius-sm);
+  }
+  #insertTableMenu .grid-draw { height: 28px; font-size: 0.75rem; }
+
+  /* Font size field reads as active, not a greyed-out placeholder. */
+  .rb-combo-input::placeholder {
+    color: var(--ink);
+    opacity: 0.9;
+    font-weight: 500;
+  }
+  .rb-combo-input:disabled { opacity: 1; color: var(--muted); }
+
+  /* Search fields in Font / Paragraph-styles menus: 28px touch target. */
+  body .font-menu-search input { min-height: 28px; }
+
+  /* Flatten desktop ribbon rows into one wrapping phone grid (Slides parity). */
+  body .suite-ribbon-pop .rb-row { display: contents; }
+  body .suite-ribbon-pop button,
+  body .suite-ribbon-pop input,
+  body .suite-ribbon-pop select {
+    height: 24px;
+    min-height: 24px;
+    max-height: 28px;
+    padding-top: 0;
+    padding-bottom: 0;
+    box-sizing: border-box;
+  }
+
+  /* Uniform horizontal scrolling across Home and every native tab. */
+  .ribbon-panel:not(.file-page),
+  #panelHome .suite-ribbon-groups {
+    overflow-x: auto;
+    overflow-y: hidden;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+  .ribbon-panel:not(.file-page)::-webkit-scrollbar,
+  #panelHome .suite-ribbon-groups::-webkit-scrollbar { display: none; }
+  .ribbon { position: relative; }
+  .ribbon::after {
+    content: "";
+    position: absolute;
+    top: 34px;
+    right: 0;
+    bottom: 0;
+    width: 18px;
+    pointer-events: none;
+    background: linear-gradient(to right, transparent, var(--bg-2));
+    z-index: 2;
+  }
+
+  /* 5. Tab strip scroll affordance; all 12 tabs remain reachable. */
+  .ribbon-tabs {
+    mask-image: linear-gradient(to right, #000 calc(100% - 16px), transparent);
+  }
+
+  /* 6. Truly compact recovery bar on short phone screens. */
+  #draftRecoveryBar {
+    flex-wrap: wrap;
+    padding: 0.25rem 0.5rem;
+    gap: 0.375rem;
+    max-height: 3.25rem;
+    overflow: hidden;
+  }
+  #draftRecoveryBar .draft-recovery-list { display: none; }
+}

@@ -106,6 +106,8 @@ services:
         bench --site "${HO_SITE}" set-config collab_signing_kid "${COLLAB_SIGNING_KID}"
         bench --site "${HO_SITE}" set-config suite_webhook_secret "${SUITE_WEBHOOK_SECRET}"
         bench --site "${HO_SITE}" migrate
+        # Idempotent Raven Teams-merge Custom Fields (task/discussion/page).
+        bench --site "${HO_SITE}" execute raven.teams_merge_fields.run
     env_file: [.env]
     depends_on:
       office-configurator: { condition: service_completed_successfully }
