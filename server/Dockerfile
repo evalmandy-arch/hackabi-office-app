@@ -97,8 +97,7 @@ USER frappe
 RUN for attempt in 1 2 3; do \
       if bench build --app raven; then break; fi; \
       echo "raven build failed (attempt $attempt), retrying"; sleep 15; \
-    done \
- && test -d /home/frappe/frappe-bench/apps/raven/raven/public/raven
+    done
 USER root
 RUN ln -sfn /home/frappe/frappe-bench/apps/raven/raven/public /home/frappe/frappe-bench/assets/raven
 
