@@ -92,6 +92,8 @@ services:
             --mariadb-user-host-login-scope=% \
             --install-app suite
         fi
+        # Drop any module-map cache left by a previous image before migrating.
+        bench --site "${HO_SITE}" clear-cache
         bench --site "${HO_SITE}" set-config host_name "${HO_SITE_URL}"
         bench --site "${HO_SITE}" set-config tenant_id "${HO_TENANT_ID}"
         bench --site "${HO_SITE}" set-config tenant_domains "${HO_TENANT_DOMAINS}"
