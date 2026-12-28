@@ -43,7 +43,7 @@ docker pull "$image"
 note "switch HO_IMAGE and restart"
 cp "$ENV_FILE" "$ENV_FILE.bak-$(date -u +%Y%m%dT%H%M%SZ)"
 sed -i "s#^HO_IMAGE=.*#HO_IMAGE=$image#" "$ENV_FILE"
-$COMPOSE up -d --force-recreate office-backend office-queue-long office-queue-short office-scheduler office-websocket office-frontend
+$COMPOSE up -d --force-recreate office-backend office-queue-long office-queue-short office-scheduler office-websocket office-frontend opendoc-share
 $COMPOSE run --rm office-init
 
 note "verify"
@@ -61,7 +61,7 @@ fi
 
 note "verification failed - rolling back to $previous"
 sed -i "s#^HO_IMAGE=.*#HO_IMAGE=$previous#" "$ENV_FILE"
-$COMPOSE up -d --force-recreate office-backend office-queue-long office-queue-short office-scheduler office-websocket office-frontend
+$COMPOSE up -d --force-recreate office-backend office-queue-long office-queue-short office-scheduler office-websocket office-frontend opendoc-share
 sleep 15
 curl -s -o /dev/null -w 'ping after rollback: %{http_code}\n' "$VERIFY_URL" || true
 echo "the database backup from this run must be restored if office-init migrated before the failure"

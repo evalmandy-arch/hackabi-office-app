@@ -12,7 +12,7 @@ rollback() {
   sed -i "s#^HO_IMAGE=.*#HO_IMAGE=$PREVIOUS#" /opt/home-office/.env
   docker compose --project-directory /opt/home-office -f /opt/home-office/docker-compose.yml \
     up -d --force-recreate office-backend office-queue-long office-queue-short \
-    office-scheduler office-websocket office-frontend
+    office-scheduler office-websocket office-frontend opendoc-share
   sleep 15
   curl -s -o /dev/null -w 'ping after rollback: %{http_code}\n' "$BASE/api/method/ping" || true
   echo "ROLLBACK EXECUTED"
