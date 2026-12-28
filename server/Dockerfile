@@ -89,7 +89,6 @@ RUN YARN_NETWORK_TIMEOUT=600000 \
 # customizations/README.md.
 COPY --chown=root:0 customizations /tmp/customizations
 RUN bash /tmp/customizations/apply_customizations.sh /home/frappe/frappe-bench \
- && chown frappe:0 /home/frappe/frappe-bench/apps/frappe/frappe/integrations/oauth2.py \
  && rm -rf /tmp/customizations
 
 # Build the patched Raven app assets with the bench's own build pipeline.
