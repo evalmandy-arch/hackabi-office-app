@@ -10,7 +10,7 @@ BENCH=${1:-/home/frappe/frappe-bench}
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 export BENCH_DIR="$BENCH"
 
-if [ -d "$BENCH/apps/raven" ]; then
+if [ -f "$BENCH/apps/raven/raven/api/chat_stream.py" ]; then
   RAVEN="$BENCH/apps/raven"
   echo "== raven: Teams merge backend + native task UI"
   cp "$ROOT/raven/teams_api.py" "$RAVEN/raven/api/teams.py"
@@ -30,7 +30,7 @@ else
   echo "== raven: app absent (stand-in base); skipping"
 fi
 
-if [ -d "$BENCH/apps/gameplan" ]; then
+if [ -f "$BENCH/apps/gameplan/frontend/src/router.ts" ]; then
   echo "== gameplan: consolidated Profile redirect + shared theme"
   python3 "$ROOT/patch_gameplan_profile.py"
 else

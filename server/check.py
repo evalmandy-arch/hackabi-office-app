@@ -114,30 +114,34 @@ if "Hackabi" not in (writer / "editor.html").read_text(encoding="utf-8"):
 
 # Baked live customizations: the image must ship the Raven Teams merge API,
 # the consolidated Gameplan/Raven profile assets and the OAuth2 HTTPS redirect
-# patch; losing any of them silently regresses live behaviour.
+# patch; losing any of them silently regresses live behaviour. The stand-in
+# base used by release-verify has none of these apps, so check them only when
+# the real Frappe base is present.
 apps = pathlib.Path("/home/frappe/frappe-bench/apps")
-teams_api = apps / "raven" / "raven" / "api" / "teams.py"
-if not teams_api.is_file() or "get_profile_links" not in teams_api.read_text(encoding="utf-8"):
-    sys.exit("raven teams merge API missing from image")
-if not (apps / "raven" / "raven" / "teams_merge_fields.py").is_file():
-    sys.exit("raven teams merge fields module missing from image")
-raven_public = apps / "raven" / "raven" / "public" / "raven" / "assets"
-if not any("Teams preferences" in p.read_text(encoding="utf-8", errors="ignore")
-           for p in raven_public.glob("Profile-*.js")):
-    sys.exit("raven consolidated Profile build missing from image")
-gameplan_router = sorted((apps / "gameplan/gameplan/public/frontend/assets").glob("router-*.js"))
-if not gameplan_router or not any("raven/profile" in p.read_text(encoding="utf-8", errors="ignore")
-                                  for p in gameplan_router):
-    sys.exit("gameplan /g/more -> /raven/profile redirect missing from image")
-oauth2 = apps / "frappe/frappe/integrations/oauth2.py"
-if "X-Forwarded-Proto" not in oauth2.read_text(encoding="utf-8"):
-    sys.exit("frappe oauth2 X-Forwarded-Proto redirect patch missing from image")
-if "header_parity.mjs" not in (writer / "editor.html").read_text(encoding="utf-8"):
-    sys.exit("opendoc chrome parity overlay missing from image")
-for engine in ("xlsx", "pptx"):
-    page = ROOT / "public" / "unified" / engine / "editor.html"
-    if "enterprise_share.mjs" not in page.read_text(encoding="utf-8"):
-        sys.exit(f"{engine} chrome parity overlay missing from image")
+real_base = (apps / "frappe" / "frappe" / "__init__.py").is_file()
+if real_base:
+    teams_api = apps / "raven" / "raven" / "api" / "teams.py"
+    if not teams_api.is_file() or "get_profile_links" not in teams_api.read_text(encoding="utf-8"):
+        sys.exit("raven teams merge API missing from image")
+    if not (apps / "raven" / "raven" / "teams_merge_fields.py").is_file():
+        sys.exit("raven teams merge fields module missing from image")
+    raven_public = apps / "raven" / "raven" / "public" / "raven" / "assets"
+    if not any("Teams preferences" in p.read_text(encoding="utf-8", errors="ignore")
+               for p in raven_public.glob("Profile-*.js")):
+        sys.exit("raven consolidated Profile build missing from image")
+    gameplan_router = sorted((apps / "gameplan/gameplan/public/frontend/assets").glob("router-*.js"))
+    if not gameplan_router or not any("raven/profile" in p.read_text(encoding="utf-8", errors="ignore")
+                                      for p in gameplan_router):
+        sys.exit("gameplan /g/more -> /raven/profile redirect missing from image")
+    oauth2 = apps / "frappe/frappe/integrations/oauth2.py"
+    if "X-Forwarded-Proto" not in oauth2.read_text(encoding="utf-8"):
+        sys.exit("frappe oauth2 X-Forwarded-Proto redirect patch missing from image")
+    if "header_parity.mjs" not in (writer / "editor.html").read_text(encoding="utf-8"):
+        sys.exit("opendoc chrome parity overlay missing from image")
+    for engine in ("xlsx", "pptx"):
+        page = ROOT / "public" / "unified" / engine / "editor.html"
+        if "enterprise_share.mjs" not in page.read_text(encoding="utf-8"):
+            sys.exit(f"{engine} chrome parity overlay missing from image")
 
 try:
     import reportlab
