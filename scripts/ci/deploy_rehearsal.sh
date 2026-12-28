@@ -131,10 +131,16 @@ docker cp "$(docker compose -f "$COMPOSE" ps -q office-backend):/home/frappe/fra
 echo "age version: $(age --version) recipient=${pub:0:12}... staged=$(ls -1 "$stage" | wc -l)"
 df -h /tmp "$WORK" | tail -2
 age -r "$pub" -o "$WORK/age-probe.age" "$stage/site_config.json" || { echo "age recipient encryption failed"; exit 1; }
-if ! tar -C "$stage" -cf - . 2>"$WORK/tar.err" | age -r "$pub" -o "$WORK/backup.age" - 2>"$WORK/age.err"; then
-  echo "age tar stream failed: age=[$(cat "$WORK/age.err")] tar=[$(cat "$WORK/tar.err")]"
-  exit 1
-fi
+encrypted=0
+for attempt in 1 2 3; do
+  if tar -C "$stage" -cf - . 2>"$WORK/tar.err" | age -r "$pub" -o "$WORK/backup.age" - 2>"$WORK/age.err"; then
+    encrypted=1
+    break
+  fi
+  echo "age tar stream attempt $attempt failed: age=[$(cat "$WORK/age.err")] tar=[$(cat "$WORK/tar.err")]"
+  rm -f "$WORK/backup.age"
+done
+[ "$encrypted" = "1" ] || exit 1
 age -d -i "$WORK/key" -o - "$WORK/backup.age" | tar -tf - | grep -q 'site_config.json'
 mkdir -p "$WORK/decrypted"
 age -d -i "$WORK/key" -o - "$WORK/backup.age" | tar -xf - -C "$WORK/decrypted"
