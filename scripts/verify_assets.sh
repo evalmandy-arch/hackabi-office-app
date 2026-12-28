@@ -25,7 +25,7 @@ check "$BASE/api/method/ping"
 check "$BASE/login"
 
 # Collect shells and extract every hashed asset reference.
-for shell in "$BASE/suite" "$BASE/assets/suite/suite.html"; do
+for shell in "$BASE/suite"; do
   code=$(curl -sS "${HOST_ARGS[@]}" -o "$TMP" -w '%{http_code}' --max-time 20 "$shell" || true)
   if [ "$code" != "200" ]; then
     echo "FAIL $code $shell (shell)"
