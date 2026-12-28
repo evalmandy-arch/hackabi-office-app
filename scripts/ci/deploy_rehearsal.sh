@@ -147,12 +147,12 @@ echo "PASS\tadmin login"
 docname="REHEARSAL-$(date +%s)"
 created=$(curl -s -b "$WORK/cookies.txt" -X POST -H 'Host: office.internal' -H 'Content-Type: application/json' \
   -d "{\"doctype\":\"File\",\"file_name\":\"$docname.docx\",\"is_folder\":0}" \
-  http://127.0.0.1:18080/api/method/frappe.client.insert -w '%{http_code}')
-test "$created" = "200"
+  -o "$WORK/create.json" -w '%{http_code}' http://127.0.0.1:18080/api/method/frappe.client.insert)
+if [ "$created" != "200" ]; then echo "Writer create HTTP $created: $(head -c 500 "$WORK/create.json")"; exit 1; fi
 deleted=$(curl -s -b "$WORK/cookies.txt" -X POST -H 'Host: office.internal' -H 'Content-Type: application/json' \
   -d "{\"doctype\":\"File\",\"name\":\"$docname.docx\"}" \
-  http://127.0.0.1:18080/api/method/frappe.client.delete -w '%{http_code}')
-test "$deleted" = "200"
+  -o "$WORK/delete.json" -w '%{http_code}' http://127.0.0.1:18080/api/method/frappe.client.delete)
+if [ "$deleted" != "200" ]; then echo "Writer delete HTTP $deleted: $(head -c 500 "$WORK/delete.json")"; exit 1; fi
 echo "PASS\tWriter test document created and deleted"
 
 # Grant chain against the real relay binary extracted from the pinned opendoc-share image.
