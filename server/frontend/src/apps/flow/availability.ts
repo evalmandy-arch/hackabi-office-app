@@ -18,6 +18,7 @@ export const flowEnabled = ref(false)
 
 const flowStatus = createResource({
   url: 'frappe.flow.api.api.is_enabled',
+  method: 'GET',
   cache: 'flow-is-enabled',
   onSuccess(data: unknown) {
     flowEnabled.value = Boolean(data)
