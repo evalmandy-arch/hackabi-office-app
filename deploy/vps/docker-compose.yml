@@ -107,9 +107,11 @@ services:
         bench --site "${HO_SITE}" set-config suite_webhook_secret "${SUITE_WEBHOOK_SECRET}"
         bench --site "${HO_SITE}" migrate
         # Idempotent Raven Teams-merge Custom Fields (task/discussion/page) on
-        # sites where the Chat app is installed (tenant #0 does; scratch sites
-        # that install suite only do not).
-        if bench --site "${HO_SITE}" list-apps 2>/dev/null | grep -q '^raven '; then
+        # sites where the Chat app is installed and the image carries the
+        # baked module (older rollback images may not; fresh scratch sites may
+        # not have raven installed at all).
+        if [ -f apps/raven/raven/teams_merge_fields.py ] \
+           && bench --site "${HO_SITE}" list-apps 2>/dev/null | grep -q '^raven '; then
           bench --site "${HO_SITE}" execute raven.teams_merge_fields.run
         fi
     env_file: [.env]

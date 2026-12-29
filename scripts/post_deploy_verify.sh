@@ -3,7 +3,7 @@
 # Never prints secrets. Run from /opt/home-office on the VPS after deploy.sh.
 set -uo pipefail
 BASE=http://127.0.0.1:8080
-PREVIOUS=ho-backend:pre-v0.1.0-20261226
+PREVIOUS=ho-backend:16.64-v4
 FAILED=0
 
 rollback() {
@@ -40,21 +40,23 @@ created=$(curl -s -b /tmp/post-cookies.txt -o /tmp/post-create.json -w '%{http_c
 [ "$created" = "200" ] || rollback "Writer doc create HTTP $created: $(head -c 300 /tmp/post-create.json)"
 filename=$(jq -r '.message.name' /tmp/post-create.json)
 [ -n "$filename" ] && [ "$filename" != "null" ] || rollback "Writer doc create returned no File name"
+echo "PASS Writer document created"
+
+echo "== two editor clients through the relay with real grants"
+# Extract the relay binary from the deployed opendoc-share image and mint real
+# grants via the live site's ho_tenant.collab.issue_grant for the test File.
+cid=$(docker create "$(grep '^HO_RELAY_IMAGE=' /opt/home-office/.env | cut -d= -f2-)") || rollback "relay image missing"
+docker cp "$cid:/usr/local/bin/opendoc-relay" /tmp/opendoc-relay-live >/dev/null || rollback "relay binary missing"
+docker rm -f "$cid" >/dev/null
+bash /opt/home-office/scripts/live_relay_chain.sh /tmp/opendoc-relay-live "$filename" || rollback "live relay grant chain"
+echo "PASS live relay two-client grant chain"
+
 deleted=$(curl -s -b /tmp/post-cookies.txt -o /tmp/post-delete.json -w '%{http_code}' \
   -X POST -H 'Content-Type: application/json' \
   -d "{\"doctype\":\"File\",\"name\":\"$filename\"}" \
   "$BASE/api/method/frappe.client.delete" || true)
 [ "$deleted" = "200" ] || rollback "Writer doc delete HTTP $deleted: $(head -c 300 /tmp/post-delete.json)"
-echo "PASS Writer document create/delete"
-
-echo "== two editor clients through the relay with real grants"
-# Extract the relay binary from the deployed opendoc-share image and mint real
-# grants via the live site's ho_tenant.collab.issue_grant.
-cid=$(docker create "$(grep '^HO_RELAY_IMAGE=' /opt/home-office/.env | cut -d= -f2-)") || rollback "relay image missing"
-docker cp "$cid:/usr/local/bin/opendoc-relay" /tmp/opendoc-relay-live >/dev/null || rollback "relay binary missing"
-docker rm -f "$cid" >/dev/null
-bash /opt/home-office/scripts/live_relay_chain.sh /tmp/opendoc-relay-live || rollback "live relay grant chain"
-echo "PASS live relay two-client grant chain"
+echo "PASS Writer document deleted"
 
 rm -f /tmp/post-login.json /tmp/post-cookies.txt /tmp/post-create.json /tmp/post-delete.json /tmp/opendoc-relay-live
 echo "POST-DEPLOY VERIFICATION: PASS"

@@ -23,9 +23,14 @@ from relay_two_client import WS, recv_until, submit_frame  # noqa: E402
 BENCH = "docker exec home-office-office-backend-1 bench --site office.internal execute"
 
 
-def bench_exec(method: str, args: str = "") -> str:
-    cmd = f'{BENCH} {method}' + (f' --args {json.dumps(args)}' if args else "")
-    out = subprocess.run(cmd, shell=True, check=True, capture_output=True, text=True).stdout.strip()
+def bench_exec(method: str, args=None) -> str:
+    cmd = [
+        "docker", "exec", "home-office-office-backend-1",
+        "bench", "--site", "office.internal", "execute", method,
+    ]
+    if args is not None:
+        cmd += ["--args", json.dumps(args)]
+    out = subprocess.run(cmd, check=True, capture_output=True, text=True).stdout.strip()
     # bench prints a JSON-quoted string; decode once or twice.
     try:
         val = json.loads(out)
@@ -43,11 +48,12 @@ def raw_pub(spki_b64url: str) -> str:
 
 def main() -> int:
     binary = sys.argv[1]
+    doc = sys.argv[2] if len(sys.argv) > 2 and sys.argv[2] else "V010-VERIFY"
     keys = bench_exec("ho_tenant.collab.public_keys")
     kid, spki = next(iter(next(iter(keys.values())).items()))
     pub = raw_pub(spki)
-    write_jwt = bench_exec("ho_tenant.collab.issue_grant", '["File","V010-VERIFY","write"]')
-    read_jwt = bench_exec("ho_tenant.collab.issue_grant", '["File","V010-VERIFY","read"]')
+    write_jwt = bench_exec("ho_tenant.collab.issue_grant", ["File", doc, "write"])
+    read_jwt = bench_exec("ho_tenant.collab.issue_grant", ["File", doc, "read"])
     claims = json.loads(base64.urlsafe_b64decode(write_jwt.split(".")[1] + "=="))
     aud, sub = claims["aud"], claims["sub"]
     print(f"live grant: sub={sub} aud={aud} kid={kid}")
