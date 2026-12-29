@@ -22,7 +22,7 @@ jobs:
     env:
       FORK_REPO: evalmandy-arch/opencalendar
       FORK_REF: track-b/suite-integration
-      FORK_SHA: 9b0260b96d9dc562f3dbc16c1c07097b4078c271
+      FORK_SHA: 81cdc0df5a403a1db803a24f41377fa721975b0a
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
