@@ -35,6 +35,12 @@ ENV SOURCE_DATE_EPOCH=${SOURCE_DATE_EPOCH}
 
 USER root
 
+# Frappe 16.64's `bench flow-server serve` checks daemon liveness with `ps`
+# (procps); without it the supervised Flow daemon crashes on startup.
+RUN apt-get update -qq \
+ && apt-get install -y -qq --no-install-recommends procps \
+ && rm -rf /var/lib/apt/lists/*
+
 # reportlab draws the fillable PDF forms; wkhtmltopdf cannot create AcroForm
 # fields. It must be installed with the bench interpreter so it lands in the
 # env site-packages the app actually imports from (a plain `pip install` writes

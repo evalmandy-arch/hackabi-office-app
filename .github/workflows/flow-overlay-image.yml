@@ -1,0 +1,44 @@
+name: Flow procps overlay image
+
+# Builds a small layer on top of the verified Frappe 16.64 backend image,
+# adding only procps (`ps`) for Frappe's Flow daemon lifecycle check.
+# Does not rebuild the base, apps or SPA assets.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  overlay:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+      - name: Log in to GHCR
+        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
+        with:
+          registry: ghcr.io
+          username: evalmandy-arch
+          password: ${{ secrets.GHCR_TOKEN }}
+      - name: Build and push thin overlay
+        id: build
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+        with:
+          context: ./server
+          file: ./server/flow-overlay.Dockerfile
+          platforms: linux/arm64
+          push: true
+          tags: ghcr.io/evalmandy-arch/hackabi-office-backend:flow-procps
+          provenance: false
+      - name: Verify ps in published image
+        run: |
+          set -euo pipefail
+          docker run --rm --entrypoint sh \
+            ghcr.io/evalmandy-arch/hackabi-office-backend@${{ steps.build.outputs.digest }} \
+            -c 'command -v ps && ps -p 1 -o args='
+          echo "### Flow procps overlay"
+          echo "- digest: \`${{ steps.build.outputs.digest }}\`" >> "$GITHUB_STEP_SUMMARY"
