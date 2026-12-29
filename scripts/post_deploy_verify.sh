@@ -50,6 +50,7 @@ echo "== two editor clients through the relay with real grants"
 cid=$(docker create "$(grep '^HO_RELAY_IMAGE=' /opt/home-office/.env | cut -d= -f2-)") || rollback "relay image missing"
 docker cp "$cid:/usr/local/bin/opendoc-relay" /tmp/opendoc-relay-live >/dev/null || rollback "relay binary missing"
 docker rm -f "$cid" >/dev/null
+rm -rf /tmp/live-relay-check
 bash /opt/home-office/scripts/live_relay_chain.sh /tmp/opendoc-relay-live "$filename" || rollback "live relay grant chain"
 echo "PASS live relay two-client grant chain"
 
