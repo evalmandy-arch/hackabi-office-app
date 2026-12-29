@@ -1,0 +1,68 @@
+# OpenCalendar (Booking) for www.hackabi.com.
+# Image is built from the public fork evalmandy-arch/opencalendar in our CI and
+# pinned by digest (DECISIONS #27/#28). Postgres and the app/worker live on the
+# stack's existing home-office_suite_default network; host nginx fronts 443.
+name: opencalendar
+
+x-app-env: &app-env
+  DATABASE_URL: postgres://opencalendar:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}@db:5432/opencalendar
+  WORKER_MODE: external
+  MIGRATE_ON_START: "true"
+
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: opencalendar-db-1
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: opencalendar
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+      POSTGRES_DB: opencalendar
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U opencalendar -d opencalendar"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    networks: [suite_default]
+
+  app:
+    image: ${OPENCALENDAR_IMAGE:?set OPENCALENDAR_IMAGE to the digest-pinned fork image}
+    container_name: opencalendar-app-1
+    restart: unless-stopped
+    depends_on:
+      db: { condition: service_healthy }
+    env_file: [.env]
+    environment:
+      <<: *app-env
+    ports:
+      - "127.0.0.1:${APP_PORT:-4150}:3000"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/api/health/ready"]
+      interval: 10s
+      start_period: 30s
+      retries: 12
+    networks: [suite_default]
+
+  worker:
+    image: ${OPENCALENDAR_IMAGE:?set OPENCALENDAR_IMAGE to the digest-pinned fork image}
+    container_name: opencalendar-worker-1
+    restart: unless-stopped
+    command: ["node", "worker.js"]
+    depends_on:
+      app: { condition: service_healthy }
+    env_file: [.env]
+    environment:
+      <<: *app-env
+    healthcheck:
+      disable: true
+    networks: [suite_default]
+
+networks:
+  suite_default:
+    external: true
+    name: home-office_suite_default
+
+volumes:
+  pgdata:
