@@ -31,6 +31,7 @@ server/frontend/src/boot/config.ts  # comment only: dev hostname suite.localhost
 server/unified_office/frontend/.env.example        # dev-only Vite base URL
 server/image_setup.py                               # internal service name onlyoffice
 server/suite/sheets/api.py                          # comment: localhost in dev docs
+server/suite/suite_core/ai/gateway.py               # internal Docker service name ho-flow-ai-adapter on the suite network
 scripts/check_no_hardcoded_hosts.py  # the gate itself names the hosts it rejects
 scripts/ci/tenant_http_tests.py     # CI harness talks to the local bench and checks internal URLs are rejected
 scripts/ci/tenant_verify.sh         # CI harness uses loopback against ephemeral services
@@ -57,6 +58,10 @@ scripts/ci/live_relay_chain.py  # live relay check binds loopback and reads site
 scripts/bootstrap_tenant0.sh  # tenant #0 bootstrap sets SITE_URL in .env
 .github/workflows/deploy-rehearsal.yml  # CI rehearsal harness
 deploy/vps/docker-compose.yml  # nginx UPSTREAM_REAL_IP_ADDRESS loopback only
+flow_ai_adapter/             # adapter talks to the host-bench Flow daemon on loopback
+.github/workflows/flow-ai-adapter.yml  # CI harness binds loopback fake Flow daemon
+tests/test_flow_ai_adapter.py  # CI harness uses loopback fake daemon
+tests/test_flow_real_chain.py  # CI harness uses loopback Flow daemon and mock model
 
 # --- TEMPORARY ---
 scripts/standin/            # T0.7 test-only stand-in; replaced by real arm64 verification
