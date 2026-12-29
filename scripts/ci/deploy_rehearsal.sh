@@ -111,6 +111,13 @@ echo "PASS\tho_tenant settings, signup off, Flow guest off"
 
 echo "== (2) collab bootstrap (key pair, public key to relay) =="
 test -n "$GRANT_PUBLIC_KEY" && test -n "$COLLAB_SIGNING_KID"
+docker compose -f "$COMPOSE" exec -T office-backend \
+  bash -c 'cd /home/frappe/frappe-bench/sites && exec /home/frappe/frappe-bench/env/bin/python -' <<'PY'
+import json
+conf = json.load(open("office.internal/site_config.json"))
+keys = json.loads(conf["collab_signing_keys"])
+assert conf["collab_signing_kid"] in keys, "collab_signing_keys is not valid JSON keyed by kid"
+PY
 echo "PASS\tgrant key pair and relay public key configured"
 
 echo "== (3) opendoc-share pinned by digest + /collab route =="

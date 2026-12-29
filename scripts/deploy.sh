@@ -106,4 +106,5 @@ if [ "$ok" != 1 ]; then
 fi
 
 note "deployed $image"
-docker exec home-office-office-backend-1 bench version | head -6
+docker exec home-office-office-backend-1 bench version > /tmp/deploy-bench-version.txt 2>&1 || true
+head -6 /tmp/deploy-bench-version.txt || true
