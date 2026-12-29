@@ -66,7 +66,7 @@ services:
     entrypoint: [bash, -c]
     command:
       - |
-        ls -1 apps > sites/apps.txt
+        printf '%s\n' frappe suite ho_tenant gameplan raven > sites/apps.txt
         bench set-config -g db_host db
         bench set-config -gp db_port 3306
         bench set-config -g redis_cache redis://redis-cache:6379

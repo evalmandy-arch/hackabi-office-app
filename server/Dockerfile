@@ -35,13 +35,18 @@ ENV SOURCE_DATE_EPOCH=${SOURCE_DATE_EPOCH}
 
 USER root
 
-# ERPNext and Helpdesk are not part of the Home Office stack (not installed on
-# any site); strip the unused upstream apps inherited from the Frappe base so
+# Only these 5 apps are installed on office.internal. Strip every unused app
+# inherited from the Frappe base (and their asset symlinks / .pth hooks) so
 # bench version, sites/apps.txt and migrate never see them.
 RUN rm -rf /home/frappe/frappe-bench/apps/erpnext \
           /home/frappe/frappe-bench/apps/helpdesk \
+          /home/frappe/frappe-bench/apps/telephony \
+          /home/frappe/frappe-bench/apps/unified_office \
           /home/frappe/frappe-bench/assets/erpnext \
-          /home/frappe/frappe-bench/assets/helpdesk
+          /home/frappe/frappe-bench/assets/helpdesk \
+          /home/frappe/frappe-bench/assets/telephony \
+          /home/frappe/frappe-bench/assets/unified_office \
+          /home/frappe/frappe-bench/env/lib/python3.14/site-packages/unified_office.pth
 
 # Frappe 16.64's `bench flow-server serve` checks daemon liveness with `ps`
 # (procps); without it the supervised Flow daemon crashes on startup.
@@ -115,25 +120,8 @@ RUN for attempt in 1 2 3; do \
 USER root
 RUN ln -sfn /home/frappe/frappe-bench/apps/raven/raven/public /home/frappe/frappe-bench/assets/raven
 
-# Unified Office (`server/unified_office`) is the integration app that renders
-# the office workspace on its own site (office.hackabi.com).
-#
-# It cannot be `pip install -e`'d: the bench env runs Python 3.14 without
-# setuptools, so the editable backend (`setuptools.build_meta`) is unavailable
-# and the install fails. A .pth file on the env's site-packages path makes
-# `import unified_office` resolve to the app directory with no build backend,
-# no network and no egg-info.
-COPY --chown=frappe:0 unified_office/ /home/frappe/frappe-bench/apps/unified_office/
-RUN mkdir -p /home/frappe/frappe-bench/apps/unified_office/unified_office/public \
- && SP=$(/home/frappe/frappe-bench/env/bin/python -c "import site; print(site.getsitepackages()[0])") \
- && echo /home/frappe/frappe-bench/apps/unified_office > "$SP/unified_office.pth" \
- && chown -R frappe:0 "$SP/unified_office.pth" \
- && ln -sfn /home/frappe/frappe-bench/apps/unified_office/unified_office/public /home/frappe/frappe-bench/assets/unified_office \
- && /home/frappe/frappe-bench/env/bin/python -c "import unified_office; print('unified_office', unified_office.__version__)"
-
 # Tenant runtime app (T0.3): HO Tenant Settings, public/private config and the
-# signed apply_config endpoint. Same .pth install as unified_office above; it is
-# installed onto a site by adoption (T1.8), not by this image.
+# signed apply_config endpoint. It is installed onto the site by bootstrap.
 # Option B Flow adapter (stdlib-only HTTP face on the site's own Flow daemon).
 COPY --chown=frappe:0 flow_ai_adapter /opt/flow-ai-adapter/flow_ai_adapter
 ENV PYTHONPATH=/opt/flow-ai-adapter

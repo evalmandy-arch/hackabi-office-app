@@ -11,8 +11,13 @@ FROM ${BASE_IMAGE}
 USER root
 RUN rm -rf /home/frappe/frappe-bench/apps/erpnext \
           /home/frappe/frappe-bench/apps/helpdesk \
+          /home/frappe/frappe-bench/apps/telephony \
+          /home/frappe/frappe-bench/apps/unified_office \
           /home/frappe/frappe-bench/assets/erpnext \
-          /home/frappe/frappe-bench/assets/helpdesk
+          /home/frappe/frappe-bench/assets/helpdesk \
+          /home/frappe/frappe-bench/assets/telephony \
+          /home/frappe/frappe-bench/assets/unified_office \
+          /home/frappe/frappe-bench/env/lib/python3.14/site-packages/unified_office.pth
 
 COPY --chown=frappe:0 suite/public/frontend/ /home/frappe/frappe-bench/apps/suite/suite/public/frontend/
 COPY --chown=frappe:0 suite/www/suite.html /home/frappe/frappe-bench/apps/suite/suite/www/suite.html
