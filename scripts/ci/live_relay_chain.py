@@ -30,7 +30,12 @@ def bench_exec(method: str, args=None) -> str:
     ]
     if args is not None:
         cmd += ["--args", json.dumps(args)]
-    out = subprocess.run(cmd, check=True, capture_output=True, text=True).stdout.strip()
+    proc = subprocess.run(cmd, capture_output=True, text=True)
+    if proc.returncode != 0:
+        raise RuntimeError(
+            f"bench exec {method} failed rc={proc.returncode}: "
+            f"{proc.stderr[-1200:] or proc.stdout[-1200:]}")
+    out = proc.stdout.strip()
     # bench prints a JSON-quoted string; decode once or twice.
     try:
         val = json.loads(out)
