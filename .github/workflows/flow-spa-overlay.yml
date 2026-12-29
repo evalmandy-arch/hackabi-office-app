@@ -4,6 +4,8 @@ name: Flow SPA overlay image
 # image with the current frontend-dist artifact. No full image rebuild.
 
 on:
+  push:
+    tags: [ 'v*' ]
   workflow_dispatch:
 
 permissions:
