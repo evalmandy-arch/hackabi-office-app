@@ -35,6 +35,14 @@ ENV SOURCE_DATE_EPOCH=${SOURCE_DATE_EPOCH}
 
 USER root
 
+# ERPNext and Helpdesk are not part of the Home Office stack (not installed on
+# any site); strip the unused upstream apps inherited from the Frappe base so
+# bench version, sites/apps.txt and migrate never see them.
+RUN rm -rf /home/frappe/frappe-bench/apps/erpnext \
+          /home/frappe/frappe-bench/apps/helpdesk \
+          /home/frappe/frappe-bench/assets/erpnext \
+          /home/frappe/frappe-bench/assets/helpdesk
+
 # Frappe 16.64's `bench flow-server serve` checks daemon liveness with `ps`
 # (procps); without it the supervised Flow daemon crashes on startup.
 RUN apt-get update -qq \
