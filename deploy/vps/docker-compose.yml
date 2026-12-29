@@ -12,6 +12,7 @@ name: home-office
 
 x-app: &app
   image: ${HO_IMAGE:?set HO_IMAGE to the digest-pinned backend image}
+  user: "1000:0"
   platform: linux/arm64
   pull_policy: missing
   networks: [suite_default]

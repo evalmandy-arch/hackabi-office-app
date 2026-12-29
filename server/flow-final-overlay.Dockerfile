@@ -23,3 +23,5 @@ COPY --chown=frappe:0 suite/public/frontend/ /home/frappe/frappe-bench/apps/suit
 COPY --chown=frappe:0 suite/www/suite.html /home/frappe/frappe-bench/apps/suite/suite/www/suite.html
 COPY --chown=frappe:0 suite/www/service-worker.js /home/frappe/frappe-bench/apps/suite/suite/www/service-worker.js
 COPY --chown=frappe:0 unified_office/unified_office/public/frontend/ /home/frappe/frappe-bench/apps/unified_office/unified_office/public/frontend/
+
+USER frappe

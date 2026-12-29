@@ -66,6 +66,7 @@ jobs:
         run: |
           set -euo pipefail
           IMG="ghcr.io/evalmandy-arch/hackabi-office-backend@${{ steps.build.outputs.digest }}"
+          test "$(docker image inspect "$IMG" --format '{{.Config.User}}')" = "frappe"
           docker run --rm --entrypoint sh "$IMG" -c '
             test ! -d /home/frappe/frappe-bench/apps/erpnext
             test ! -d /home/frappe/frappe-bench/apps/helpdesk
