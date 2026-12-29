@@ -1,0 +1,70 @@
+name: Base v4 image (Frappe 16.64)
+
+# Publishes hackabi-suite-base:v4 from server/base-v4.Dockerfile on a native
+# arm64 runner: v3 plus the pinned Frappe 16.64.0 source (includes the Flow
+# app and flow_harness). Workflow-dispatch only; the release tag workflow then
+# resolves v4 to its immutable digest.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 90
+    env:
+      IMAGE: ghcr.io/evalmandy-arch/hackabi-suite-base
+      V3_IMAGE: ghcr.io/evalmandy-arch/hackabi-suite-base:v3
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Verify arm64 runner
+        shell: bash
+        run: test "$(uname -m)" = aarch64
+
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+
+      - name: Log in to GHCR
+        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
+        with:
+          registry: ghcr.io
+          username: evalmandy-arch
+          password: ${{ secrets.GHCR_TOKEN }}
+
+      - name: Resolve v3 base digest
+        id: base
+        shell: bash
+        run: |
+          set -euo pipefail
+          digest=$(docker buildx imagetools inspect "$V3_IMAGE" --format '{{.Manifest.Digest}}')
+          test -n "$digest" && test "$digest" != '<no value>'
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+          echo "building from $V3_IMAGE@$digest"
+
+      - name: Build and push base v4
+        id: build
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+        with:
+          context: ./server
+          file: ./server/base-v4.Dockerfile
+          platforms: linux/arm64
+          push: true
+          build-args: |
+            BASE_IMAGE=${{ env.V3_IMAGE }}@${{ steps.base.outputs.digest }}
+          tags: |
+            ${{ env.IMAGE }}:v4
+          labels: |
+            org.opencontainers.image.source=https://github.com/evalmandy-arch/hackabi-office-app
+          provenance: false
+
+      - name: Summary
+        shell: bash
+        run: |
+          {
+            echo "### Base v4 image"
+            echo ""
+            echo "- digest: \`${{ steps.build.outputs.digest }}\`"
+            echo "- image: \`${{ env.IMAGE }}@${{ steps.build.outputs.digest }}\`"
+          } >> "$GITHUB_STEP_SUMMARY"
