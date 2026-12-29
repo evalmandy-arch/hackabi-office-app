@@ -203,7 +203,7 @@ services:
       - |
         set -e
         mkdir -p /home/frappe/frappe-bench/flow-server
-        chown frappe:frappe /home/frappe/frappe-bench/flow-server
+        chown frappe:0 /home/frappe/frappe-bench/flow-server
         exec runuser -u frappe -- bash -lc 'cd /home/frappe/frappe-bench && exec bench flow-server serve'
     depends_on:
       office-configurator: { condition: service_completed_successfully }
