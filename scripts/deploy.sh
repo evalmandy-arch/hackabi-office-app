@@ -65,10 +65,10 @@ docker exec home-office-redis-cache-1 redis-cli --scan --pattern '*app_modules*'
   | xargs -r docker exec -i home-office-redis-cache-1 redis-cli DEL
 # Previous image shipped Frappe Studio; v0.1.0 does not. Drop the verified-empty
 # legacy DocTypes before switching so bench migrate never imports frappe.studio.
-docker exec -i -w /home/frappe/frappe-bench home-office-office-backend-1 \
-  /home/frappe/frappe-bench/env/bin/python - <<'PY' || die "legacy Studio cleanup failed"
+docker exec -i home-office-office-backend-1 \
+  bash -c 'cd /home/frappe/frappe-bench/sites && exec /home/frappe/frappe-bench/env/bin/python -' <<'PY' || die "legacy Studio cleanup failed"
 import frappe
-frappe.init(site="office.internal", sites_path="sites"); frappe.connect()
+frappe.init(site="office.internal", sites_path="."); frappe.connect()
 names = frappe.db.sql("select name from tabDocType where module='Studio' order by name", pluck=True)
 if names:
     assert len(names) == 7 and all(frappe.db.count(n) == 0 for n in names), f"non-empty Studio data: {names}"
