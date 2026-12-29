@@ -94,6 +94,17 @@ $COMPOSE up -d --force-recreate office-backend office-queue-long office-queue-sh
   || rollback "container start failed"
 $COMPOSE run --rm office-init || rollback "office-init failed"
 
+# Frappe's migrate writes a fresh assets.json into the shared sites volume,
+# but the hashed CSS/JS bundles are served from the image's apps/*/public.
+# Re-sync the manifests from this exact image so /login and /desk never 404.
+note "sync asset manifests from deployed image"
+for f in assets.json assets-rtl.json; do
+  docker run --rm --entrypoint cat "$image" "/home/frappe/frappe-bench/sites/assets/$f" \
+    | docker exec -i home-office-office-backend-1 sh -c "cat > /home/frappe/frappe-bench/assets/$f" \
+    || rollback "asset manifest sync failed ($f)"
+done
+docker exec home-office-office-backend-1 bench --site "${HO_SITE:-office.internal}" clear-cache || true
+
 note "verify"
 ok=0
 for _ in $(seq 1 45); do

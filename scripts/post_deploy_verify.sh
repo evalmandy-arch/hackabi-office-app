@@ -25,6 +25,14 @@ echo "== hashed asset URLs"
 bash /opt/home-office/scripts/verify_assets.sh https://desk.hackabi.com || FAILED=1
 [ "$FAILED" -eq 0 ] || rollback "asset check"
 
+echo "== Frappe desk/login bundle URLs"
+login_fail=0
+for u in $(curl -s https://desk.hackabi.com/login | grep -oE '/assets/[^"'"'"' ]+\.(css|js)' | sort -u); do
+  code=$(curl -s -o /dev/null -w '%{http_code}' "https://desk.hackabi.com$u" || true)
+  [ "$code" = "200" ] || { echo "BAD ASSET $code $u"; login_fail=$((login_fail + 1)); }
+done
+[ "$login_fail" -eq 0 ] || rollback "Frappe desk/login asset check ($login_fail failures)"
+
 echo "== admin login (password from 600 file, never printed)"
 code=$(curl -s -o /tmp/post-login.json -w '%{http_code}' -c /tmp/post-cookies.txt \
   -X POST -H 'Content-Type: application/json' \
