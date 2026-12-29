@@ -91,6 +91,13 @@ ping() {
 ping
 echo "PASS\tseeded stack ping"
 
+echo "== Flow daemon + Option B adapter =="
+docker compose -f "$COMPOSE" exec -T office-backend \
+  test -S /home/frappe/frappe-bench/flow-server/flow.sock
+docker compose -f "$COMPOSE" exec -T -e ADAPTER_TOKEN=rehearsal-flow-adapter-token office-backend \
+  python3 -c 'import json,urllib.request; d=json.loads(urllib.request.urlopen("http://ho-flow-ai-adapter:4010/health",timeout=10).read()); assert d.get("ok") and d.get("model")=="GLM-4.7-Flash", d'
+echo "PASS\tflow.sock and adapter health"
+
 echo "== (1) ho_tenant install, explicit enabled_apps (no Mail), signup off, Flow guest off =="
 docker compose -f "$COMPOSE" exec -T office-backend bench --site office.internal install-app ho_tenant
 docker compose -f "$COMPOSE" exec -T office-backend \
