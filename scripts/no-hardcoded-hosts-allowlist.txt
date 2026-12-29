@@ -64,6 +64,7 @@ deploy/opencalendar/docker-compose.yml  # live OpenCalendar stack binds loopback
 tests/test_flow_ai_adapter.py  # CI harness uses loopback fake daemon
 tests/test_flow_real_chain.py  # CI harness uses loopback Flow daemon and mock model
 scripts/verify_flow_option_b.sh  # operational verifier calls internal compose service ho-flow-ai-adapter
+scripts/configure_flow_ai.py  # site configuration points Suite AI Settings at internal compose service
 
 # --- TEMPORARY ---
 scripts/standin/            # T0.7 test-only stand-in; replaced by real arm64 verification
