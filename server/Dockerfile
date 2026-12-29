@@ -142,6 +142,13 @@ RUN --mount=type=cache,target=/home/frappe/.cache/yarn,sharing=locked,uid=1000,g
     bench build
 USER root
 
+# Publish deterministic versioned build directories + current.json beside the
+# root engine trees so returning browsers resolve the build they already cache.
+COPY --chown=root:0 publish_engine_builds.py /tmp/publish_engine_builds.py
+RUN /home/frappe/frappe-bench/env/bin/python /tmp/publish_engine_builds.py \
+      /home/frappe/frappe-bench/apps/suite/suite/public/unified \
+ && rm -f /tmp/publish_engine_builds.py
+
 # Fail the build instead of publishing a broken image.
 COPY check.py /tmp/check.py
 RUN /home/frappe/frappe-bench/env/bin/python /tmp/check.py && rm -f /tmp/check.py

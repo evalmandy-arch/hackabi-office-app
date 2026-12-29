@@ -142,6 +142,14 @@ if real_base:
         page = ROOT / "public" / "unified" / engine / "editor.html"
         if "enterprise_share.mjs" not in page.read_text(encoding="utf-8"):
             sys.exit(f"{engine} chrome parity overlay missing from image")
+    import json as _json
+    for engine in ("opendoc", "xlsx", "pptx"):
+        manifest = ROOT / "public" / "unified" / engine / "current.json"
+        if not manifest.is_file():
+            sys.exit(f"{engine} current.json missing from image")
+        build = _json.loads(manifest.read_text(encoding="utf-8")).get("build", "")
+        if not build or not (manifest.parent / build).is_dir():
+            sys.exit(f"{engine} versioned engine build missing from image")
 
 try:
     import reportlab
