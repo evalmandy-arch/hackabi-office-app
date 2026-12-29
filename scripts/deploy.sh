@@ -52,6 +52,9 @@ rollback() {
   echo "== frontend log (tail)"
   docker logs --tail 20 home-office-office-frontend-1 2>&1 || true
   sed -i "s#^HO_IMAGE=.*#HO_IMAGE=$previous#" "$ENV_FILE"
+  # The Flow daemon and adapter only exist on the Frappe 16.64 image; stop them
+  # when rolling back to the previous image so they cannot crash-loop.
+  $COMPOSE stop office-flow flow-ai-adapter || true
   $COMPOSE up -d --force-recreate office-backend office-queue-long office-queue-short \
     office-scheduler office-websocket office-frontend opendoc-share || true
   sleep 15
@@ -87,6 +90,7 @@ cp "$ENV_FILE" "$ENV_FILE.bak-$(date -u +%Y%m%dT%H%M%SZ)"
 sed -i "s#^HO_IMAGE=.*#HO_IMAGE=$image#" "$ENV_FILE"
 $COMPOSE up -d --force-recreate office-backend office-queue-long office-queue-short \
   office-scheduler office-websocket office-frontend opendoc-share \
+  office-flow flow-ai-adapter \
   || rollback "container start failed"
 $COMPOSE run --rm office-init || rollback "office-init failed"
 

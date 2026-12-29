@@ -3,13 +3,15 @@
 # Never prints secrets. Run from /opt/home-office on the VPS after deploy.sh.
 set -uo pipefail
 BASE=http://127.0.0.1:8080
-PREVIOUS=ho-backend:16.64-v4
+PREVIOUS=ghcr.io/evalmandy-arch/hackabi-office-backend@sha256:f26f6072d12ee1faa9f0e1ecff1ad6f785d0518ab6207667339e10aa1f3d72f8
 FAILED=0
 
 rollback() {
   echo "POST-DEPLOY CHECK FAILED: $1"
   echo "== automatic rollback to $PREVIOUS"
   sed -i "s#^HO_IMAGE=.*#HO_IMAGE=$PREVIOUS#" /opt/home-office/.env
+  docker compose --project-directory /opt/home-office -f /opt/home-office/docker-compose.yml \
+    stop office-flow flow-ai-adapter || true
   docker compose --project-directory /opt/home-office -f /opt/home-office/docker-compose.yml \
     up -d --force-recreate office-backend office-queue-long office-queue-short \
     office-scheduler office-websocket office-frontend opendoc-share

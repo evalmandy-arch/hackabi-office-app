@@ -191,6 +191,9 @@ def complete(
 		"model": chosen_model,
 		"messages": messages,
 		"max_tokens": max_tokens,
+		"tenant_id": frappe.local.site,
+		"user": user or frappe.session.user,
+		"doc": workflow or "default",
 	}
 	if tools:
 		payload["tools"] = tools

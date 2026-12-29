@@ -17,6 +17,7 @@ x-app: &app
   networks: [suite_default]
   volumes:
     - suite_sites:/home/frappe/frappe-bench/sites
+    - flow_runtime:/home/frappe/frappe-bench/flow-server
 
 services:
   db:
@@ -133,9 +134,6 @@ services:
   office-backend:
     <<: *app
     restart: unless-stopped
-    volumes:
-      - suite_sites:/home/frappe/frappe-bench/sites
-      - flow_runtime:/home/frappe/frappe-bench/flow-server
     environment:
       GUNICORN_THREADS: "4"
       GUNICORN_TIMEOUT: "120"
@@ -146,9 +144,6 @@ services:
   office-queue-long:
     <<: *app
     restart: unless-stopped
-    volumes:
-      - suite_sites:/home/frappe/frappe-bench/sites
-      - flow_runtime:/home/frappe/frappe-bench/flow-server
     command: [bench, worker, --queue, "long,default,short"]
     depends_on:
       office-init: { condition: service_completed_successfully }
@@ -210,9 +205,6 @@ services:
         mkdir -p /home/frappe/frappe-bench/flow-server
         chown frappe:frappe /home/frappe/frappe-bench/flow-server
         exec runuser -u frappe -- bash -lc 'cd /home/frappe/frappe-bench && exec bench flow-server serve'
-    volumes:
-      - suite_sites:/home/frappe/frappe-bench/sites
-      - flow_runtime:/home/frappe/frappe-bench/flow-server
     depends_on:
       office-configurator: { condition: service_completed_successfully }
 
@@ -220,10 +212,9 @@ services:
   # Editor Assistant; bearer auth; UDS only; never exposed to host).
   flow-ai-adapter:
     <<: *app
+    container_name: ho-flow-ai-adapter
     restart: unless-stopped
     command: ["python3", "-m", "flow_ai_adapter.adapter", "--port", "4010"]
-    volumes:
-      - flow_runtime:/home/frappe/frappe-bench/flow-server
     environment:
       FLOW_DAEMON_SOCKET: /home/frappe/frappe-bench/flow-server/flow.sock
       FLOW_SITE_NAME: ${HO_SITE}
