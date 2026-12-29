@@ -144,6 +144,11 @@ RUN /home/frappe/frappe-bench/env/bin/python /tmp/image_setup.py && rm -f /tmp/i
 
 
 
+# The base image carries an older `apps/suite/frontend` Vite source tree;
+# without refreshing it, `bench build` below silently rebuilds a stale SPA
+# (missing newer launcher tiles) over the frontend-dist artifact from CI.
+COPY --chown=frappe:0 frontend/ /home/frappe/frappe-bench/apps/suite/frontend/
+
 # Assets must match the code in this image (base Frappe + suite sources).
 # The frontend container serves its own /assets, so assets built only at
 # runtime would diverge from the manifest the site uses (broken CSS).

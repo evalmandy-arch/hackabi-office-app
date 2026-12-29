@@ -1,0 +1,53 @@
+name: Flow SPA overlay image
+
+# Replaces only the Vite-built launcher assets on the verified Frappe 16.64
+# image with the current frontend-dist artifact. No full image rebuild.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  overlay:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+      - name: Log in to GHCR
+        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
+        with:
+          registry: ghcr.io
+          username: evalmandy-arch
+          password: ${{ secrets.GHCR_TOKEN }}
+      - name: Download latest verified frontend-dist
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          run=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/container.yml/runs?status=success&per_page=1" \
+            --jq '.workflow_runs[0].id')
+          aid=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/artifacts" \
+            --jq '.artifacts[] | select(.name=="frontend-dist") | .id' | head -1)
+          test -n "$aid"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$aid/zip" > /tmp/frontend-dist.zip
+          mkdir -p frontend-dist
+          unzip -q /tmp/frontend-dist.zip -d frontend-dist
+          cp server/flow-spa-overlay.Dockerfile frontend-dist/Dockerfile
+          grep -rlo 'flow-is-enabled' frontend-dist/suite/public/frontend/assets/
+          grep -oE 'index-[A-Za-z0-9_-]+\.js' frontend-dist/suite/www/suite.html | head -1
+      - name: Build and push SPA overlay
+        id: build
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+        with:
+          context: frontend-dist
+          file: frontend-dist/Dockerfile
+          platforms: linux/arm64
+          push: true
+          tags: ghcr.io/evalmandy-arch/hackabi-office-backend:flow-spa
+          provenance: false
+      - name: Summary
+        run: echo "- flow-spa digest: \`${{ steps.build.outputs.digest }}\`" >> "$GITHUB_STEP_SUMMARY"
