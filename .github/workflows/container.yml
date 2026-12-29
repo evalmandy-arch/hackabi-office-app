@@ -45,7 +45,7 @@ concurrency:
 env:
   IMAGE: ghcr.io/evalmandy-arch/hackabi-office-backend
   # The tag is only a lookup key: the build itself uses an immutable digest.
-  BASE_IMAGE: ghcr.io/evalmandy-arch/hackabi-suite-base:v3
+  BASE_IMAGE: ghcr.io/evalmandy-arch/hackabi-suite-base:v4
 
 jobs:
   # Decides what to run; always runs so a required gate always reports.
@@ -329,7 +329,7 @@ jobs:
     env:
       VERSION: ${{ inputs.version || '0.1.0' }}
       NODE_IMAGE: node:24-bookworm-slim
-      BASE_IMAGE: ghcr.io/evalmandy-arch/hackabi-suite-base:v3
+      BASE_IMAGE: ghcr.io/evalmandy-arch/hackabi-suite-base:v4
       IMAGE: ghcr.io/evalmandy-arch/hackabi-office-backend
 
     steps:

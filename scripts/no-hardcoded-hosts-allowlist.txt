@@ -58,7 +58,8 @@ scripts/ci/live_relay_chain.py  # live relay check binds loopback and reads site
 scripts/bootstrap_tenant0.sh  # tenant #0 bootstrap sets SITE_URL in .env
 .github/workflows/deploy-rehearsal.yml  # CI rehearsal harness
 deploy/vps/docker-compose.yml  # nginx UPSTREAM_REAL_IP_ADDRESS loopback only
-flow_ai_adapter/             # adapter talks to the host-bench Flow daemon on loopback
+server/flow_ai_adapter/      # adapter talks to the Flow daemon on loopback/unix socket
+deploy/opencalendar/docker-compose.yml  # live OpenCalendar stack binds loopback and names www.hackabi.com
 .github/workflows/flow-ai-adapter.yml  # CI harness binds loopback fake Flow daemon
 tests/test_flow_ai_adapter.py  # CI harness uses loopback fake daemon
 tests/test_flow_real_chain.py  # CI harness uses loopback Flow daemon and mock model

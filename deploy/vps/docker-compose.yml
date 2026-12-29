@@ -72,6 +72,11 @@ services:
         bench set-config -g redis_queue redis://redis-queue:6379
         bench set-config -g redis_socketio redis://redis-queue:6379
         bench set-config -gp socketio_port 9000
+        # Flow daemon callbacks reach Frappe over the compose network, and the
+        # office-flow service is the single supervised daemon for the bench.
+        bench set-config -g flow_server_url http://office-backend:8000
+        bench set-config -g flow_server_manager supervisor
+    env_file: [.env]
     depends_on:
       db: { condition: service_healthy }
       redis-cache: { condition: service_healthy }
@@ -107,6 +112,7 @@ services:
         bench --site "${HO_SITE}" set-config collab_signing_keys "$$COLLAB_SIGNING_KEYS"
         bench --site "${HO_SITE}" set-config collab_signing_kid "${COLLAB_SIGNING_KID}"
         bench --site "${HO_SITE}" set-config suite_webhook_secret "${SUITE_WEBHOOK_SECRET}"
+        bench --site "${HO_SITE}" set-config flow_server_secret "$$FLOW_SERVER_SECRET"
         bench --site "${HO_SITE}" migrate
         # Idempotent Raven Teams-merge Custom Fields (task/discussion/page) on
         # sites where the Chat app is installed and the image carries the
@@ -116,6 +122,10 @@ services:
            && bench --site "${HO_SITE}" list-apps 2>/dev/null | grep -q '^raven '; then
           bench --site "${HO_SITE}" execute raven.teams_merge_fields.run
         fi
+        # Flow Option B: provider, exact GLM-4.7-Flash model and read-only Editor Assistant.
+        if [ -d apps/frappe/frappe/flow ]; then
+          bench --site "${HO_SITE}" execute ho_tenant.flow_config.ensure_editor_assistant || true
+        fi
     env_file: [.env]
     depends_on:
       office-configurator: { condition: service_completed_successfully }
@@ -123,6 +133,9 @@ services:
   office-backend:
     <<: *app
     restart: unless-stopped
+    volumes:
+      - suite_sites:/home/frappe/frappe-bench/sites
+      - flow_runtime:/home/frappe/frappe-bench/flow-server
     environment:
       GUNICORN_THREADS: "4"
       GUNICORN_TIMEOUT: "120"
@@ -133,6 +146,9 @@ services:
   office-queue-long:
     <<: *app
     restart: unless-stopped
+    volumes:
+      - suite_sites:/home/frappe/frappe-bench/sites
+      - flow_runtime:/home/frappe/frappe-bench/flow-server
     command: [bench, worker, --queue, "long,default,short"]
     depends_on:
       office-init: { condition: service_completed_successfully }
@@ -179,6 +195,52 @@ services:
       office-websocket: { condition: service_started }
       opendoc-share: { condition: service_started }
 
+  # Flow daemon for this site's own bench (one daemon per bench). It shares the
+  # runtime UDS volume with office-backend (Frappe's DaemonClient) and the
+  # adapter; it never exposes a TCP port.
+  office-flow:
+    <<: *app
+    user: "0:0"
+    restart: unless-stopped
+    command:
+      - bash
+      - -c
+      - |
+        set -e
+        mkdir -p /home/frappe/frappe-bench/flow-server
+        chown frappe:frappe /home/frappe/frappe-bench/flow-server
+        exec runuser -u frappe -- bash -lc 'cd /home/frappe/frappe-bench && exec bench flow-server serve'
+    volumes:
+      - suite_sites:/home/frappe/frappe-bench/sites
+      - flow_runtime:/home/frappe/frappe-bench/flow-server
+    depends_on:
+      office-configurator: { condition: service_completed_successfully }
+
+  # Option B: OpenAI-compatible face on the site's Flow daemon (read-only
+  # Editor Assistant; bearer auth; UDS only; never exposed to host).
+  flow-ai-adapter:
+    <<: *app
+    restart: unless-stopped
+    command: ["python3", "-m", "flow_ai_adapter.adapter", "--port", "4010"]
+    volumes:
+      - flow_runtime:/home/frappe/frappe-bench/flow-server
+    environment:
+      FLOW_DAEMON_SOCKET: /home/frappe/frappe-bench/flow-server/flow.sock
+      FLOW_SITE_NAME: ${HO_SITE}
+      FLOW_DAEMON_SECRET: ${FLOW_SERVER_SECRET:?set FLOW_SERVER_SECRET}
+      HO_FLOW_ADAPTER_TOKEN: ${HO_FLOW_ADAPTER_TOKEN:?set HO_FLOW_ADAPTER_TOKEN}
+      HO_FLOW_AGENT_ID: Editor Assistant
+      HO_FLOW_MODEL: GLM-4.7-Flash
+      FLOW_MODEL_ID: custom_openai/GLM-4.7-Flash
+      FLOW_MODEL_API_KEY: ${FLOW_MODEL_API_KEY:?set FLOW_MODEL_API_KEY}
+      FLOW_MODEL_API_BASE: ${FLOW_MODEL_API_BASE:-}
+      FLOW_TOOLS: read,grep,web_fetch,web_search
+      FLOW_CWD: /home/frappe/frappe-bench/apps
+      FLOW_APPROVAL_MODE: ask
+    depends_on:
+      office-init: { condition: service_completed_successfully }
+      office-flow: { condition: service_started }
+
   opendoc-share:
     image: ghcr.io/evalmandy-arch/opendoc-share@sha256:86110558721b28b7ffc1989ffb00c1e24aa3680d5a004db028535611e1e39c95
     platform: linux/arm64
@@ -206,3 +268,4 @@ volumes:
   redis_cache_data:
   redis_queue_data:
   opendoc_rooms:
+  flow_runtime:

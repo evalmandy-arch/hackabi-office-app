@@ -120,6 +120,10 @@ RUN mkdir -p /home/frappe/frappe-bench/apps/unified_office/unified_office/public
 # Tenant runtime app (T0.3): HO Tenant Settings, public/private config and the
 # signed apply_config endpoint. Same .pth install as unified_office above; it is
 # installed onto a site by adoption (T1.8), not by this image.
+# Option B Flow adapter (stdlib-only HTTP face on the site's own Flow daemon).
+COPY --chown=frappe:0 flow_ai_adapter /opt/flow-ai-adapter/flow_ai_adapter
+ENV PYTHONPATH=/opt/flow-ai-adapter
+
 COPY --chown=frappe:0 ho_tenant/ /home/frappe/frappe-bench/apps/ho_tenant/
 RUN SP=$(/home/frappe/frappe-bench/env/bin/python -c "import site; print(site.getsitepackages()[0])") \
  && echo /home/frappe/frappe-bench/apps/ho_tenant > "$SP/ho_tenant.pth" \

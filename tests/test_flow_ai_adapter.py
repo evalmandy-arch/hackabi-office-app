@@ -1,20 +1,25 @@
-"""Option B tests: Flow session reuse, SSE->OpenAI chunks, tool calls and auth."""
+"""Option B tests against the real Flow harness HTTP contract."""
 import json
+import sys
 import threading
 import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 
-from flow_ai_adapter.adapter import EXACT_MODEL, FlowAIAdapter, serve
-from flow_ai_adapter.flow_client import FlowClient, parse_sse
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "server"))
+
+from flow_ai_adapter.adapter import FlowAIAdapter, serve  # noqa: E402
+from flow_ai_adapter.flow_client import FlowClient  # noqa: E402
 
 
 class FakeFlowDaemon(BaseHTTPRequestHandler):
     sessions = []
     runs = []
+    configs = []
     log_message = lambda self, *_: None  # noqa: E731
 
     def _send(self, status, payload, ctype="application/json"):
-        raw = payload if isinstance(payload, bytes) else json.dumps(payload).encode()
+        raw = json.dumps(payload).encode()
         self.send_response(status)
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(raw)))
@@ -22,53 +27,58 @@ class FakeFlowDaemon(BaseHTTPRequestHandler):
         self.wfile.write(raw)
 
     def do_GET(self):  # noqa: N802
-        if self.path == "/api/models":
-            return self._send(200, {"models": [{"id": EXACT_MODEL, "object": "model"}]})
-        if self.path == "/api/tools":
-            return self._send(200, {"tools": [{"name": "read_document"}, {"name": "write_document"}]})
-        return self._send(404, {"error": "not_found"})
+        if self.path.startswith("/sessions/") and self.path.endswith("/entries?path=all&since=0"):
+            sid = self.path.split("/")[2]
+            return self._send(200, {"entries": [
+                {"type": "run_started", "run_id": "r1"},
+                {"type": "assistant_message", "content": [
+                    {"type": "text", "text": "Hello from Flow"},
+                    {"type": "tool_call", "id": "call_1", "name": "read", "arguments": {"path": "x"}},
+                ]},
+                {"type": "run_ended", "reason": "done"},
+            ]})
+        if self.path.startswith("/sessions/"):
+            return self._send(200, {"session_id": self.path.split("/")[2], "latest_seq": 0})
+        return self._send(404, {"detail": "not_found"})
 
     def do_POST(self):  # noqa: N802
         body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", "0"))) or b"{}")
+        if self.headers.get("Authorization") != "Bearer flow-secret" or self.headers.get("X-Flow-Site") != "office.internal":
+            return self._send(401, {"detail": "unauthorized"})
         if self.path == "/sessions":
             sid = "sess-" + str(len(FakeFlowDaemon.sessions) + 1)
-            FakeFlowDaemon.sessions.append({"sid": sid, **body})
-            return self._send(200, {"session_id": sid})
-        if self.path.startswith("/sessions/") and self.path.endswith("/run"):
-            FakeFlowDaemon.runs.append({"sid": self.path.split("/")[2], **body})
-            events = "\n".join([
-                "event: delta",
-                'data: {"text": "Hello "}',
-                "",
-                "event: delta",
-                'data: {"text": "from Flow"}',
-                "",
-                "event: tool_call",
-                'data: {"id": "call_1", "name": "read_document", "arguments": {"id": "doc-1"}}',
-                "",
-                "event: approval_required",
-                'data: {"id": "appr_1", "tool": "write_document"}',
-                "",
-                "event: usage",
-                'data: {"prompt_tokens": 12, "completion_tokens": 5, "total_tokens": 17}',
-                "",
-                "event: done",
-                'data: {}',
-                "",
-            ]).encode()
-            return self._send(200, events, ctype="text/event-stream")
-        return self._send(404, {"error": "not_found"})
+            FakeFlowDaemon.sessions.append(body)
+            FakeFlowDaemon.configs.append(body)
+            return self._send(200, {"session_id": sid, "config": {}})
+        if self.path.startswith("/sessions/") and "/run" in self.path:
+            sid = self.path.split("/")[2]
+            FakeFlowDaemon.runs.append({"sid": sid, **body})
+            return self._send(200, {
+                "reason": "done", "output": "Hello from Flow",
+                "usage": {"input_tokens": 12, "output_tokens": 5},
+                "pending": [], "approval_seq": None,
+            })
+        if self.path.startswith("/sessions/") and self.path.endswith("/entries"):
+            return self._send(200, {"entries": []})
+        return self._send(404, {"detail": "not_found"})
 
 
 class FlowAdapterTests(unittest.TestCase):
     def setUp(self):
         FakeFlowDaemon.sessions = []
         FakeFlowDaemon.runs = []
+        FakeFlowDaemon.configs = []
         self.daemon = ThreadingHTTPServer(("127.0.0.1", 0), FakeFlowDaemon)
         threading.Thread(target=self.daemon.serve_forever, daemon=True).start()
-        self.client = FlowClient(f"http://127.0.0.1:{self.daemon.server_port}", "flow-secret")
-        self.adapter = FlowAIAdapter(self.client, token="adapter-token", agent_id="editor-agent",
-                                     model=EXACT_MODEL)
+        self.client = FlowClient(
+            f"http://127.0.0.1:{self.daemon.server_port}", "flow-secret",
+            site="office.internal",
+        )
+        self.adapter = FlowAIAdapter(
+            self.client, token="adapter-token", agent_id="Editor Assistant",
+            public_model="GLM-4.7-Flash", flow_model="custom_openai/GLM-4.7-Flash",
+            api_key="sk-test", api_base="https://api.z.ai/api/paas/v4",
+        )
         self.server = serve(self.adapter, "127.0.0.1", 0)
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
         self.base = f"http://127.0.0.1:{self.server.server_port}"
@@ -78,71 +88,90 @@ class FlowAdapterTests(unittest.TestCase):
         self.daemon.shutdown(); self.daemon.server_close()
 
     def request(self, method, path, body=None, token="adapter-token"):
-        import urllib.error, urllib.request
         raw = json.dumps(body).encode() if body is not None else None
-        headers = {"Authorization": "Bearer " + token}
-        if raw is not None:
-            headers["Content-Type"] = "application/json"
-        req = urllib.request.Request(self.base + path, data=raw, method=method, headers=headers)
+        req = __import__("urllib.request").request.Request(
+            self.base + path, data=raw, method=method,
+            headers={"Content-Type": "application/json", "Authorization": "Bearer " + token},
+        )
         try:
-            with urllib.request.urlopen(req, timeout=10) as resp:
+            with __import__("urllib.request").request.urlopen(req, timeout=5) as resp:
                 return resp.status, resp.read().decode()
-        except urllib.error.HTTPError as exc:
+        except __import__("urllib.error").error.HTTPError as exc:
             return exc.code, exc.read().decode()
 
-    def test_non_streaming_completion_and_session_reuse(self):
-        body = {"model": EXACT_MODEL, "messages": [{"role": "user", "content": "hi"}],
-                "tenant_id": "t_07aaaaaaaaaa", "user": "alice", "doc": "File:doc-1",
-                "tools": [{"type": "function", "function": {"name": "read_document"}}]}
-        status, raw = self.request("POST", "/v1/chat/completions", body)
-        self.assertEqual(status, 200)
-        result = json.loads(raw)
-        self.assertEqual(result["object"], "chat.completion")
-        self.assertEqual(result["choices"][0]["message"]["content"], "Hello from Flow")
-        self.assertEqual(result["choices"][0]["message"]["tool_calls"][0]["function"]["name"], "read_document")
-        self.assertEqual(result["choices"][0]["finish_reason"], "tool_calls")
-        self.assertEqual(result["usage"]["total_tokens"], 17)
-        self.assertEqual(len(result["approvals"]), 1)
-        # Second call reuses the Flow session.
-        self.assertEqual(self.request("POST", "/v1/chat/completions", body)[0], 200)
-        self.assertEqual(len(FakeFlowDaemon.sessions), 1)
-        self.assertEqual(len(FakeFlowDaemon.runs), 2)
+    def _chat(self, **extra):
+        body = {
+            "model": "GLM-4.7-Flash", "user": "ada@example.com", "doc": "doc-1",
+            "messages": [{"role": "user", "content": "Summarize this"}],
+        }
+        body.update(extra)
+        return self.request("POST", "/v1/chat/completions", body)
 
-    def test_one_session_per_user_per_document_and_no_auto_approve(self):
-        base = {"model": EXACT_MODEL, "messages": [{"role": "user", "content": "hi"}],
-                "tenant_id": "t_07aaaaaaaaaa", "user": "alice"}
-        self.assertEqual(self.request("POST", "/v1/chat/completions", {**base, "doc": "File:doc-1"})[0], 200)
-        self.assertEqual(self.request("POST", "/v1/chat/completions", {**base, "doc": "File:doc-2"})[0], 200)
+    def test_session_reuse_per_document_and_completion(self):
+        status, raw = self._chat()
+        self.assertEqual(status, 200, raw)
+        out = json.loads(raw)
+        self.assertEqual(out["choices"][0]["message"]["content"], "Hello from Flow")
+        self.assertEqual(out["choices"][0]["finish_reason"], "tool_calls")
+        self.assertEqual(out["usage"], {"prompt_tokens": 12, "completion_tokens": 5, "total_tokens": 17})
+        cfg = FakeFlowDaemon.configs[0]
+        self.assertEqual(cfg["model"], "custom_openai/GLM-4.7-Flash")
+        self.assertEqual(cfg["api_key"], "sk-test")
+        self.assertEqual(cfg["approval_mode"], "ask")
+        self.assertEqual(cfg["tools"], ["read", "grep", "web_fetch", "web_search"])
+        self.assertEqual(cfg["preset"], "Editor Assistant")
+        # same user+doc reuses the session; a different doc gets a new one
+        status, _ = self._chat()
+        self.assertEqual(status, 200)
+        status, _ = self._chat(doc="doc-2")
+        self.assertEqual(status, 200)
         self.assertEqual(len(FakeFlowDaemon.sessions), 2)
-        self.assertEqual({s["doc"] for s in FakeFlowDaemon.sessions}, {"File:doc-1", "File:doc-2"})
-        self.assertEqual(self.request("POST", "/v1/chat/completions",
-                                      {**base, "doc": "File:doc-1", "auto_approve": True})[0], 403)
-        self.assertEqual(self.request("POST", "/v1/chat/completions",
-                                      {**base, "user": "Administrator", "doc": "File:doc-1"})[0], 403)
+        self.assertEqual(len(FakeFlowDaemon.runs), 3)
 
     def test_streaming_chunks(self):
-        body = {"model": EXACT_MODEL, "messages": [{"role": "user", "content": "hi"}],
-                "user": "alice", "doc": "File:doc-1", "stream": True}
-        status, raw = self.request("POST", "/v1/chat/completions", body)
+        status, raw = self._chat(stream=True)
+        self.assertEqual(status, 200, raw)
+        self.assertIn("chat.completion.chunk", raw)
+        self.assertIn("Hello from Flow", raw)
+        self.assertIn("[DONE]", raw)
+
+    def test_model_casing_and_guardrails(self):
+        status, raw = self._chat(model="glm-4.7-flash")
+        self.assertEqual(status, 422, raw)
+        status, raw = self._chat(auto_approve=True)
+        self.assertEqual(status, 403, raw)
+        status, raw = self._chat(user="Guest")
+        self.assertEqual(status, 403, raw)
+        status, raw = self._chat(user="Administrator")
+        self.assertEqual(status, 403, raw)
+        status, raw = self.request("GET", "/v1/models")
         self.assertEqual(status, 200)
-        chunks = [json.loads(line[6:]) for line in raw.splitlines() if line.startswith("data: ") and line != "data: [DONE]"]
-        self.assertEqual(chunks[0]["object"], "chat.completion.chunk")
-        self.assertEqual("".join(c["choices"][0]["delta"].get("content", "") for c in chunks[:2]),
-                         "Hello from Flow")
-        self.assertEqual(chunks[2]["choices"][0]["delta"]["tool_calls"][0]["function"]["name"], "read_document")
-        self.assertEqual(chunks[-1]["choices"][0]["finish_reason"], "tool_calls")
+        self.assertEqual(json.loads(raw)["data"][0]["id"], "GLM-4.7-Flash")
+        status, raw = self.request("GET", "/v1/models", token="wrong")
+        self.assertEqual(status, 401)
 
-    def test_auth_models_tools_and_exact_model_casing(self):
-        self.assertEqual(self.request("GET", "/v1/models", token="wrong")[0], 401)
-        self.assertEqual(json.loads(self.request("GET", "/v1/models")[1])["data"][0]["id"], EXACT_MODEL)
-        self.assertEqual(len(json.loads(self.request("GET", "/mcp-rest/tools/list")[1])["tools"]), 2)
-        body = {"model": EXACT_MODEL.lower(), "messages": []}
-        self.assertEqual(self.request("POST", "/v1/chat/completions", body)[0], 422)
+    def test_approval_required_is_surfaced(self):
+        # Patch the fake daemon response to return a pending approval.
+        orig = FakeFlowDaemon.do_POST
 
-    def test_parse_sse(self):
-        events = list(parse_sse(b'event: delta\ndata: {"text": "ok"}\n\n'))
-        self.assertEqual(events[0].event, "delta")
-        self.assertEqual(events[0].data["text"], "ok")
+        def pending(self, *a, **k):
+            if self.path.endswith("/run?wait=true"):
+                self.rfile.read(int(self.headers.get("Content-Length", "0")))
+                return self._send(200, {
+                    "reason": "paused", "output": "",
+                    "usage": {}, "pending": [{"id": "c1", "name": "web_fetch", "args": {}}],
+                    "approval_seq": 3,
+                })
+            return orig(self, *a, **k)
+        FakeFlowDaemon.do_POST = pending
+        try:
+            status, raw = self._chat()
+            self.assertEqual(status, 200, raw)
+            out = json.loads(raw)
+            self.assertIn("approval required", out["choices"][0]["message"]["content"])
+            self.assertEqual(out["approvals"][0]["name"], "web_fetch")
+        finally:
+            FakeFlowDaemon.do_POST = orig
 
 
 if __name__ == "__main__":

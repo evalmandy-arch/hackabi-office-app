@@ -51,6 +51,10 @@ env_lines = [
     "COLLAB_SIGNING_KID=k1",
     f"COLLAB_SIGNING_KEYS={keys}",
     f"GRANT_PUBLIC_KEY={pub}",
+    "FLOW_SERVER_SECRET=rehearsal-flow-server-secret-0000000000000000000000000000",
+    "HO_FLOW_ADAPTER_TOKEN=rehearsal-flow-adapter-token",
+    "FLOW_MODEL_API_KEY=rehearsal-placeholder-key",
+    "FLOW_MODEL_API_BASE=http://127.0.0.1:9/v1",
 ]
 (Path(sys.argv[2]) / "deploy" / "vps" / ".env").write_text("\n".join(env_lines) + "\n")
 PY
