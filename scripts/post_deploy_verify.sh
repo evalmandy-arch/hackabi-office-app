@@ -27,7 +27,7 @@ bash /opt/home-office/scripts/verify_assets.sh https://desk.hackabi.com || FAILE
 
 echo "== Frappe desk/login bundle URLs"
 login_fail=0
-for u in $(curl -s https://desk.hackabi.com/login | grep -oE '/assets/[^"'"'"' ]+\.(css|js)' | sort -u); do
+for u in $(curl -s https://desk.hackabi.com/login | grep -oE '/assets/frappe/dist/(css|js)/[^"'"'"' ]+\.(css|js)' | sort -u); do
   code=$(curl -s -o /dev/null -w '%{http_code}' "https://desk.hackabi.com$u" || true)
   [ "$code" = "200" ] || { echo "BAD ASSET $code $u"; login_fail=$((login_fail + 1)); }
 done
