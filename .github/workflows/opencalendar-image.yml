@@ -1,0 +1,76 @@
+name: OpenCalendar image
+
+# Builds the public fork (evalmandy-arch/opencalendar, branch
+# track-b/suite-integration) in our own CI and publishes an arm64 image for the
+# live deployment. Deployments pin the resulting digest; no upstream tag is
+# ever pulled (DECISIONS #27/#28).
+on:
+  workflow_dispatch:
+    inputs:
+      image:
+        description: 'Image repository'
+        required: false
+        default: 'ghcr.io/evalmandy-arch/opencalendar'
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 45
+    env:
+      FORK_REPO: evalmandy-arch/opencalendar
+      FORK_REF: track-b/suite-integration
+      FORK_SHA: 9b0260b96d9dc562f3dbc16c1c07097b4078c271
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: ${{ env.FORK_REPO }}
+          ref: ${{ env.FORK_SHA }}
+          path: opencalendar-src
+          persist-credentials: false
+
+      - name: Verify fork commit and provenance
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = aarch64
+          actual=$(git -C opencalendar-src rev-parse HEAD)
+          test "$actual" = "$FORK_SHA"
+          test "$(git -C opencalendar-src remote get-url origin)" = "https://github.com/$FORK_REPO"
+          echo "building $FORK_REPO@$FORK_SHA"
+
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+      - name: Log in to GHCR
+        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
+        with:
+          registry: ghcr.io
+          username: evalmandy-arch
+          password: ${{ secrets.GHCR_TOKEN }}
+
+      - name: Build and push fork image (arm64)
+        id: build
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+        with:
+          context: opencalendar-src
+          platforms: linux/arm64
+          push: true
+          tags: |
+            ${{ inputs.image }}:sha-${{ env.FORK_SHA }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ env.FORK_REPO }}
+            org.opencontainers.image.revision=${{ env.FORK_SHA }}
+            org.opencontainers.image.licenses=AGPL-3.0-only
+          provenance: false
+
+      - name: Summary
+        shell: bash
+        run: |
+          {
+            echo "### OpenCalendar image"
+            echo ""
+            echo "- fork: \`$FORK_REPO\` @ \`$FORK_SHA\`"
+            echo "- digest: \`${{ steps.build.outputs.digest }}\`"
+            echo "- image: \`${{ inputs.image }}@${{ steps.build.outputs.digest }}\`"
+          } >> "$GITHUB_STEP_SUMMARY"
