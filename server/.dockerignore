@@ -6,7 +6,11 @@
 # unanchored `frontend` would also exclude the built SPA at
 # suite/public/frontend, and an unanchored `build-info.txt` would exclude the
 # opendoc engine metadata that check.py requires.
-/frontend
+# Frontend Vite sources must reach the image so `bench build` does not rebuild
+# the launcher SPA from the stale sources baked in the base image. Only its
+# installed dependencies and build outputs are excluded.
+/frontend/node_modules
+/frontend/dist
 /package.json
 /yarn.lock
 /node_modules
