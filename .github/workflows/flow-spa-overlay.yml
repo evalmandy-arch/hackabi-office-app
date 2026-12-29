@@ -28,6 +28,7 @@ jobs:
       - name: Download latest verified frontend-dist
         env:
           GH_TOKEN: ${{ github.token }}
+        shell: bash
         run: |
           set -euo pipefail
           run=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/container.yml/runs?status=success&per_page=1" \
@@ -52,4 +53,7 @@ jobs:
           tags: ghcr.io/evalmandy-arch/hackabi-office-backend:flow-spa
           provenance: false
       - name: Summary
-        run: echo "- flow-spa digest: \`${{ steps.build.outputs.digest }}\`" >> "$GITHUB_STEP_SUMMARY"
+        shell: bash
+        run: |
+          echo "### Flow SPA overlay" >> "$GITHUB_STEP_SUMMARY"
+          echo "digest: ${{ steps.build.outputs.digest }}" >> "$GITHUB_STEP_SUMMARY"
