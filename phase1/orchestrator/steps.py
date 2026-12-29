@@ -47,7 +47,11 @@ class StepContext:
             issued_at=int(time.time()),
             idempotency_key=idempotency_key or uuid.uuid4().hex,
         )
-        resp = self.agent.call(env)
+        try:
+            resp = self.agent.call(env)
+        except Exception as exc:  # AgentClient raises AgentError(code, message)
+            code = getattr(exc, "code", "agent_error")
+            raise StepFailure(code, str(exc), retryable=code == "agent_unavailable") from exc
         if isinstance(resp, dict) and resp.get("ok") is False:
             err = resp.get("error") or {}
             raise StepFailure(err.get("code", "agent_error"), err.get("message", "agent failed"),
@@ -104,14 +108,20 @@ class NoopStep:
 
 
 class Journal:
-    """In-memory journal; rows match Deployment Job Step fields."""
+    """Journal of step attempts; rows match Deployment Job Step fields.
 
-    def __init__(self) -> None:
+    By default rows stay in memory. A durable runner passes ``sink`` so every
+    row is persisted as it is recorded (streaming job progress) and reloads
+    completed steps from the store before resuming a job.
+    """
+
+    def __init__(self, sink: Any = None) -> None:
         self.rows: list[dict[str, Any]] = []
+        self.sink = sink
 
     def record(self, ctx: StepContext, step: str, phase: str, result: StepResult,
                started: float, *, status: str | None = None) -> None:
-        self.rows.append({
+        row = {
             "job": ctx.job_id,
             "name": step,
             "phase": phase,
@@ -120,7 +130,28 @@ class Journal:
             "ended_at": time.time(),
             "detail": result.detail,
             "data_json": json.dumps(result.data, sort_keys=True),
-        })
+        }
+        self.rows.append(row)
+        if self.sink is not None:
+            self.sink(row)
+
+
+def completed_from_rows(rows: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
+    """Rebuild the resume journal from persisted Deployment Job Step rows."""
+    journal: dict[str, dict[str, Any]] = {}
+    # A rollback means earlier steps no longer hold; resume must re-run them.
+    if any(r.get("phase") == "rollback" for r in rows):
+        return journal
+    for row in rows:
+        if row.get("phase") == "rollback":
+            continue
+        if row.get("name") and row.get("status") == "completed":
+            try:
+                data = json.loads(row.get("data_json") or "{}")
+            except ValueError:
+                data = {}
+            journal[row["name"]] = {"status": "completed", "planned": None, "data": data}
+    return journal
 
 
 def run_pipeline(

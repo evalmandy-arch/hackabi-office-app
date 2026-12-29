@@ -16,13 +16,20 @@ from .fake import FakeCellAgent
 from .protocol import Envelope, verify_request
 
 CACHE_TTL = 24 * 3600
+# Rollback/cleanup operations always execute and invalidate cached mutations
+# for the object they removed, so a rolled-back job can be retried.
+CLEANUP_OPS = {
+    "site.drop": "site_name",
+    "routing.remove": "hostname",
+    "relay.stop": "tenant_id",
+}
 
 
 class CellAgent:
     def __init__(self, secret: str, backend: FakeCellAgent | None = None) -> None:
         self.secret = secret
         self.backend = backend or FakeCellAgent()
-        self.cache: dict[str, tuple[float, dict[str, Any]]] = {}
+        self.cache: dict[str, tuple[float, dict[str, Any], dict[str, Any]]] = {}
 
     def handle(self, raw_body: bytes, signature: str | None, timestamp: str | None) -> tuple[int, dict[str, Any]]:
         try:
@@ -33,8 +40,9 @@ class CellAgent:
             return status, {"request_id": None, "ok": False, "result": None,
                             "error": {"code": code, "message": str(exc)}}
         key = payload["idempotency_key"]
+        op = payload["operation"]
         cached = self.cache.get(key)
-        if cached and time.time() - cached[0] < CACHE_TTL:
+        if op not in CLEANUP_OPS and cached and time.time() - cached[0] < CACHE_TTL:
             return 200, cached[1]
         env = Envelope(
             request_id=payload["request_id"],
@@ -45,8 +53,15 @@ class CellAgent:
             idempotency_key=key,
         )
         response = self.backend.call(env)
-        if response["ok"]:
-            self.cache[key] = (time.time(), response)
+        if response["ok"] and op not in CLEANUP_OPS:
+            self.cache[key] = (time.time(), response, payload)
+        if response["ok"] and op in CLEANUP_OPS:
+            field = CLEANUP_OPS[op]
+            victim = (payload.get("params") or {}).get(field)
+            stale = [k for k, (_ts, _resp, cached_payload) in self.cache.items()
+                     if (cached_payload.get("params") or {}).get(field) == victim]
+            for stale_key in stale:
+                self.cache.pop(stale_key, None)
         status = 200 if response["ok"] else 502
         return status, response
 

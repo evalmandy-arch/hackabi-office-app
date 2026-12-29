@@ -15,6 +15,7 @@ class FakeCellAgent:
         self.state: dict[str, Any] = {"sites": {}, "routing": {}, "relays": {}}
         self.operations: list[dict[str, Any]] = []
         self.idempotency: dict[str, dict[str, Any]] = {}
+        self._idempotent_envs: dict[str, Envelope] = {}
         self.fail_next: dict[str, str] = {}
         self.delay_seconds: float = 0.0
 
@@ -22,7 +23,8 @@ class FakeCellAgent:
         if env.operation not in ALLOWED_OPERATIONS:
             return {"request_id": env.request_id, "ok": False, "result": None,
                     "error": {"code": "validation_error", "message": "unknown operation"}}
-        if env.idempotency_key in self.idempotency:
+        cleanup_ops = {"site.drop", "routing.remove", "relay.stop"}
+        if env.operation not in cleanup_ops and env.idempotency_key in self.idempotency:
             return self.idempotency[env.idempotency_key]
         if self.delay_seconds:
             time.sleep(self.delay_seconds)
@@ -33,8 +35,27 @@ class FakeCellAgent:
         self.operations.append(env.to_dict())
         result = self._dispatch(env)
         response = {"request_id": env.request_id, "ok": True, "result": result, "error": None}
-        self.idempotency[env.idempotency_key] = response
+        if env.operation not in cleanup_ops:
+            self.idempotency[env.idempotency_key] = response
+            self._idempotent_envs[env.idempotency_key] = env
+        self._invalidate_after_cleanup(env)
         return response
+
+    def _invalidate_after_cleanup(self, env: Envelope) -> None:
+        """Rollback operations invalidate cached mutations they undid."""
+        field = {
+            "site.drop": "site_name",
+            "routing.remove": "hostname",
+            "relay.stop": "tenant_id",
+        }.get(env.operation)
+        if not field:
+            return
+        victim = env.params.get(field)
+        stale = [k for k, e in self._idempotent_envs.items()
+                 if e.params.get(field) == victim]
+        for key in stale:
+            self.idempotency.pop(key, None)
+            self._idempotent_envs.pop(key, None)
 
     def _dispatch(self, env: Envelope) -> dict[str, Any]:
         p = env.params
