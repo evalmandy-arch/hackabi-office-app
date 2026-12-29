@@ -101,7 +101,7 @@ def ai_status():
 	return status
 
 
-def _ai_completion(system: str, user: str, config: dict = None, workflow: str = "") -> str:
+def _ai_completion(system: str, user: str, config: dict = None, workflow: str = "", doc: str = "") -> str:
 	"""Run a text workflow through the one central gateway."""
 	result = gateway.complete(
 		[
@@ -110,6 +110,7 @@ def _ai_completion(system: str, user: str, config: dict = None, workflow: str = 
 		],
 		workflow=workflow,
 		user=frappe.session.user,
+		doc=doc,
 	)
 	return result["text"]
 
@@ -126,7 +127,7 @@ def ai_assist(text: str, action: str = "rewrite", language: str = "en", file: st
 		frappe.throw("You do not have access to this file.", frappe.PermissionError)
 
 	instruction = definition["system"].replace("{language}", language)
-	answer = _ai_completion(instruction, text, workflow=action)
+	answer = _ai_completion(instruction, text, workflow=action, doc=file or "")
 	return {
 		"text": answer,
 		"model": gateway.settings().get("model") or "",

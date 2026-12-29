@@ -165,6 +165,7 @@ def complete(
 	tool_choice: dict | None = None,
 	max_tokens: int = 2048,
 	user: str = "",
+	doc: str = "",
 	use_byok: bool = False,
 ) -> dict:
 	"""One OpenAI-compatible completion. Returns {text, tool_calls, model, source, usage}."""
@@ -193,7 +194,7 @@ def complete(
 		"max_tokens": max_tokens,
 		"tenant_id": frappe.local.site,
 		"user": user or frappe.session.user,
-		"doc": workflow or "default",
+		"doc": doc or workflow or "default",
 	}
 	if tools:
 		payload["tools"] = tools
