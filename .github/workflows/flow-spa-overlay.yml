@@ -1,7 +1,7 @@
 name: Flow SPA overlay image
 
-# Replaces only the Vite-built launcher assets on the verified Frappe 16.64
-# image with the current frontend-dist artifact. No full image rebuild.
+# Thin final overlay: removes unused upstream apps and replaces only the
+# Vite-built launcher assets with the current frontend-dist artifact.
 
 on:
   push:
@@ -25,6 +25,15 @@ jobs:
           registry: ghcr.io
           username: evalmandy-arch
           password: ${{ secrets.GHCR_TOKEN }}
+      - name: Resolve digest-pinned base
+        id: base
+        shell: bash
+        run: |
+          set -euo pipefail
+          digest=$(docker buildx imagetools inspect ghcr.io/evalmandy-arch/hackabi-office-backend:v0.1.0 \
+            --format '{{.Manifest.Digest}}')
+          test -n "$digest"
+          echo "BASE_IMAGE=ghcr.io/evalmandy-arch/hackabi-office-backend@$digest" >> "$GITHUB_ENV"
       - name: Download latest verified frontend-dist
         env:
           GH_TOKEN: ${{ github.token }}
@@ -39,10 +48,10 @@ jobs:
           gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$aid/zip" > /tmp/frontend-dist.zip
           mkdir -p frontend-dist
           unzip -q /tmp/frontend-dist.zip -d frontend-dist
-          cp server/flow-spa-overlay.Dockerfile frontend-dist/Dockerfile
+          cp server/flow-final-overlay.Dockerfile frontend-dist/Dockerfile
           grep -rlo 'flow-is-enabled' frontend-dist/suite/public/frontend/assets/
           grep -oE 'index-[A-Za-z0-9_-]+\.js' frontend-dist/suite/www/suite.html | head -1
-      - name: Build and push SPA overlay
+      - name: Build and push final overlay
         id: build
         uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
         with:
@@ -50,10 +59,18 @@ jobs:
           file: frontend-dist/Dockerfile
           platforms: linux/arm64
           push: true
-          tags: ghcr.io/evalmandy-arch/hackabi-office-backend:flow-spa
+          tags: ghcr.io/evalmandy-arch/hackabi-office-backend:flow-final
           provenance: false
-      - name: Summary
+      - name: Verify unused apps absent and SPA present
         shell: bash
         run: |
-          echo "### Flow SPA overlay" >> "$GITHUB_STEP_SUMMARY"
+          set -euo pipefail
+          IMG="ghcr.io/evalmandy-arch/hackabi-office-backend@${{ steps.build.outputs.digest }}"
+          docker run --rm --entrypoint sh "$IMG" -c '
+            test ! -d /home/frappe/frappe-bench/apps/erpnext
+            test ! -d /home/frappe/frappe-bench/apps/helpdesk
+            grep -q index- /home/frappe/frappe-bench/apps/suite/suite/www/suite.html
+            command -v ps
+          '
+          echo "### Flow final overlay" >> "$GITHUB_STEP_SUMMARY"
           echo "digest: ${{ steps.build.outputs.digest }}" >> "$GITHUB_STEP_SUMMARY"
