@@ -100,13 +100,14 @@ export const SUITE_EXTERNAL_APPS: SuiteApp[] = [
   // (appAvailable -> appEnabledByTenant) and the app is not closed for the
   // account. Rendered by the server at /flow, like Teams and Chat.
   { id: 'flow', name: 'Flow', prefix: '/flow', href: '/flow', logo: flowLogo },
-  // Booking may be deployed on its own host; that host comes from tenant
-  // runtime config. The default is a same-origin path, never a fixed host.
+  // OpenCalendar (the deployed Booking service) is hosted separately; its URL
+  // comes from tenant runtime config (`appUrls.booking`). The default is a
+  // same-origin path, never a fixed host.
   {
-    id: 'tymeslot',
-    name: 'Booking',
-    prefix: '/tymeslot',
-    href: appUrl('booking', appUrl('tymeslot', '/tymeslot/auth/oauth')),
+    id: 'booking',
+    name: 'OpenCalendar',
+    prefix: '/booking',
+    href: appUrl('booking', '/booking'),
     logo: bookingLogo,
   },
     // Pinned upstream service, served by Traefik under a path on this site.

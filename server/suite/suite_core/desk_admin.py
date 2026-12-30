@@ -56,7 +56,7 @@ DESK_APPS = [
 	{"id": "teams", "name": "Teams", "description": "Chat and channels"},
 	{"id": "raven", "name": "Chat", "description": "Chat and direct messages"},
 	{"id": "sign", "name": "Sign", "description": "Send, sign and seal agreements"},
-	{"id": "tymeslot", "name": "Booking", "description": "Meeting scheduling with two-way calendar sync"},
+	{"id": "booking", "name": "OpenCalendar", "description": "Scheduling and bookings with calendar sync"},
 ]
 APP_IDS = [app["id"] for app in DESK_APPS]
 
@@ -777,12 +777,12 @@ APP_SERVICES = [
 		"default_url": "http://office-signudoc:3000",
 	},
 	{
-		"id": "tymeslot",
-		"name": "Booking",
-		"path": "/tymeslot",
-		"description": "Meeting scheduling with two-way calendar sync",
+		"id": "booking",
+		"name": "OpenCalendar",
+		"path": "/booking",
+		"description": "Scheduling and bookings with calendar sync",
 		"url_key": "suite_booking_url",
-		"default_url": "http://office-tymeslot-1:4000",
+		"default_url": "",
 	},
 ]
 
@@ -801,12 +801,13 @@ def app_services() -> list[dict]:
 			configured = any(frappe.conf.get(key) for key in service["any_keys"])
 		else:
 			configured = all(frappe.conf.get(key) for key in service.get("required_keys", []))
-		url = frappe.conf.get(service["url_key"]) or service["default_url"]
+		url = frappe.conf.get(service["url_key"]) or service.get("default_url", "")
 		reachable = False
-		try:
-			reachable = httpx.get(url, timeout=1.5, follow_redirects=False).status_code < 500
-		except Exception:
-			reachable = False
+		if url:
+			try:
+				reachable = httpx.get(url, timeout=1.5, follow_redirects=False).status_code < 500
+			except Exception:
+				reachable = False
 		status = "Ready" if configured and reachable else ("Needs setup" if not configured else "Offline")
 		result.append(
 			{
