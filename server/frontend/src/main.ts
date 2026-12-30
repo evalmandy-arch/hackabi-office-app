@@ -4,6 +4,7 @@ import { createPinia } from 'pinia'
 import { createApp, type App as VueApp } from 'vue'
 
 import App from '@/App.vue'
+import { refreshFlowAvailability } from '@/apps/flow/availability'
 import { installEventReminders } from '@/apps/calendar'
 import { installMailReminders } from '@/apps/mail'
 import { clearSlidesUserData } from '@/apps/slides/utils/serviceWorker'
@@ -53,6 +54,7 @@ Promise.all([
   installLegacySprite(app).catch((error: unknown) => console.error(error)),
 ]).then(() => {
   app.mount('#app')
+  refreshFlowAvailability()
 })
 
 async function installLegacySprite(target: VueApp) {

@@ -1,28 +1,9 @@
-import { computed, inject, type Ref } from 'vue'
+import { ref } from 'vue'
 
-import {
-  SETTINGS_GROUPS_KEY,
-  visibleSettingsGroups,
-  type SettingsGroup,
-  type VisibleSettingsGroup,
-} from '@/shell/settings/settings'
-import { isMobile } from '@/shell/useIsMobile'
+export const showSettings = ref(false)
+export const settingsTab = ref('profile')
 
-export { openSettings, openSettingsPage, settingsTab, showSettings } from '@/platform/settings'
-
-interface UseSettingsGroupsResult {
-  groups: Readonly<Ref<VisibleSettingsGroup[]>>
-  refresh: () => Promise<void>
-}
-
-export function useSettingsGroups(
-  all: readonly SettingsGroup[] = inject(SETTINGS_GROUPS_KEY, []),
-): UseSettingsGroupsResult {
-  const groups = computed(() => visibleSettingsGroups(all, { phone: isMobile.value }))
-
-  async function refresh() {
-    await Promise.allSettled(all.map((group) => group.refresh?.()))
-  }
-
-  return { groups, refresh }
+export function openSettings(tab = 'profile') {
+  settingsTab.value = tab
+  showSettings.value = true
 }

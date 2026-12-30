@@ -20,12 +20,13 @@ import { installPwa, pageLoadNeededFor } from '@/platform/pwa'
 import { installScrollRestoration } from '@/platform/scroll-restoration'
 import { useSession } from '@/platform/session'
 
-const startPath = '/home'
+const startPath = '/suite'
 const notFoundRoute = routes.at(-1)!
 const routerRoutes = [
   { path: '/', name: 'suite-root', redirect: startPath },
   ...routes.slice(0, -1),
-  { path: '/suite', name: 'suite-launcher', redirect: startPath },
+  // Home Office launcher (retained customization) rendered at /suite
+  { path: '/suite', name: 'suite-launcher', component: () => import('@/shell/LauncherView.vue') },
   { path: '/suite/start', name: 'suite-start', redirect: startPath },
   notFoundRoute,
 ]
