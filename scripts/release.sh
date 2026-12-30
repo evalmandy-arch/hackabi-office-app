@@ -42,6 +42,10 @@ rm -rf "$WORK/server/suite/public/frontend" \
        "$WORK/server/suite/www/service-worker.js"
 
 echo "== build static assets: $VERSION =="
+echo "== @tiptap/y-tiptap link diagnostic =="
+ls -la "$WORK/server/node_modules/@tiptap/" 2>&1 | head -12 || true
+readlink -f "$WORK/server/node_modules/@tiptap/y-tiptap" 2>&1 || true
+ls -la "$WORK/server/frontend/packages/collab-prosemirror/dist/" 2>&1 | head -8 || true
 LOCK_HASH="$(sha256sum "$ROOT/server/pnpm-lock.yaml" | cut -d' ' -f1)"
 if [[ -f "$CACHE_DIR/work/pnpm-lock.sha" \
       && -d "$WORK/server/node_modules" \
