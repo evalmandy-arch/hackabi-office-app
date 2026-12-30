@@ -52,10 +52,10 @@ else
     --user "$(id -u):$(id -g)" \
     -v "$CACHE_DIR:/cache" -w /cache/work/server \
     -e HOME=/cache/home -e PNPM_HOME=/cache/pnpm -e PNPM_STORE_DIR=/cache/pnpm-store \
-    -e PATH="/cache/pnpm:/usr/local/bin:/usr/bin:/bin" \
+    -e PATH="/cache/pnpm/bin:/usr/local/bin:/usr/bin:/bin" \
     -e NODE_OPTIONS=--max-old-space-size=6144 \
     "$NODE_IMAGE" bash -c \
-      'node -v && npm i -g pnpm@12.10.1 >/dev/null && pnpm install --frozen-lockfile' \
+      'node -v && npm i -g --prefix /cache/pnpm pnpm@12.10.1 >/dev/null && pnpm install --frozen-lockfile' \
       2>&1 | tee "$OUT/install.log"
   printf '%s\n' "$LOCK_HASH" > "$CACHE_DIR/work/pnpm-lock.sha"
 fi
@@ -63,7 +63,7 @@ docker run --rm \
   --user "$(id -u):$(id -g)" \
   -v "$CACHE_DIR:/cache" -w /cache/work/server \
   -e HOME=/cache/home -e PNPM_HOME=/cache/pnpm -e PNPM_STORE_DIR=/cache/pnpm-store \
-  -e PATH="/cache/pnpm:/usr/local/bin:/usr/bin:/bin" \
+  -e PATH="/cache/pnpm/bin:/usr/local/bin:/usr/bin:/bin" \
   -e NODE_OPTIONS=--max-old-space-size=6144 \
   -e SOURCE_DATE_EPOCH="$SOURCE_DATE_EPOCH" \
   "$NODE_IMAGE" bash -c 'node -v && pnpm build' \
