@@ -1,0 +1,53 @@
+{
+ "actions": [],
+ "autoname": "field:user",
+ "creation": "2026-12-04 00:00:00.000000",
+ "doctype": "DocType",
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "field_order": ["user", "always_allow_edit"],
+ "fields": [
+  {
+   "fieldname": "user",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "User",
+   "read_only": 1,
+   "reqd": 1,
+   "unique": 1
+  },
+  {
+   "default": "0",
+   "description": "Skip the per-edit approval prompt for this account. Edits still run through the engine's own write path and are audited.",
+   "fieldname": "always_allow_edit",
+   "fieldtype": "Check",
+   "in_list_view": 1,
+   "label": "Always allow AI edits"
+  }
+ ],
+ "indexes": [],
+ "links": [],
+ "module": "Suite Core",
+ "name": "Suite AI User Setting",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "delete": 1,
+   "read": 1,
+   "role": "System Manager",
+   "write": 1
+  },
+  {
+   "create": 1,
+   "delete": 1,
+   "if_owner": 1,
+   "read": 1,
+   "role": "All",
+   "write": 1
+  }
+ ],
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": []
+}
