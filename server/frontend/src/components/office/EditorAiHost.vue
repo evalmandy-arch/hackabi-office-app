@@ -1,6 +1,6 @@
 <!--
-  One AI entry point for every WASM editor: a floating button and the shared
-  SuiteAiDrawer. Host pages only pass their file identity and their engine's
+  One Flow entry point for every WASM editor: a floating button and the shared
+  Flow drawer. Host pages only pass their file identity and their engine's
   write adapter; all conversation, approval and audit state lives here.
 -->
 <template>
@@ -9,10 +9,10 @@
     class="absolute bottom-4 right-4 z-40 shadow-md"
     style="background-color: var(--surface-gray-10); color: var(--ink-base)"
     variant="solid"
-    aria-label="Open Suite AI assistant"
+    aria-label="Open Flow"
     @click="toggle"
   >
-    AI
+    Flow
   </Button>
   <SuiteAiDock
     :open="open"
@@ -21,7 +21,6 @@
     :error="error"
     :pending="pending"
     :can-write="canWrite"
-    :always-allow="alwaysAllow"
     :editor-name="name || editor"
     @close="toggle"
     @send="send"
@@ -29,7 +28,6 @@
     @approve="approve"
     @reject="reject"
     @clear="clear"
-    @set-always-allow="setAlwaysAllow"
   />
 </template>
 
@@ -61,8 +59,6 @@ const {
   approve,
   reject,
   clear,
-  alwaysAllow,
-  setAlwaysAllow,
 } = useEditorAi(
   () => ({ id: props.id, name: props.name, editor: props.editor, canWrite: props.canWrite }),
   () => props.write,

@@ -102,6 +102,7 @@ assert provider.enabled == 1 and provider.get_password("api_key", raise_exceptio
 settings = frappe.get_single("Suite AI Settings")
 assert settings.enabled == 1 and settings.model == "GLM-4.7-Flash", "Suite AI Settings mismatch"
 assert settings.gateway_url == "http://ho-flow-ai-adapter:4010", "gateway_url mismatch"
+assert not settings.allow_user_byok, "personal AI keys must be disabled (single AI architecture)"
 assert settings.get_password("gateway_key", raise_exception=False), "gateway_key missing"
 print("PASS: Editor Assistant, Z.ai model, custom_openai provider and Suite AI Settings consistent")
 PY

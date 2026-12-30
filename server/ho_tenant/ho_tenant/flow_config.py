@@ -78,6 +78,9 @@ def ensure_editor_assistant() -> dict:
         if frappe.db.exists("Flow Tool", tool):
             agent.append("tools", {"tool": tool})
     agent.save(ignore_permissions=True)
+    # Single AI architecture: editors use Flow only; no personal provider keys.
+    if frappe.db.exists("DocType", "Suite AI Settings"):
+        frappe.db.set_single_value("Suite AI Settings", "allow_user_byok", 0)
     frappe.db.commit()
     print("flow_config: Editor Assistant, Z.ai model and provider ensured")
     return {"ok": True, "agent": AGENT, "model": MODEL_NAME}

@@ -58,6 +58,7 @@ import { Button, call, toast } from 'frappe-ui'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { onBeforeRouteLeave, useRouter } from 'vue-router'
 
+import { hideEngineAiSettings } from '@/utils/engineAiUi'
 import { useOfficeDeviceOpen, useOfficeDriveList } from '@/utils/officeDrive'
 import EditorAiHost from '@/components/office/EditorAiHost.vue'
 import EditorLoading from '@/components/office/EditorLoading.vue'
@@ -751,6 +752,7 @@ function injectDriveIntoOpenPane() {
 }
 
 function onFrameLoad() {
+  hideEngineAiSettings(frameEl.value)
   injectCollaboration()
   // The capture-phase rail binding is needed on a document route too: that is
   // where a visitor actually meets File ▸ Open / New. The Drive list itself is

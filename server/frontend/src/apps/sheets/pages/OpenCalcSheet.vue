@@ -8,6 +8,7 @@
         title="OpenCalc spreadsheet"
         :sandbox="sandbox"
         :src="frameSrc"
+        @load="onFrameLoad"
       />
       <div
         v-if="conflict"
@@ -59,6 +60,7 @@ import EditorLoading from '@/components/office/EditorLoading.vue'
 import OfflineStatus from '@/components/office/OfflineStatus.vue'
 import { useOfficeEngine } from '@/utils/officeEngine'
 import { confirmLeave } from '@/utils/confirmLeave'
+import { hideEngineAiSettings } from '@/utils/engineAiUi'
 
 /**
  * An XLSX workbook opened with OpenCalc — CasualOffice's Rust/WASM engine,
@@ -86,6 +88,10 @@ const frameEl = ref<HTMLIFrameElement | null>(null)
 // Scripts and same-origin access, and NOT downloads or popups: the engine's own
 // file commands are hidden in the frame, so Suite's Save is the only one.
 const sandbox = 'allow-scripts allow-same-origin'
+
+function onFrameLoad() {
+  hideEngineAiSettings(frameEl.value)
+}
 
 const {
   loading,

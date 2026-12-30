@@ -19,16 +19,15 @@ def _is_admin() -> bool:
 def status() -> dict:
 	"""Everything an editor needs to decide whether to show AI entry points."""
 	cfg = gateway.settings(include_secret=True)
-	user = frappe.session.user
-	personal = gateway.byok(user)
 	return {
 		"enabled": bool(cfg.get("enabled")),
 		"configured": bool(cfg.get("gateway_key")),
 		"model": cfg.get("model"),
-		"provider": "new-api",
-		"byok_allowed": bool(cfg.get("allow_user_byok")),
-		"byok_set": bool(personal.get("api_key")),
-		"byok_provider": personal.get("provider", ""),
+		"provider": "flow",
+		# Single AI architecture: BYOK is permanently disabled.
+		"byok_allowed": False,
+		"byok_set": False,
+		"byok_provider": "",
 		"mcp_enabled": bool(cfg.get("mcp_enabled")),
 		"can_configure": _is_admin(),
 	}
@@ -289,8 +288,8 @@ def admin_settings(
 		doc.gateway_key = gateway_key
 	if model:
 		doc.model = model
-	if allow_user_byok is not None:
-		doc.allow_user_byok = int(allow_user_byok)
+	# Single AI architecture: personal keys are never allowed.
+	doc.allow_user_byok = 0
 	if mcp_enabled is not None:
 		doc.mcp_enabled = int(mcp_enabled)
 	if monthly_budget_usd is not None:
@@ -334,30 +333,26 @@ def save_user_key(
 
 @frappe.whitelist()
 def ai_preferences() -> dict:
-	"""The signed-in user's AI dock preferences."""
-	user = frappe.session.user
-	if user == "Guest":
-		return {"always_allow_edit": False}
-	name = frappe.db.get_value("Suite AI User Setting", {"user": user}, "name")
-	allowed = frappe.db.get_value("Suite AI User Setting", name, "always_allow_edit") if name else 0
-	return {"always_allow_edit": bool(allowed)}
+	"""The signed-in user's AI dock preferences.
+
+	Approvals are always surfaced: auto-approve is never allowed.
+	"""
+	return {"always_allow_edit": False}
 
 
 @frappe.whitelist()
 def set_ai_preferences(always_allow_edit: int = 0) -> dict:
-	"""Opt in to running future AI edits without an approval prompt."""
+	"""Auto-approve is disabled permanently; every edit requires approval."""
 	user = frappe.session.user
 	if user == "Guest":
 		frappe.throw("Sign in to change AI preferences.", frappe.PermissionError)
 	name = frappe.db.get_value("Suite AI User Setting", {"user": user}, "name")
 	if name:
 		doc = frappe.get_doc("Suite AI User Setting", name, ignore_permissions=True)
-	else:
-		doc = frappe.new_doc("Suite AI User Setting")
-		doc.user = user
-	doc.always_allow_edit = int(bool(always_allow_edit))
-	doc.save(ignore_permissions=True)
-	return {"always_allow_edit": bool(doc.always_allow_edit)}
+		if int(doc.always_allow_edit or 0):
+			doc.always_allow_edit = 0
+			doc.save(ignore_permissions=True)
+	return {"always_allow_edit": False}
 
 
 @frappe.whitelist()

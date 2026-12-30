@@ -9,6 +9,7 @@
         :sandbox="sandbox"
         :src="frameSrc"
         allow="fullscreen"
+        @load="onFrameLoad"
       />
       <div
         v-if="conflict"
@@ -60,6 +61,7 @@ import EditorLoading from '@/components/office/EditorLoading.vue'
 import OfflineStatus from '@/components/office/OfflineStatus.vue'
 import { useOfficeEngine } from '@/utils/officeEngine'
 import { confirmLeave } from '@/utils/confirmLeave'
+import { hideEngineAiSettings } from '@/utils/engineAiUi'
 
 /**
  * A PPTX deck opened with OpenPresent — CasualOffice's Rust/WASM port of the
@@ -82,6 +84,10 @@ const frameEl = ref<HTMLIFrameElement | null>(null)
 // The engine's Save As / Download a Copy / exports download through an anchor
 // inside the frame; Chromium needs this permission or they silently vanish.
 const sandbox = 'allow-scripts allow-same-origin allow-modals allow-downloads'
+
+function onFrameLoad() {
+  hideEngineAiSettings(frameEl.value)
+}
 
 const {
   loading,

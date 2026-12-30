@@ -1,8 +1,8 @@
-"""The single outbound path from Frappe to the LiteLLM AI/MCP gateway.
+"""The single outbound path from Frappe to the Flow AI gateway.
 
-Org traffic uses one master key from Suite AI Settings. A user who opted into
-BYOK gets their own encrypted key resolved here — never in the browser. No
-function logs message content; the audit record stores only metadata.
+Single AI architecture: every editor completion goes through the org key in
+Suite AI Settings. Personal provider keys (BYOK) are disabled and ignored.
+No function logs message content; the audit record stores metadata only.
 """
 
 from __future__ import annotations
@@ -22,17 +22,10 @@ DEFAULTS = {
 	"enabled": False,
 	"gateway_url": "http://suite-ai-1:3000",
 	"model": "gemini-3.5-flash",
-	"allow_user_byok": True,
+	# Single AI architecture: every editor call goes through the org Flow
+	# gateway. Personal provider keys are disabled and ignored.
+	"allow_user_byok": False,
 	"mcp_enabled": True,
-}
-
-_BYOK_BASES = {
-	# Option B: the New API stack is decommissioned; BYOK "newapi" repoints at
-	# the Flow OpenAI-compat adapter when configured.
-	"newapi": "http://ho-flow-ai-adapter:4010/v1",
-	"openai": "https://api.openai.com/v1",
-	"anthropic": "https://api.anthropic.com/v1",
-	"google": "https://generativelanguage.googleapis.com/v1beta/openai",
 }
 
 # Flow's pinned model layer requires exact casing: lowercase "glm-4.7-flash"
@@ -57,23 +50,6 @@ def settings(include_secret: bool = False) -> dict:
 		if include_secret:
 			result["gateway_key"] = doc.get_password("gateway_key", raise_exception=False) or ""
 	return result
-
-
-def byok(user: str) -> dict:
-	"""The current user's own key, decrypted server-side, or an empty dict."""
-	if not user or user == "Guest":
-		return {}
-	name = frappe.db.get_value(USER_KEY, {"user": user}, "name")
-	if not name:
-		return {}
-	doc = frappe.get_doc(USER_KEY, name, ignore_permissions=True)
-	return {
-		"enabled": bool(doc.enabled),
-		"provider": doc.provider or "openai",
-		"base_url": (doc.base_url or "").rstrip("/") or _BYOK_BASES.get(doc.provider or "openai"),
-		"model": doc.model or "",
-		"api_key": doc.get_password("api_key", raise_exception=False) or "",
-	}
 
 
 def _log(user, workflow, model, source, status, started, tokens=0, error=""):
@@ -201,41 +177,18 @@ def complete(
 	if tool_choice:
 		payload["tool_choice"] = tool_choice
 
-	personal = byok(user) if (use_byok and cfg.get("allow_user_byok")) else {}
-	if personal.get("enabled") and personal.get("api_key") and personal["provider"] == "newapi":
-		# A Suite user's own New API token still goes through this gateway.
-		source = "byok"
-		payload["model"] = personal.get("model") or chosen_model
-		response = _org_call(
-			f"{cfg['gateway_url'].rstrip('/')}/v1/chat/completions",
-			{"Authorization": "Bearer " + personal["api_key"], "Content-Type": "application/json"},
-			payload,
-		)
-	elif personal.get("enabled") and personal.get("api_key"):
-		source = "byok"
-		payload["model"] = personal.get("model") or chosen_model
-		if personal["provider"] == "anthropic":
-			response = _anthropic_from_openai(payload, personal["api_key"], personal["base_url"])
-		else:
-			response = _org_call(
-				f"{personal['base_url']}/chat/completions",
-				{
-					"Authorization": "Bearer " + personal["api_key"],
-					"Content-Type": "application/json",
-				},
-				payload,
-			)
-	else:
-		key = cfg.get("gateway_key")
-		if not key:
-			frappe.throw("The AI gateway key is not configured.", frappe.ValidationError)
-		headers = {
-			"Authorization": "Bearer " + key,
-			"Content-Type": "application/json",
-		}
-		if user and user != "Guest":
-			headers["x-litellm-end-user-id"] = user
-		response = _org_call(f"{cfg['gateway_url'].rstrip('/')}/v1/chat/completions", headers, payload)
+	# Single AI architecture: BYOK is disabled. Ignore `use_byok` and any
+	# stored personal key so every completion goes through the org gateway.
+	key = cfg.get("gateway_key")
+	if not key:
+		frappe.throw("The AI gateway key is not configured.", frappe.ValidationError)
+	headers = {
+		"Authorization": "Bearer " + key,
+		"Content-Type": "application/json",
+	}
+	if user and user != "Guest":
+		headers["x-litellm-end-user-id"] = user
+	response = _org_call(f"{cfg['gateway_url'].rstrip('/')}/v1/chat/completions", headers, payload)
 
 	if response.status_code != 200:
 		detail = (response.text or "")[:200]

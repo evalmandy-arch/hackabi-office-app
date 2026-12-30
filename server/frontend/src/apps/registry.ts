@@ -27,7 +27,6 @@ import logoLockupDark from '@/assets/brand/logo-lockup-dark.png'
 import logoLockupLight from '@/assets/brand/logo-lockup-light.png'
 import writerLogo from '@/assets/app-logos/writer.svg'
 import pdfLogo from '@/assets/app-logos/pdf.svg'
-import aiLogo from '@/assets/app-logos/ai.svg'
 import signLogo from '@/assets/app-logos/sign.svg'
 import flowLogo from '@/assets/app-logos/flow.svg'
 import bookingLogo from '@/assets/app-logos/booking.svg'
@@ -91,22 +90,16 @@ export const SUITE_APPS: SuiteApp[] = [
  * mounted at `/g`; it is linked rather than routed so the suite bundle does not
  * carry a second copy of it.
  */
-/**
- * New API owns its own OIDC sign-in at /ai/ (the "Continue with Desk SSO"
- * button), so the admin tile opens the dashboard directly. The old
- * /ai/sso/key/generate handshake belonged to LiteLLM and 404s on New API.
- */
-const aiHref = '/ai/'
-
+// Single AI architecture: Flow is the only AI app. The legacy New API tile
+// (/ai/) is intentionally not offered in the launcher.
 export const SUITE_EXTERNAL_APPS: SuiteApp[] = [
-      { id: 'ai', name: 'AI', prefix: '/ai', href: aiHref, logo: aiLogo },
       { id: 'teams', name: 'Teams', prefix: '/g', href: '/g', logo: teamsLogo },
     { id: 'raven', name: 'Chat', prefix: '/raven', href: '/raven', logo: ravenLogo },
   { id: 'sign', name: 'Sign', prefix: '/sign', href: '/sign?auto=1', logo: signLogo },
-  // Assistant. Shown only when the tenant's enabled_apps includes "flow"
+  // Flow. Shown only when the tenant's enabled_apps includes "flow"
   // (appAvailable -> appEnabledByTenant) and the app is not closed for the
   // account. Rendered by the server at /flow, like Teams and Chat.
-  { id: 'flow', name: 'Assistant', prefix: '/flow', href: '/flow', logo: flowLogo },
+  { id: 'flow', name: 'Flow', prefix: '/flow', href: '/flow', logo: flowLogo },
   // Booking may be deployed on its own host; that host comes from tenant
   // runtime config. The default is a same-origin path, never a fixed host.
   {
@@ -140,7 +133,7 @@ function appAccessible(appId: string): boolean {
     appEnabled(appId) &&
     // The tenant's plan/entitlements (public_config) hide apps it does not buy.
     appEnabledByTenant(appId) &&
-    // Assistant also needs Flow's own answer (it applies its role check).
+    // Flow also needs Flow's own answer (it applies its role check).
     (appId !== 'flow' || flowEnabled.value) &&
     (!adminOnly || isDeskAdmin.value)
   )

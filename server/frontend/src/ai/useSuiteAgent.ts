@@ -5,7 +5,7 @@
  * the same document restores its thread; a different document gets its own.
  * Only transcript text is stored — no document bytes, keys or tool payloads.
  */
-import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
+import { computed, onBeforeUnmount, ref, shallowRef } from 'vue'
 
 import { ai } from '@/utils/ai'
 
@@ -68,7 +68,6 @@ export function useSuiteAgent(
   const pending = ref<PendingApproval | null>(null)
   const busy = ref(false)
   const error = ref('')
-  const alwaysAllow = ref(false)
   const loop = shallowRef<AgentLoop<string> | null>(null)
   let handle: AgentStreamHandle | null = null
 
@@ -76,14 +75,6 @@ export function useSuiteAgent(
     user: user(),
     tenant: window.location.host,
     approved: new Set<string>(),
-  })
-
-  onMounted(() => {
-    if (user() !== 'Guest') {
-      void ai.preferences()
-        .then((value) => { alwaysAllow.value = value.always_allow_edit })
-        .catch(() => {})
-    }
   })
 
   function snapshot(): void {
@@ -97,7 +88,7 @@ export function useSuiteAgent(
     const skill = createSuiteSkill({
       id: file().editor,
       systemPrompt:
-        `You are the Suite AI assistant inside ${file().editor}. ` +
+        `You are Flow, the Home Office assistant inside ${file().editor}. ` +
         'Use a tool only when the person asks for a document edit. ' +
         'Describe the proposed edit in plain language; every tool is approved by the person before it runs. ' +
         'If no tools are listed, answer questions only and never claim you changed the file.',
@@ -108,7 +99,6 @@ export function useSuiteAgent(
         `File id: ${file().id || '(none)'}\n` +
         `Access: ${file().canWrite ? 'edit' : 'view only'}`,
       requestApproval: (call) => {
-        if (alwaysAllow.value) return true
         return new Promise<boolean>((resolve) => {
           const definition = tools().find((tool) => tool.definition.name === call.name)
           pending.value = {
@@ -199,13 +189,6 @@ export function useSuiteAgent(
     loop.value = null
   }
 
-  function setAlwaysAllow(value: boolean): void {
-    const previous = alwaysAllow.value
-    alwaysAllow.value = value
-    void ai.setPreferences({ always_allow_edit: value })
-      .catch(() => { alwaysAllow.value = previous })
-  }
-
   onBeforeUnmount(() => {
     pending.value?.decide(false)
     handle?.cancel()
@@ -220,8 +203,6 @@ export function useSuiteAgent(
     stop,
     clear,
     restore,
-    alwaysAllow,
-    setAlwaysAllow,
     approve: () => pending.value?.decide(true),
     reject: () => pending.value?.decide(false),
   }

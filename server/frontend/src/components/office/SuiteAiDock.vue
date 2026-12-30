@@ -1,43 +1,30 @@
 <!--
-  The single AI surface for Writer, Present and Sheets. The engine docks are
-  hidden; this drawer is mounted by every editor host page and talks through
-  one agent session (useSuiteAgent) to the central gateway.
+  The single Flow surface for Writer, Present, Sheets and PDF. The engine docks
+  are hidden; this drawer is mounted by every editor host page and talks
+  through one Flow session (useSuiteAgent) to the central gateway. Provider
+  selection, keys and approvals are owned by Flow / Suite AI Settings, never
+  by an individual editor.
 -->
 <template>
   <aside
     v-if="open"
     class="absolute inset-x-0 bottom-0 z-40 flex max-h-[72%] flex-col border-t border-outline-gray-1 bg-surface-white shadow-lg sm:inset-y-0 sm:left-auto sm:right-0 sm:max-h-none sm:w-[380px] sm:border-l sm:border-t-0"
     style="background-color: var(--surface-white, #ffffff); color: #1b1e24; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; font-size: 13px;"
-    aria-label="Suite AI assistant"
+    aria-label="Flow"
   >
     <header class="flex shrink-0 items-center justify-between gap-2 border-b border-outline-gray-1 px-4 py-3">
-      <div class="min-w-0">
-        <div class="text-sm font-medium text-ink-gray-9">Suite AI</div>
-        <div class="truncate text-xs text-ink-gray-5">{{ editorName }}</div>
+      <div class="flex min-w-0 items-center gap-2">
+        <img :src="flowLogo" alt="" class="h-5 w-5 shrink-0" />
+        <div class="min-w-0">
+          <div class="text-sm font-medium text-ink-gray-9">Flow</div>
+          <div class="truncate text-xs text-ink-gray-5">{{ editorName }}</div>
+        </div>
       </div>
       <div class="flex items-center gap-1">
         <Button variant="ghost" :disabled="!messages.length" @click="emit('clear')">Clear</Button>
-        <Button variant="ghost" aria-label="AI settings" @click="showSettings = !showSettings">⚙</Button>
-        <Button variant="ghost" aria-label="Close AI assistant" @click="emit('close')">✕</Button>
+        <Button variant="ghost" aria-label="Close Flow" @click="emit('close')">✕</Button>
       </div>
     </header>
-
-    <div v-if="showSettings" class="shrink-0 border-b border-outline-gray-1 px-4 py-3">
-      <label class="flex cursor-pointer items-start gap-2">
-        <input
-          type="checkbox"
-          class="mt-0.5"
-          :checked="alwaysAllow"
-          @change="onAlwaysAllow"
-        />
-        <span>
-          <span class="block font-medium">Always allow edits</span>
-          <span class="block text-xs text-ink-gray-5">
-            Skip future approval prompts. Every edit still runs through the editor and is audited.
-          </span>
-        </span>
-      </label>
-    </div>
 
     <div ref="transcript" class="flex-1 space-y-3 overflow-y-auto px-4 py-3">
       <div
@@ -47,7 +34,7 @@
         :class="message.role === 'user' ? 'text-ink-gray-9' : 'text-ink-gray-7'"
       >
         <div class="mb-0.5 text-xs font-medium uppercase tracking-wide text-ink-gray-5">
-          {{ message.role === 'user' ? 'You' : message.role === 'tool' ? 'Edit' : 'Assistant' }}
+          {{ message.role === 'user' ? 'You' : message.role === 'tool' ? 'Edit' : 'Flow' }}
         </div>
         <template v-if="message.role === 'tool'">
           <div
@@ -82,13 +69,13 @@
 
     <div class="shrink-0 border-t border-outline-gray-1 p-3">
       <div v-if="!canWrite" class="mb-2 text-xs text-ink-gray-5">
-        You have view access. The assistant can answer questions but cannot edit this file.
+        You have view access. Flow can answer questions but cannot edit this file.
       </div>
       <textarea
         v-model="draft"
         rows="3"
         class="w-full resize-none rounded border border-outline-gray-2 bg-surface-white p-2 text-sm text-ink-gray-9 outline-none focus:border-outline-gray-4"
-        placeholder="Ask about this document, or ask for an edit…"
+        placeholder="Ask Flow about this document, or ask for an edit…"
         :disabled="busy"
         @keydown.enter.exact.prevent="submit"
       />
@@ -109,6 +96,7 @@ import { nextTick, ref, watch } from 'vue'
 
 import type { AgentMessage } from '@/ai/agent-core/src'
 import type { PendingApproval } from '@/ai/useSuiteAgent'
+import flowLogo from '@/assets/app-logos/flow.svg'
 import { displayUserText, renderAiMarkdown } from '@/utils/aiMarkdown'
 
 const props = defineProps<{
@@ -118,7 +106,6 @@ const props = defineProps<{
   error: string
   pending: PendingApproval | null
   canWrite: boolean
-  alwaysAllow: boolean
   editorName: string
 }>()
 
@@ -129,16 +116,10 @@ const emit = defineEmits<{
   approve: []
   reject: []
   clear: []
-  setAlwaysAllow: [value: boolean]
 }>()
 
 const draft = ref('')
 const transcript = ref<HTMLElement | null>(null)
-const showSettings = ref(false)
-
-function onAlwaysAllow(event: Event) {
-  emit('setAlwaysAllow', (event.target as HTMLInputElement).checked)
-}
 
 function scrollToLatest() {
   void nextTick(() => {

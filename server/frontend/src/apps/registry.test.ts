@@ -47,10 +47,13 @@ describe('getPhoneAppSwitcherItems', () => {
 	})
 })
 
-describe('the AI tile', () => {
-	it('opens the New API dashboard, whose own OIDC button starts Suite SSO', () => {
-		const ai = SUITE_EXTERNAL_APPS.find((app) => app.id === 'ai')
-		expect(ai?.href).toBe('/ai/')
+describe('the AI tiles', () => {
+	it('does not offer the legacy New API tile', () => {
+		expect(SUITE_EXTERNAL_APPS.find((app) => app.id === 'ai')).toBeUndefined()
+	})
+
+	it('names the Flow tile Flow', () => {
+		expect(SUITE_EXTERNAL_APPS.find((app) => app.id === 'flow')?.name).toBe('Flow')
 	})
 })
 
@@ -103,7 +106,7 @@ describe('app access', () => {
 		expect(switcherNames('mail')).not.toContain('admin')
 	})
 
-	it('shows Assistant only when the tenant enables flow and Flow enables it', () => {
+	it('shows Flow only when the tenant enables flow and Flow enables it', () => {
 		enabledApps.value = ['flow', 'drive']
 		flowEnabled.value = false
 		expect(launcherNames()).not.toContain('flow')
