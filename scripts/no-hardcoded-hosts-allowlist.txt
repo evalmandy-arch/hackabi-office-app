@@ -229,6 +229,17 @@ server/suite/writer/http/tests/test_routes.py  # upstream frappe/suite v0.1.0 (r
 server/suite/writer/tests/test_drive_adoption.py  # upstream frappe/suite v0.1.0 (reviewed: no tenant hosts)
 server/suite/www/test_suite_boot.py  # upstream frappe/suite v0.1.0 (reviewed: no tenant hosts)
 
+server/suite/drive/patches/build/gate.py  # upstream frappe/suite v0.1.0 (reviewed: no tenant hosts)
+server/suite/drive/patches/build/tests/test_comments.py  # upstream frappe/suite v0.1.0 (reviewed: no tenant hosts)
+server/suite/drive/patches/build/tests/test_gate.py  # upstream frappe/suite v0.1.0 (reviewed: no tenant hosts)
+server/suite/drive/patches/build/tests/test_history.py  # upstream frappe/suite v0.1.0 (reviewed: no tenant hosts)
+server/suite/drive/patches/build/tests/test_legacy_bytes.py  # upstream frappe/suite v0.1.0 (reviewed: no tenant hosts)
+server/suite/drive/patches/build/tests/test_ports.py  # upstream frappe/suite v0.1.0 (reviewed: no tenant hosts)
+server/suite/drive/patches/build/tests/test_root_pairs.py  # upstream frappe/suite v0.1.0 (reviewed: no tenant hosts)
+server/suite/drive/patches/build/tests/test_slide_journal.py  # upstream frappe/suite v0.1.0 (reviewed: no tenant hosts)
+server/suite/drive/patches/build/tests/test_slides.py  # upstream frappe/suite v0.1.0 (reviewed: no tenant hosts)
+server/suite/drive/patches/build/tests/test_tree.py  # upstream frappe/suite v0.1.0 (reviewed: no tenant hosts)
+
 # --- TEMPORARY ---
 scripts/standin/            # T0.7 test-only stand-in; replaced by real arm64 verification
 mobile/                     # T0.6 Capacitor/native host constants move to runtime config
