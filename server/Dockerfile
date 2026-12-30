@@ -60,7 +60,13 @@ RUN apt-get update -qq \
 # to /usr/local and is invisible to bench, whose sys.prefix is frappe-bench/env).
 # Exact pin + BuildKit pip cache (T0.1): the cache lives outside the image.
 RUN --mount=type=cache,target=/root/.cache/pip,sharing=locked \
-    /home/frappe/frappe-bench/env/bin/python -m pip install "reportlab==4.5.1" \
+    /home/frappe/frappe-bench/env/bin/python -m pip install \
+      "reportlab==4.5.1" \
+      "av>=12.0.0" "mimemapper==0.4.1" "pymupdf>=1.24.0" "boto3~=1.43.29" \
+      "pycrdt==0.14.8" "lxml~=6.1" "PyJWT>=2.8.0" "beautifulsoup4>=4.13.5,<5" \
+      "lmdb~=1.7.1" "wrapt~=1.17.3" "msgpack~=1.2.1" "isodate~=0.7.2" \
+      "tantivy~=0.26.0" "icalendar~=6.1.0" "pydenticon~=0.3.1" \
+      "jmaplib[push]~=3.0.1" "openpyxl~=3.1.5" "anthropic>=0.40" \
  && chown -R frappe:0 /home/frappe/frappe-bench/env/lib
 
 RUN /home/frappe/frappe-bench/env/bin/python -c \
@@ -145,12 +151,8 @@ RUN /home/frappe/frappe-bench/env/bin/python /tmp/image_setup.py && rm -f /tmp/i
 # (missing newer launcher tiles) over the frontend-dist artifact from CI.
 COPY --chown=frappe:0 frontend/ /home/frappe/frappe-bench/apps/suite/frontend/
 
-# Assets must match the code in this image (base Frappe + suite sources).
-# The frontend container serves its own /assets, so assets built only at
-# runtime would diverge from the manifest the site uses (broken CSS).
-USER frappe
-RUN --mount=type=cache,target=/home/frappe/.cache/yarn,sharing=locked,uid=1000,gid=0 \
-    bench build
+# Upstream frappe/suite v0.1.0 builds its SPA with pnpm in CI (frontend job);
+# `bench build` here would overwrite the deterministic output with stale assets.
 USER root
 
 # Publish deterministic versioned build directories + current.json beside the

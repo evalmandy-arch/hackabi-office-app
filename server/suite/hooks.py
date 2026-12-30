@@ -1,409 +1,664 @@
+# Merged upstream frappe/suite v0.1.0 + Home Office customizations.
 from . import __version__ as app_version
 
-app_name = "suite"
-app_title = "Frappe Suite"
-app_publisher = "Frappe"
-app_description = "Frappe Suite"
-app_email = "developers@frappe.io"
-app_license = "agpl-3.0"
-
+app_name = 'suite'
+app_title = 'Frappe Suite'
+app_publisher = 'Frappe'
+app_description = 'Frappe Suite'
+app_email = 'developers@frappe.io'
+app_license = 'agpl-3.0'
 add_to_apps_screen = [
     {
-        "name": "suite",
-        "logo": "/assets/suite/frontend/logo.svg",
-        "title": "Frappe Suite",
-        "route": "/suite",
+        'name': 'suite',
+        'logo': '/assets/suite/frontend/logo.svg',
+        'title': 'Frappe Suite',
+        'route': '/suite',
+    },
+    {
+        'name': 'suite',
+        'logo': '/assets/suite/brand/login-logo.png',
+        'title': 'Home Office',
+        'route': '/suite',
     },
 ]
-
-app_include_js = ["ff_integration.bundle.js"]
-
-email_css = ["/assets/suite/mail/css/email.css"]
-
-website_route_rules = [
-    {"from_route": "/suite/<path:app_path>", "to_route": "suite"},
-    {"from_route": "/home", "to_route": "suite"},
-    {"from_route": "/d/<path:app_path>", "to_route": "suite"},
-    {"from_route": "/drive", "to_route": "suite"},
-    {"from_route": "/l/<token>", "to_route": "drive_link"},
-    {"from_route": "/drive/l/<token>", "to_route": "drive_link"},
-    {"from_route": "/drive/<path:app_path>", "to_route": "suite"},
-    {"from_route": "/slides", "to_route": "suite"},
-    {"from_route": "/slides/<path:app_path>", "to_route": "suite"},
-    {"from_route": "/sheets", "to_route": "suite"},
-    {"from_route": "/sheets/<path:app_path>", "to_route": "suite"},
-    {"from_route": "/writer", "to_route": "suite"},
-    {"from_route": "/writer/<path:app_path>", "to_route": "suite"},
-    {"from_route": "/mail", "to_route": "suite"},
-    {"from_route": "/mail/<path:app_path>", "to_route": "suite"},
-    {"from_route": "/meet", "to_route": "suite"},
-    {"from_route": "/meet/<path:app_path>", "to_route": "suite"},
-    {"from_route": "/calendar", "to_route": "suite"},
-    {"from_route": "/calendar/<path:app_path>", "to_route": "suite"},
-    {"from_route": "/people", "to_route": "suite"},
-    {"from_route": "/people/<path:app_path>", "to_route": "suite"},
-    {"from_route": "/admin", "to_route": "suite"},
-    {"from_route": "/admin/<path:app_path>", "to_route": "suite"},
-    {"from_route": "/notifications", "to_route": "suite"},
-    {"from_route": "/join", "to_route": "suite"},
-    {"from_route": "/join/<path:app_path>", "to_route": "suite"},
+app_include_js = [
+    'ff_integration.bundle.js',
 ]
-
-home_page = "suite"
-
+email_css = [
+    '/assets/suite/mail/css/email.css',
+]
+website_route_rules = [
+    {
+        'from_route': '/suite/<path:app_path>',
+        'to_route': 'suite',
+    },
+    {
+        'from_route': '/drive',
+        'to_route': 'suite',
+    },
+    {
+        'from_route': '/drive/<path:app_path>',
+        'to_route': 'suite',
+    },
+    {
+        'from_route': '/slides',
+        'to_route': 'suite',
+    },
+    {
+        'from_route': '/slides/<path:app_path>',
+        'to_route': 'suite',
+    },
+    {
+        'from_route': '/sheets',
+        'to_route': 'suite',
+    },
+    {
+        'from_route': '/sheets/<path:app_path>',
+        'to_route': 'suite',
+    },
+    {
+        'from_route': '/writer',
+        'to_route': 'suite',
+    },
+    {
+        'from_route': '/writer/<path:app_path>',
+        'to_route': 'suite',
+    },
+    {
+        'from_route': '/mail',
+        'to_route': 'suite',
+    },
+    {
+        'from_route': '/mail/<path:app_path>',
+        'to_route': 'suite',
+    },
+    {
+        'from_route': '/meet',
+        'to_route': 'suite',
+    },
+    {
+        'from_route': '/meet/<path:app_path>',
+        'to_route': 'suite',
+    },
+    {
+        'from_route': '/admin',
+        'to_route': 'suite',
+    },
+    {
+        'from_route': '/admin/<path:app_path>',
+        'to_route': 'suite',
+    },
+    {
+        'from_route': '/calendar',
+        'to_route': 'suite',
+    },
+    {
+        'from_route': '/calendar/<path:app_path>',
+        'to_route': 'suite',
+    },
+    {
+        'from_route': '/pdf',
+        'to_route': 'suite',
+    },
+    {
+        'from_route': '/pdf/<path:app_path>',
+        'to_route': 'suite',
+    },
+    {
+        'from_route': '/sign',
+        'to_route': 'suite',
+    },
+    {
+        'from_route': '/sign/<path:app_path>',
+        'to_route': 'suite',
+    },
+    {
+        'from_route': '/forms',
+        'to_route': 'suite',
+    },
+    {
+        'from_route': '/forms/<path:app_path>',
+        'to_route': 'suite',
+    },
+    {
+        'from_route': '/f/<path:app_path>',
+        'to_route': 'suite',
+    },
+    {
+        'from_route': '/app-download',
+        'to_route': 'app_download',
+    },
+    {
+        'from_route': '/home',
+        'to_route': 'suite',
+    },
+    {
+        'from_route': '/d/<path:app_path>',
+        'to_route': 'suite',
+    },
+    {
+        'from_route': '/l/<token>',
+        'to_route': 'drive_link',
+    },
+    {
+        'from_route': '/drive/l/<token>',
+        'to_route': 'drive_link',
+    },
+    {
+        'from_route': '/people',
+        'to_route': 'suite',
+    },
+    {
+        'from_route': '/people/<path:app_path>',
+        'to_route': 'suite',
+    },
+    {
+        'from_route': '/notifications',
+        'to_route': 'suite',
+    },
+    {
+        'from_route': '/join',
+        'to_route': 'suite',
+    },
+    {
+        'from_route': '/join/<path:app_path>',
+        'to_route': 'suite',
+    },
+]
+home_page = 'suite'
 website_redirects = [
     {
-        "source": "/auth/validate",
-        "target": "/api/method/suite.mail.api.auth.validate",
-        "redirect_http_status": 307,
+        'source': '/auth/validate',
+        'target': '/api/method/suite.mail.api.auth.validate',
+        'redirect_http_status': 307,
     },
     {
-        "source": "/outbound/upload",
-        "target": "/api/method/suite.mail.api.outbound.upload_attachment",
-        "redirect_http_status": 307,
+        'source': '/outbound/upload',
+        'target': '/api/method/suite.mail.api.outbound.upload_attachment',
+        'redirect_http_status': 307,
     },
     {
-        "source": "/outbound/send",
-        "target": "/api/method/suite.mail.api.outbound.send",
-        "redirect_http_status": 307,
+        'source': '/outbound/send',
+        'target': '/api/method/suite.mail.api.outbound.send',
+        'redirect_http_status': 307,
     },
     {
-        "source": "/outbound/send-raw",
-        "target": "/api/method/suite.mail.api.outbound.send_raw",
-        "redirect_http_status": 307,
+        'source': '/outbound/send-raw',
+        'target': '/api/method/suite.mail.api.outbound.send_raw',
+        'redirect_http_status': 307,
     },
     {
-        "source": "/inbound/blob",
-        "target": "/api/method/suite.mail.api.inbound.fetch_blob",
-        "redirect_http_status": 307,
+        'source': '/inbound/blob',
+        'target': '/api/method/suite.mail.api.inbound.fetch_blob',
+        'redirect_http_status': 307,
     },
     {
-        "source": "/inbound/pull",
-        "target": "/api/method/suite.mail.api.inbound.pull",
-        "redirect_http_status": 307,
+        'source': '/inbound/pull',
+        'target': '/api/method/suite.mail.api.inbound.pull',
+        'redirect_http_status': 307,
     },
     {
-        "source": "/inbound/pull-raw",
-        "target": "/api/method/suite.mail.api.inbound.pull_raw",
-        "redirect_http_status": 307,
+        'source': '/inbound/pull-raw',
+        'target': '/api/method/suite.mail.api.inbound.pull_raw',
+        'redirect_http_status': 307,
     },
     {
-        "source": "/spamd/scan",
-        "target": "/api/method/suite.mail.api.spamd.scan",
-        "redirect_http_status": 307,
+        'source': '/spamd/scan',
+        'target': '/api/method/suite.mail.api.spamd.scan',
+        'redirect_http_status': 307,
     },
     {
-        "source": "/spamd/score",
-        "target": "/api/method/suite.mail.api.spamd.get_spam_score",
-        "redirect_http_status": 307,
+        'source': '/spamd/score',
+        'target': '/api/method/suite.mail.api.spamd.get_spam_score',
+        'redirect_http_status': 307,
     },
 ]
-
 drive_content_types = [
-    "suite.writer.drive.SPEC",
-    "suite.slides.drive.SPEC",
-    "suite.sheets.drive.SPEC",
-    "suite.draw.drive.SPEC",
+    'suite.writer.drive.SPEC',
+    'suite.slides.drive.SPEC',
+    'suite.sheets.drive.SPEC',
+    'suite.draw.drive.SPEC',
 ]
-
 suite_content_editors = [
-    "suite.writer.content.EDITOR",
-    "suite.sheets.content.EDITOR",
-    "suite.slides.content.EDITOR",
+    'suite.writer.content.EDITOR',
+    'suite.sheets.content.EDITOR',
+    'suite.slides.content.EDITOR',
 ]
-
 permission_query_conditions = {
-    "Drawing": "suite.drive.framework.doc_query_conditions",
-    "Drive Settings": "suite.drive.framework.own_row_query_conditions",
-    "Drive Favourite": "suite.drive.framework.own_row_query_conditions",
-    "Drive Recent": "suite.drive.framework.own_row_query_conditions",
-    "Presentation": "suite.drive.framework.doc_query_conditions",
-    "Slide": "suite.drive.framework.satellite_query_conditions",
-    "Writer Document": "suite.drive.framework.doc_query_conditions",
-    "Sheet": "suite.drive.framework.doc_query_conditions",
-    "Sheet Op Log": "suite.drive.framework.satellite_query_conditions",
-    "Sheet Collab State": "suite.drive.framework.satellite_query_conditions",
-    "Meet Room": "suite.meet.doctype.meet_room.meet_room.get_permission_query_conditions",
-    "Meet Recording": "suite.meet.doctype.meet_recording.meet_recording.get_permission_query_conditions",
-    "JMAP Account": "suite.mail.doctype.jmap_account.jmap_account.get_permission_query_condition",
-    "Mail Sync History": "suite.mail.doctype.mail_sync_history.mail_sync_history.get_permission_query_condition",
-    "Mailbox Settings": "suite.mail.doctype.mailbox_settings.mailbox_settings.get_permission_query_condition",
-    "Screened Email Address": "suite.mail.doctype.screened_email_address.screened_email_address.get_permission_query_condition",
-    "Booking Page": "suite.calendar.doctype.booking_page.booking_page.get_permission_query_conditions",
+    'Drawing': 'suite.drive.framework.doc_query_conditions',
+    'Drive Settings': 'suite.drive.framework.own_row_query_conditions',
+    'Drive Favourite': 'suite.drive.framework.own_row_query_conditions',
+    'Drive Recent': 'suite.drive.framework.own_row_query_conditions',
+    'Presentation': 'suite.drive.framework.doc_query_conditions',
+    'Slide': 'suite.drive.framework.satellite_query_conditions',
+    'Writer Document': 'suite.drive.framework.doc_query_conditions',
+    'Sheet': 'suite.drive.framework.doc_query_conditions',
+    'Sheet Op Log': 'suite.drive.framework.satellite_query_conditions',
+    'Sheet Collab State': 'suite.drive.framework.satellite_query_conditions',
+    'Meet Room': 'suite.meet.doctype.meet_room.meet_room.get_permission_query_conditions',
+    'Meet Recording': 'suite.meet.doctype.meet_recording.meet_recording.get_permission_query_conditions',
+    'JMAP Account': 'suite.mail.doctype.jmap_account.jmap_account.get_permission_query_condition',
+    'Mail Sync History': 'suite.mail.doctype.mail_sync_history.mail_sync_history.get_permission_query_condition',
+    'Mailbox Settings': 'suite.mail.doctype.mailbox_settings.mailbox_settings.get_permission_query_condition',
+    'Screened Email Address': 'suite.mail.doctype.screened_email_address.screened_email_address.get_permission_query_condition',
+    'Booking Page': 'suite.calendar.doctype.booking_page.booking_page.get_permission_query_conditions',
+    'File': 'suite.drive.utils.overrides.filter_file',
+    'Drive Permission': 'suite.drive.utils.overrides.filter_drive_permission',
+    'Drive User Invitation': 'suite.drive.utils.overrides.filter_drive_invitation',
+    'Drive Entity Activity Log': 'suite.drive.utils.overrides.filter_activity_log',
+    'Drive Entity Log': 'suite.drive.utils.overrides.filter_drive_recent',
+    'Drive Notification': 'suite.drive.utils.overrides.filter_drive_notif',
+    'Writer Template': 'suite.writer.overrides.filter_templates',
+    'Writer Version': 'suite.writer.overrides.version_query_conditions',
+    'Sheet Snapshot': 'suite.sheets.permissions.sheet_snapshot_query',
 }
-
 has_permission = {
-    "Drawing": "suite.drive.framework.doc_has_permission",
-    "Drive Settings": "suite.drive.framework.own_row_has_permission",
-    "Drive Favourite": "suite.drive.framework.own_row_has_permission",
-    "Drive Recent": "suite.drive.framework.own_row_has_permission",
-    "Presentation": "suite.drive.framework.doc_has_permission",
-    "Slide": "suite.drive.framework.satellite_has_permission",
-    "Writer Document": "suite.drive.framework.doc_has_permission",
-    "Sheet": "suite.drive.framework.doc_has_permission",
-    "Sheet Op Log": "suite.drive.framework.satellite_has_permission",
-    "Sheet Collab State": "suite.drive.framework.satellite_has_permission",
-    "Meet Room": "suite.meet.doctype.meet_room.meet_room.has_permission",
-    "Meet Recording": "suite.meet.doctype.meet_recording.meet_recording.has_permission",
-    "JMAP Account": "suite.mail.doctype.jmap_account.jmap_account.has_permission",
-    "Address Book": "suite.mail.doctype.address_book.address_book.has_permission",
-    "Booking Page": "suite.calendar.doctype.booking_page.booking_page.has_permission",
-    "Calendar": "suite.calendar.doctype.calendar.calendar.has_permission",
-    "Calendar Event": "suite.calendar.doctype.calendar_event.calendar_event.has_permission",
-    "Contact Card": "suite.mail.doctype.contact_card.contact_card.has_permission",
-    "Event Notification": "suite.calendar.doctype.event_notification.event_notification.has_permission",
-    "Identity": "suite.mail.doctype.identity.identity.has_permission",
-    "Mail Sync History": "suite.mail.doctype.mail_sync_history.mail_sync_history.has_permission",
-    "Mailbox": "suite.mail.doctype.mailbox.mailbox.has_permission",
-    "Mailbox Settings": "suite.mail.doctype.mailbox_settings.mailbox_settings.has_permission",
-    "Participant Identity": "suite.mail.doctype.participant_identity.participant_identity.has_permission",
-    "Push Subscription": "suite.mail.doctype.push_subscription.push_subscription.has_permission",
-    "Quota": "suite.mail.doctype.quota.quota.has_permission",
-    "Screened Email Address": "suite.mail.doctype.screened_email_address.screened_email_address.has_permission",
-    "Sieve Script": "suite.mail.doctype.sieve_script.sieve_script.has_permission",
-    "Vacation Response": "suite.mail.doctype.vacation_response.vacation_response.has_permission",
+    'Drawing': 'suite.drive.framework.doc_has_permission',
+    'Drive Settings': 'suite.drive.framework.own_row_has_permission',
+    'Drive Favourite': 'suite.drive.framework.own_row_has_permission',
+    'Drive Recent': 'suite.drive.framework.own_row_has_permission',
+    'Presentation': 'suite.drive.framework.doc_has_permission',
+    'Slide': 'suite.drive.framework.satellite_has_permission',
+    'Writer Document': 'suite.drive.framework.doc_has_permission',
+    'Sheet': 'suite.drive.framework.doc_has_permission',
+    'Sheet Op Log': 'suite.drive.framework.satellite_has_permission',
+    'Sheet Collab State': 'suite.drive.framework.satellite_has_permission',
+    'Meet Room': 'suite.meet.doctype.meet_room.meet_room.has_permission',
+    'Meet Recording': 'suite.meet.doctype.meet_recording.meet_recording.has_permission',
+    'JMAP Account': 'suite.mail.doctype.jmap_account.jmap_account.has_permission',
+    'Address Book': 'suite.mail.doctype.address_book.address_book.has_permission',
+    'Booking Page': 'suite.calendar.doctype.booking_page.booking_page.has_permission',
+    'Calendar': 'suite.calendar.doctype.calendar.calendar.has_permission',
+    'Calendar Event': 'suite.calendar.doctype.calendar_event.calendar_event.has_permission',
+    'Contact Card': 'suite.mail.doctype.contact_card.contact_card.has_permission',
+    'Event Notification': 'suite.calendar.doctype.event_notification.event_notification.has_permission',
+    'Identity': 'suite.mail.doctype.identity.identity.has_permission',
+    'Mail Sync History': 'suite.mail.doctype.mail_sync_history.mail_sync_history.has_permission',
+    'Mailbox': 'suite.mail.doctype.mailbox.mailbox.has_permission',
+    'Mailbox Settings': 'suite.mail.doctype.mailbox_settings.mailbox_settings.has_permission',
+    'Participant Identity': 'suite.mail.doctype.participant_identity.participant_identity.has_permission',
+    'Push Subscription': 'suite.mail.doctype.push_subscription.push_subscription.has_permission',
+    'Quota': 'suite.mail.doctype.quota.quota.has_permission',
+    'Screened Email Address': 'suite.mail.doctype.screened_email_address.screened_email_address.has_permission',
+    'Sieve Script': 'suite.mail.doctype.sieve_script.sieve_script.has_permission',
+    'Vacation Response': 'suite.mail.doctype.vacation_response.vacation_response.has_permission',
+    'File': 'suite.drive.api.permissions.user_has_permission',
+    'Drive Permission': 'suite.drive.api.permissions.drive_permission_has_permission',
+    'Drive Entity Activity Log': 'suite.drive.api.permissions.activity_log_has_permission',
+    'Drive User Invitation': 'suite.drive.api.permissions.drive_invitation_has_permission',
+    'Writer Version': 'suite.writer.overrides.version_has_permission',
+    'Writer Template': 'suite.writer.overrides.template_has_permission',
+    'Sheet Snapshot': 'suite.sheets.permissions.sheet_snapshot_has_permission',
 }
-
 override_whitelisted_methods = {
-    "frappe.core.doctype.user.user.update_password": "suite.mail.events.update_password",
-    "mail.api.auth.validate": "suite.mail.api.auth.validate",
-    "mail.api.outbound.upload_attachment": "suite.mail.api.outbound.upload_attachment",
-    "mail.api.outbound.send": "suite.mail.api.outbound.send",
-    "mail.api.outbound.send_raw": "suite.mail.api.outbound.send_raw",
-    "mail.api.inbound.fetch_blob": "suite.mail.api.inbound.fetch_blob",
-    "mail.api.inbound.pull": "suite.mail.api.inbound.pull",
-    "mail.api.inbound.pull_raw": "suite.mail.api.inbound.pull_raw",
-    "mail.api.spamd.scan": "suite.mail.api.spamd.scan",
-    "mail.api.spamd.get_spam_score": "suite.mail.api.spamd.get_spam_score",
-    "writer.api.embed.get": "suite.writer.api.embed.get",
+    'frappe.core.doctype.user.user.update_password': 'suite.mail.events.update_password',
+    'mail.api.auth.validate': 'suite.mail.api.auth.validate',
+    'mail.api.outbound.upload_attachment': 'suite.mail.api.outbound.upload_attachment',
+    'mail.api.outbound.send': 'suite.mail.api.outbound.send',
+    'mail.api.outbound.send_raw': 'suite.mail.api.outbound.send_raw',
+    'mail.api.inbound.fetch_blob': 'suite.mail.api.inbound.fetch_blob',
+    'mail.api.inbound.pull': 'suite.mail.api.inbound.pull',
+    'mail.api.inbound.pull_raw': 'suite.mail.api.inbound.pull_raw',
+    'mail.api.spamd.scan': 'suite.mail.api.spamd.scan',
+    'mail.api.spamd.get_spam_score': 'suite.mail.api.spamd.get_spam_score',
+    'writer.api.embed.get': 'suite.writer.api.embed.get',
+    'frappe.integrations.oauth2.openid_profile': 'suite.suite_core.oauth.openid_profile',
 }
-
 doc_events = {
-    "DocShare": {
-        "validate": ["suite.drive.framework.refuse_governed_share"],
+    'DocShare': {
+        'validate': [
+            'suite.drive.framework.refuse_governed_share',
+        ],
     },
-    "User": {
-        "before_save": ["suite.composition.users.before_save"],
-        "before_insert": [
-            "suite.utils.user.assign_suite_role",
-            "suite.composition.users.before_insert",
+    'User': {
+        'before_insert': [
+            'suite.utils.user.assign_suite_role',
+            'suite.composition.users.before_insert',
         ],
-        "before_validate": ["suite.mail.events.keep_new_password"],
-        "after_insert": [
-            "suite.composition.users.after_insert",
+        'before_validate': [
+            'suite.mail.events.keep_new_password',
         ],
-        "on_update": [
-            "suite.mail.events.delete_push_subscriptions_on_disable",
-            "suite.mail.events.update_account_password",
-            "suite.mail.events.clear_sessions_on_disable",
-            "suite.mail.events.apply_disabled_account_role",
-            "suite.mail.events.remove_disabled_account_role",
-            "suite.mail.email_suggestions.clear_directory_addresses",
-            "suite.mail.events.sync_identity_names",
+        'after_insert': [
+            'suite.composition.users.after_insert',
         ],
-        "on_trash": [
-            "suite.composition.users.on_trash",
-            "suite.mail.email_suggestions.clear_directory_addresses",
+        'on_update': [
+            'suite.mail.events.delete_push_subscriptions_on_disable',
+            'suite.mail.events.update_account_password',
+            'suite.mail.events.clear_sessions_on_disable',
+            'suite.mail.events.apply_disabled_account_role',
+            'suite.mail.events.remove_disabled_account_role',
+            'suite.mail.email_suggestions.clear_directory_addresses',
+            'suite.mail.events.sync_identity_names',
         ],
-        "after_rename": ["suite.mail.email_suggestions.clear_directory_addresses"],
+        'on_trash': [
+            'suite.composition.users.on_trash',
+            'suite.mail.email_suggestions.clear_directory_addresses',
+        ],
+        'after_rename': [
+            'suite.mail.email_suggestions.clear_directory_addresses',
+        ],
+        'before_save': [
+            'suite.composition.users.before_save',
+        ],
     },
-    "JMAP Account": {
-        "on_update": ["suite.mail.email_suggestions.clear_directory_addresses"],
-        "on_trash": ["suite.mail.email_suggestions.clear_directory_addresses"],
+    'JMAP Account': {
+        'on_update': [
+            'suite.mail.email_suggestions.clear_directory_addresses',
+        ],
+        'on_trash': [
+            'suite.mail.email_suggestions.clear_directory_addresses',
+        ],
+    },
+    'File': {
+        'on_update': 'suite.meet.recording.ingest.delete_recording_metadata_for_removed_artifact',
+    },
+    'User Group': {
+        'on_update': 'suite.drive.utils.clear_user_group_cache',
+        'on_trash': 'suite.drive.utils.clear_user_group_cache',
+    },
+    'Presentation': {
+        'on_update': [
+            'suite.drive.overrides.file.sync_content_file',
+        ],
+        'on_trash': [
+            'suite.drive.overrides.file.sync_content_file',
+        ],
+    },
+    'Sheet': {
+        'on_update': [
+            'suite.drive.overrides.file.sync_content_file',
+        ],
+        'on_trash': [
+            'suite.drive.overrides.file.sync_content_file',
+        ],
     },
 }
-
 user_invitation = {
-    "allowed_roles": {
-        "Suite Admin": ["Suite User"],
-        "System Manager": ["Suite User"],
+    'allowed_roles': {
+        'System Manager': [
+            'Suite User',
+        ],
+        'Suite Admin': [
+            'Suite User',
+        ],
     },
 }
-
-suite_email_provider = "suite.mail"
-
-setup_wizard_url = "/suite/setup"
-
+suite_email_provider = 'suite.mail'
+setup_wizard_url = '/suite/setup'
 on_login = [
-    "suite.composition.access.on_login",
-    "suite.mail.doctype.push_subscription.push_subscription.on_login",
+    'suite.composition.access.on_login',
+    'suite.mail.doctype.push_subscription.push_subscription.on_login',
 ]
-auth_hooks = ["suite.composition.access.authenticated_request"]
-before_login = ["suite.composition.access.before_login"]
-
+auth_hooks = [
+    'suite.composition.access.authenticated_request',
+]
+before_login = [
+    'suite.composition.access.before_login',
+]
 scheduler_events = {
-    "daily": [
-        "suite.meet.api.recording.cleanup_failed_recordings",
-        "suite.drive.jobs.recompute_root_usage",
-        "suite.drive.jobs.purge_trashed_nodes",
-        "suite.drive.jobs.thin_versions",
-        "suite.drive.jobs.sweep_missing_previews",
-        "suite.drive.jobs.sweep_unused_document_media",
-        "suite.mail.doctype.jmap_account.jmap_account.delete_orphaned_jmap_accounts",
-        "suite.mail.store.quota.enforce_message_cache_quotas",
-        "suite.mail.doctype.mail_exchange.mail_exchange.clean_import_export_directories",
-        "suite.mail.api.outbound.clean_abandoned_chunked_uploads",
-        "suite.mail.doctype.push_subscription.push_subscription.renew_expiring_push_subscriptions",
-        "suite.mail.doctype.contacts_exchange.contacts_exchange.clean_contacts_import_export_directories",
-        "suite.calendar.doctype.calendar_exchange.calendar_exchange.clean_calendar_import_export_directories",
+    'daily': [
+        'suite.meet.api.recording.cleanup_failed_recordings',
+        'suite.drive.jobs.recompute_root_usage',
+        'suite.drive.jobs.purge_trashed_nodes',
+        'suite.drive.jobs.thin_versions',
+        'suite.drive.jobs.sweep_missing_previews',
+        'suite.drive.jobs.sweep_unused_document_media',
+        'suite.mail.doctype.jmap_account.jmap_account.delete_orphaned_jmap_accounts',
+        'suite.mail.store.quota.enforce_message_cache_quotas',
+        'suite.mail.doctype.mail_exchange.mail_exchange.clean_import_export_directories',
+        'suite.mail.api.outbound.clean_abandoned_chunked_uploads',
+        'suite.mail.doctype.push_subscription.push_subscription.renew_expiring_push_subscriptions',
+        'suite.mail.doctype.contacts_exchange.contacts_exchange.clean_contacts_import_export_directories',
+        'suite.calendar.doctype.calendar_exchange.calendar_exchange.clean_calendar_import_export_directories',
+        'suite.suite_core.api.app_release.sync_apk',
+        'suite.drive.api.scripts.auto_delete_from_trash',
+        'suite.drive.api.scripts.clear_deleted_files',
+        'suite.sheets.versioning.tasks.rollup_snapshots',
+        'suite.sheets.versioning.tasks.truncate_op_log',
+        'suite.sheets.trash.purge_trashed_sheets',
     ],
-    "daily_long": [
-        "suite.mail.reminders.return_unheld",
+    'daily_long': [
+        'suite.mail.reminders.return_unheld',
     ],
-    "hourly": [
-        "suite.content.jobs.trim_logs",
-        "suite.composition.admin_jobs.refresh_storage",
-        "suite.drive.webdav.locks.purge_expired_locks",
-        "suite.drive.jobs.purge_expired_downloads",
-        "suite.mail.doctype.mail_exchange.mail_exchange.retry_stuck_mail_exchanges",
-        "suite.calendar.doctype.calendar_exchange.calendar_exchange.retry_stuck_calendar_exchanges",
-        "suite.mail.doctype.contacts_exchange.contacts_exchange.retry_stuck_contacts_exchanges",
+    'hourly': [
+        'suite.content.jobs.trim_logs',
+        'suite.composition.admin_jobs.refresh_storage',
+        'suite.drive.webdav.locks.purge_expired_locks',
+        'suite.drive.jobs.purge_expired_downloads',
+        'suite.mail.doctype.mail_exchange.mail_exchange.retry_stuck_mail_exchanges',
+        'suite.calendar.doctype.calendar_exchange.calendar_exchange.retry_stuck_calendar_exchanges',
+        'suite.mail.doctype.contacts_exchange.contacts_exchange.retry_stuck_contacts_exchanges',
+        'suite.drive.api.scripts.clear_download_archives',
     ],
-    "all": [
-        "suite.content.jobs.sweep",
-        "suite.content.jobs.queue_conversion",
+    'all': [
+        'suite.content.jobs.sweep',
+        'suite.content.jobs.queue_conversion',
     ],
-    "cron": {
-        "* * * * *": [
-            "suite.mail.reminders.run_due",
-            "suite.meet.api.recording.reconcile_pending_recordings",
-            "suite.meet.recording.ingest.reconcile_due_finalizations",
-            "suite.meet.api.transcription.maintenance",
+    'cron': {
+        '* * * * *': [
+            'suite.mail.reminders.run_due',
+            'suite.meet.api.recording.reconcile_pending_recordings',
+            'suite.meet.recording.ingest.reconcile_due_finalizations',
+            'suite.meet.api.transcription.maintenance',
         ],
-        "*/5 * * * *": [
-            "suite.mail.doctype.mail_queue.mail_queue.enqueue_process_pending_emails",
+        '*/5 * * * *': [
+            'suite.mail.doctype.mail_queue.mail_queue.enqueue_process_pending_emails',
         ],
     },
 }
-
-before_install = "suite.composition.lifecycle.before_install"
-after_install = "suite.composition.lifecycle.after_install"
-after_sync = "suite.composition.lifecycle.after_sync"
-before_migrate = "suite.composition.lifecycle.before_migrate"
-after_migrate = "suite.composition.lifecycle.after_migrate"
-after_app_install = "suite.composition.lifecycle.after_app_install"
-
+before_install = 'suite.composition.lifecycle.before_install'
+after_install = 'suite.composition.lifecycle.after_install'
+after_sync = 'suite.composition.lifecycle.after_sync'
+before_migrate = 'suite.composition.lifecycle.before_migrate'
+after_migrate = 'suite.composition.lifecycle.after_migrate'
+after_app_install = 'suite.composition.lifecycle.after_app_install'
 after_request = [
-    "suite.suite_core.file_redirects.make_file_redirects_private",
-    "suite.mail.framework.close_mail_clients",
-    "suite.drive.framework.allow_embedding",
-    "suite.suite_core.build.after_request",
+    'suite.suite_core.file_redirects.make_file_redirects_private',
+    'suite.mail.framework.close_mail_clients',
+    'suite.drive.framework.allow_embedding',
+    'suite.suite_core.build.after_request',
 ]
-after_job = "suite.mail.framework.close_mail_clients"
-before_job = "suite.suite_core.build.tag_error_reports"
-
+after_job = 'suite.mail.framework.close_mail_clients'
+before_job = 'suite.suite_core.build.tag_error_reports'
 before_request = [
-    "suite.suite_core.build.tag_error_reports",
-    "suite.content.load",
-    "suite.drive.webdav.dispatch.handle_before_request",
-    "suite.composition.http.handle_before_request",
-    "suite.drive.framework.isolate_drive_writes",
-    "suite.composition.redirects.handle_before_request",
+    'suite.suite_core.build.tag_error_reports',
+    'suite.content.load',
+    'suite.drive.webdav.dispatch.handle_before_request',
+    'suite.composition.http.handle_before_request',
+    'suite.drive.framework.isolate_drive_writes',
+    'suite.composition.redirects.handle_before_request',
 ]
-
-streaming_request_paths = ["/dav/", "/api/suite/drive/uploads/"]
-
+streaming_request_paths = [
+    '/dav/',
+    '/api/suite/drive/uploads/',
+]
 fixtures = [
-    {"dt": "Role", "filters": [["role_name", "like", "Drive %"]]},
-    {"dt": "Role", "filters": [["role_name", "like", "Meet %"]]},
-    {"dt": "Role", "filters": [["role_name", "like", "Suite %"]]},
+    {
+        'dt': 'Role',
+        'filters': [
+            [
+                'role_name',
+                'like',
+                'Drive %',
+            ],
+        ],
+    },
+    {
+        'dt': 'Role',
+        'filters': [
+            [
+                'role_name',
+                'like',
+                'Meet %',
+            ],
+        ],
+    },
+    {
+        'dt': 'Role',
+        'filters': [
+            [
+                'role_name',
+                'like',
+                'Suite %',
+            ],
+        ],
+    },
+    {
+        'dt': 'Custom Field',
+        'filters': [
+            [
+                'dt',
+                '=',
+                'File',
+            ],
+        ],
+    },
+    {
+        'dt': 'Property Setter',
+        'filters': [
+            [
+                'doc_type',
+                '=',
+                'File',
+            ],
+        ],
+    },
+    {
+        'dt': 'Presentation',
+        'filters': [
+            [
+                'is_template',
+                '=',
+                '1',
+            ],
+        ],
+    },
 ]
-
 ignore_links_on_delete = [
-    "Drive Settings",
-    "Drive Favourite",
-    "Drive Recent",
-    "Drive Notification",
-    "Drive DAV Property",
-    "Drive DAV Lock",
-    "Drive Root",
-    "Drive Activity",
-    "Drive Node Version",
-    "Drive Comment",
-    "Drive Comment Thread",
-    "Drive Recent",
-    "Drive Download",
-    "Drive Storage Reservation",
-    "Mail Account Request",
-    "JMAP Account",
-    "User Account",
-    "Screened Email Address",
-    "Mail Exchange",
-    "Mail Queue",
-    "Mail Signature",
-    "Mail Sync History",
-    "Mailbox Settings",
-    "User Settings",
+    'Drive Settings',
+    'Drive Favourite',
+    'Drive Recent',
+    'Drive Notification',
+    'Drive DAV Property',
+    'Drive DAV Lock',
+    'Drive Root',
+    'Drive Activity',
+    'Drive Node Version',
+    'Drive Comment',
+    'Drive Comment Thread',
+    'Drive Recent',
+    'Drive Download',
+    'Drive Storage Reservation',
+    'Mail Account Request',
+    'JMAP Account',
+    'User Account',
+    'Screened Email Address',
+    'Mail Exchange',
+    'Mail Queue',
+    'Mail Signature',
+    'Mail Sync History',
+    'Mailbox Settings',
+    'User Settings',
+    'Drive Permission',
+    'Drive Entity Log',
+    'Drive Entity Activity Log',
 ]
-
-default_log_clearing_doctypes = {"Mail Queue": 3, "Spam Check Log": 7}
-
+default_log_clearing_doctypes = {
+    'Mail Queue': 3,
+    'Spam Check Log': 7,
+}
 export_python_type_annotations = True
 require_type_annotated_api_methods = True
-
 ALLOWED_PATHS = [
-    "/api/method/create-site-migration",
-    "/api/method/find-my-sites",
-    "/api/method/frappe.realtime.get_user_info",
-    "/api/method/frappe.realtime.can_subscribe_doc",
-    "/api/method/frappe.realtime.can_subscribe_doctype",
-    "/api/method/frappe.realtime.has_permission",
-    "/api/method/frappe.www.login.login_via_frappe",
-    "/api/method/frappe.integrations.oauth2.authorize",
-    "/api/method/frappe.integrations.oauth2.approve",
-    "/api/method/frappe.integrations.oauth2.get_token",
-    "/api/method/frappe.integrations.oauth2.openid_profile",
-    "/api/method/frappe.website.doctype.web_page_view.web_page_view.make_view_log",
-    "/api/method/ping",
-    "/api/method/login",
-    "/api/method/logout",
-    "/api/method/upload_file",
-    "/api/method/frappe.search.web_search",
-    "/api/method/frappe.email.queue.unsubscribe",
-    "/api/method/frappe.website.doctype.web_form.web_form.accept",
-    "/api/method/frappe.core.doctype.user.user.test_password_strength",
-    "/api/method/frappe.core.doctype.user.user.update_password",
-    "/api/v2/method/suite.meet.api.recording.get_state",
-    "/api/v2/method/suite.meet.api.recording.get_preflight",
-    "/api/v2/method/suite.meet.api.recording.start",
-    "/api/v2/method/suite.meet.api.recording.stop",
-    "/api/v2/method/suite.api.account.get_logged_in_user",
-    "/api/v2/method/suite.calendar.api.get_calendar_events",
-    "/dav",
-    "/api/suite/account",
-    "/api/suite/site",
-    "/api/suite/workspace",
-    "/api/suite/users",
-    "/api/suite/invitations",
+    '/api/method/create-site-migration',
+    '/api/method/find-my-sites',
+    '/api/method/frappe.realtime.get_user_info',
+    '/api/method/frappe.realtime.can_subscribe_doc',
+    '/api/method/frappe.realtime.can_subscribe_doctype',
+    '/api/method/frappe.realtime.has_permission',
+    '/api/method/frappe.www.login.login_via_frappe',
+    '/api/method/frappe.integrations.oauth2.authorize',
+    '/api/method/frappe.integrations.oauth2.approve',
+    '/api/method/frappe.integrations.oauth2.get_token',
+    '/api/method/frappe.integrations.oauth2.openid_profile',
+    '/api/method/frappe.website.doctype.web_page_view.web_page_view.make_view_log',
+    '/api/method/ping',
+    '/api/method/login',
+    '/api/method/logout',
+    '/api/method/upload_file',
+    '/api/method/frappe.search.web_search',
+    '/api/method/frappe.email.queue.unsubscribe',
+    '/api/method/frappe.website.doctype.web_form.web_form.accept',
+    '/api/method/frappe.core.doctype.user.user.test_password_strength',
+    '/api/method/frappe.core.doctype.user.user.update_password',
+    '/api/v2/method/suite.meet.api.recording.get_state',
+    '/api/v2/method/suite.meet.api.recording.get_preflight',
+    '/api/v2/method/suite.meet.api.recording.start',
+    '/api/v2/method/suite.meet.api.recording.stop',
+    '/api/v2/method/suite.api.account.get_logged_in_user',
+    '/api/v2/method/suite.calendar.api.get_calendar_events',
+    '/dav',
+    '/api/suite/account',
+    '/api/suite/site',
+    '/api/suite/workspace',
+    '/api/suite/users',
+    '/api/suite/invitations',
 ]
-
 ALLOWED_WILDCARD_PATHS = [
-    "/api/method/frappe.integrations.oauth2_logins.",
-    "/api/method/suite.mail.api.",
-    "/api/method/mail.api.",
-    "/api/method/suite.calendar.api.",
-    "/api/method/suite.meet.api.recording.recorder_",
-    "/api/method/suite.meet.api.transcription.",
-    "/api/v2/method/suite.meet.api.meeting.",
-    "/api/v2/method/suite.meet.api.schedule.",
-    "/api/v2/method/suite.meet.api.test_helpers.",
-    "/api/v2/document/Meet%20Room/",
-    "/api/suite/drive/",
-    "/api/suite/mail/",
-    "/api/suite/calendar/",
-    "/api/suite/meet/",
-    "/api/suite/writer/",
-    "/api/method/suite.writer.api.",
-    "/api/method/writer.api.",
-    "/api/suite/slides/",
-    "/api/method/suite.slides.api.",
-    "/api/suite/sheets/",
-    "/api/method/suite.sheets.api.",
-    "/dav/",
+    '/api/method/frappe.integrations.oauth2_logins.',
+    '/api/method/suite.mail.api.',
+    '/api/method/mail.api.',
+    '/api/method/suite.calendar.api.',
+    '/api/method/suite.meet.api.recording.recorder_',
+    '/api/method/suite.meet.api.transcription.',
+    '/api/v2/method/suite.meet.api.meeting.',
+    '/api/v2/method/suite.meet.api.schedule.',
+    '/api/v2/method/suite.meet.api.test_helpers.',
+    '/api/v2/document/Meet%20Room/',
+    '/api/suite/drive/',
+    '/api/suite/mail/',
+    '/api/suite/calendar/',
+    '/api/suite/meet/',
+    '/api/suite/writer/',
+    '/api/method/suite.writer.api.',
+    '/api/method/writer.api.',
+    '/api/suite/slides/',
+    '/api/method/suite.slides.api.',
+    '/api/suite/sheets/',
+    '/api/method/suite.sheets.api.',
+    '/dav/',
+    '/api/method/suite.drive.api.',
+    '/api/method/suite.suite_core.api.pdf.',
+    '/api/method/suite.suite_core.api.ai.',
+    '/api/method/suite.suite_core.api.admin.service_gate',
 ]
-
 DENIED_PATHS = []
-
 DENIED_WILDCARD_PATHS = [
-    "/api/",
+    '/api/',
 ]
+app_logo_url = [
+    '/assets/suite/brand/login-logo.png',
+]
+web_include_css = [
+    '/assets/suite/css/homeoffice-login.css',
+]
+website_context = {
+    'app_name': 'Home Office',
+    'title': 'Home Office',
+    'brand_html': '<div style="display:flex;justify-content:center;padding:18px 14px;background:#001F54;border-radius:10px;"><img src="/assets/suite/brand/login-logo.png" alt="Home Office" style="height:52px;width:auto;max-width:88%;object-fit:contain;" /></div>',
+    'favicon': '/assets/suite/frontend/pwa/suite/icon-192.png',
+    'splash_image': '/assets/suite/brand/login-logo.png',
+}
+doctype_js = {
+    'File': 'public/js/file.js',
+}
+sqlite_search = [
+    'suite.writer.search.WriterSearch',
+]
+ignore_file_permissions = True
+override_doctype_class = {
+    'File': 'suite.drive.overrides.file.File',
+}
+extend_bootinfo = 'suite.suite_core.boot.extend_bootinfo'
+after_file_upload = 'suite.drive.overrides.file.after_file_upload'
+signup_form_template = 'templates/signup.html'
