@@ -70,13 +70,16 @@ encryption_key=$(python3 -c "import json,sys;print(json.load(open(sys.argv[1]))[
 echo "== start scratch stack from upstream RC image =="
 docker pull "$IMAGE"
 cd "$ROOT/deploy/vps"
+echo "== start infra only, then seed the fresh scratch site =="
+docker compose -f "$COMPOSE" up -d db redis-cache redis-queue
+docker compose -f "$COMPOSE" run --rm office-configurator
+if ! docker compose -f "$COMPOSE" run --rm office-init; then
+  echo "== office-init failed: last log lines =="
+  docker compose -f "$COMPOSE" logs --tail 80 office-init || true
+  exit 1
+fi
+echo "== start remaining scratch services =="
 docker compose -f "$COMPOSE" up -d
-for _ in $(seq 1 60); do
-  if docker compose -f "$COMPOSE" exec -T office-backend \
-      test -f /home/frappe/frappe-bench/sites/office.internal/site_config.json; then break; fi
-  sleep 2
-done
-docker compose -f "$COMPOSE" run --rm office-init
 
 echo "== restore encrypted backup data onto scratch DB (keeping scratch DB credentials) =="
 backend=$(docker compose -f "$COMPOSE" ps -q office-backend)
