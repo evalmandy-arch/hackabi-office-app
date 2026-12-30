@@ -1,0 +1,162 @@
+from unittest.mock import patch
+
+import frappe
+from frappe.tests import IntegrationTestCase
+
+from suite.drive._core.errors import DriveForbidden
+from suite.drive.webdav.settings import (
+    allowed_webdav_methods,
+    dav_compliance,
+    global_webdav_enabled,
+    set_global_webdav_enabled,
+    set_user_webdav_enabled,
+    user_webdav_enabled,
+    webdav_access,
+)
+from suite.tests.utils import ensure_user
+
+USER = "webdav-settings-user@example.com"
+FRESH = "webdav-settings-fresh@example.com"
+
+
+class TestWebDAVSettings(IntegrationTestCase):
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        ensure_user(USER)
+        ensure_user(FRESH)
+
+    def setUp(self):
+        super().setUp()
+        self._set_global(0)
+        self._set_method_list("")
+
+    def tearDown(self):
+        self._set_global(0)
+        self._set_method_list("")
+        frappe.set_user("Administrator")
+        frappe.db.delete("Drive Settings", {"user": ["in", (USER, FRESH)]})
+        frappe.set_user("Administrator")
+        super().tearDown()
+
+    def _set_global(self, value: int):
+        frappe.db.set_single_value("Drive Disk Settings", "webdav_enabled", value)
+        frappe.clear_document_cache("Drive Disk Settings", "Drive Disk Settings")
+
+    def _set_method_list(self, value: str):
+        frappe.db.set_single_value("Drive Disk Settings", "webdav_allowed_methods", value)
+        frappe.clear_document_cache("Drive Disk Settings", "Drive Disk Settings")
+
+    def test_access_is_empty_for_users_while_disabled(self):
+        with self.set_user(USER):
+            self.assertEqual(webdav_access(), {})
+
+    def test_access_shows_admin_the_toggle_while_disabled(self):
+        access = webdav_access()
+        self.assertEqual(access, {"globally_enabled": False, "is_admin": True})
+
+    def test_access_for_enabled_user(self):
+        self._set_global(1)
+        with self.set_user(USER):
+            access = webdav_access()
+        self.assertTrue(access["globally_enabled"])
+        self.assertFalse(access["is_admin"])
+        self.assertTrue(access["server_url"].endswith("/dav/"))
+        self.assertEqual(access["username"], USER)
+        self.assertFalse(access["enabled_for_user"])
+        self.assertFalse(access["two_factor_blocked"])
+
+        with self.set_user(USER):
+            set_user_webdav_enabled(USER, True)
+            self.assertTrue(webdav_access()["enabled_for_user"])
+
+    def test_access_flags_two_factor(self):
+        self._set_global(1)
+        with patch("frappe.twofactor.should_run_2fa", return_value=True), self.set_user(USER):
+            self.assertTrue(webdav_access()["two_factor_blocked"])
+
+    def test_the_site_switch_is_admin_only(self):
+        with self.set_user(USER), self.assertRaises(DriveForbidden):
+            set_global_webdav_enabled(True)
+        self.assertFalse(global_webdav_enabled())
+
+        set_global_webdav_enabled(True)
+        self.assertTrue(global_webdav_enabled())
+        set_global_webdav_enabled(False)
+        self.assertFalse(global_webdav_enabled())
+
+    def test_a_user_can_opt_in_and_out(self):
+        with self.set_user(USER):
+            set_user_webdav_enabled(USER, True)
+            self.assertTrue(user_webdav_enabled(USER))
+            set_user_webdav_enabled(USER, False)
+            self.assertFalse(user_webdav_enabled(USER))
+
+    def test_a_first_write_that_loses_the_race_becomes_an_update(self):
+        """Two first writes can both see no row. The second insert then hits
+        the unique `user` name, and must update the row the first one made."""
+        frappe.db.delete("Drive Settings", {"user": FRESH})
+        frappe.get_doc({"doctype": "Drive Settings", "user": FRESH}).insert(ignore_permissions=True)
+        with patch.object(frappe.db, "exists", return_value=None), self.set_user(FRESH):
+            set_user_webdav_enabled(FRESH, True)
+        self.assertTrue(user_webdav_enabled(FRESH))
+        self.assertEqual(frappe.db.count("Drive Settings", {"user": FRESH}), 1)
+
+    def test_missing_settings_row_defaults_to_disabled(self):
+        frappe.db.delete("Drive Settings", {"user": FRESH})
+        self.assertFalse(user_webdav_enabled(FRESH))
+
+    def test_method_list_validation_and_normalization(self):
+        doc = frappe.get_doc("Drive Disk Settings")
+        try:
+            doc.webdav_allowed_methods = "propfind get"
+            doc.save()
+            self.assertEqual(doc.webdav_allowed_methods, "OPTIONS, GET, HEAD, PROPFIND")
+
+            doc.webdav_allowed_methods = ""
+            doc.save()
+            self.assertEqual(doc.webdav_allowed_methods, "")
+
+            doc.webdav_allowed_methods = "PROPFIND, TRACE, BREW"
+            with self.assertRaises(frappe.ValidationError) as caught:
+                doc.save()
+            self.assertIn("TRACE", str(caught.exception))
+            self.assertIn("PROPFIND", str(caught.exception))
+        finally:
+            doc.reload()
+            doc.webdav_allowed_methods = ""
+            doc.save()
+
+    def test_allowed_methods_runtime_gate(self):
+        """The stored list narrows the implemented surface, and never widens it.
+
+        Ticket 25 relinked the write verbs, so the ceiling is now
+        `ALLOWED_METHODS` itself: an admin who narrows nothing gets a
+        read-write mount, and one who names a subset gets exactly that subset.
+        """
+        from suite.drive.webdav import ALLOWED_METHODS
+
+        self.assertEqual(allowed_webdav_methods(), ALLOWED_METHODS)
+
+        frappe.db.set_single_value(
+            "Drive Disk Settings", "webdav_allowed_methods", "OPTIONS, GET, HEAD, PROPFIND"
+        )
+        frappe.clear_document_cache("Drive Disk Settings", "Drive Disk Settings")
+        try:
+            methods = allowed_webdav_methods()
+            self.assertEqual(methods, ("OPTIONS", "GET", "HEAD", "PROPFIND"))
+            self.assertEqual(dav_compliance(methods), "1, 3")
+            self.assertEqual(dav_compliance(ALLOWED_METHODS), "1, 2, 3")
+
+            frappe.db.set_single_value(
+                "Drive Disk Settings", "webdav_allowed_methods", "PUT, LOCK, UNLOCK, PROPFIND"
+            )
+            frappe.clear_document_cache("Drive Disk Settings", "Drive Disk Settings")
+            self.assertEqual(allowed_webdav_methods(), ("OPTIONS", "PUT", "PROPFIND", "LOCK", "UNLOCK"))
+
+            frappe.db.set_single_value("Drive Disk Settings", "webdav_allowed_methods", "BREW")
+            frappe.clear_document_cache("Drive Disk Settings", "Drive Disk Settings")
+            self.assertEqual(allowed_webdav_methods(), ALLOWED_METHODS)
+        finally:
+            frappe.db.set_single_value("Drive Disk Settings", "webdav_allowed_methods", "")
+            frappe.clear_document_cache("Drive Disk Settings", "Drive Disk Settings")

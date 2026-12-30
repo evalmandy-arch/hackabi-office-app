@@ -1,0 +1,312 @@
+{
+ "actions": [],
+ "creation": "2026-08-05 13:05:47.407555",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "request_details_section",
+  "request_details_column_break_1",
+  "ip_address",
+  "request_details_column_break_2",
+  "account_details_section",
+  "backup_email",
+  "roles",
+  "is_admin",
+  "disable_receiving",
+  "account_details_column_break",
+  "invited_by",
+   "account",
+   "suite_user",
+  "aliases",
+   "quota_gb",
+   "combined_cap_bytes",
+   "first_name",
+   "last_name",
+   "locale",
+   "time_zone",
+  "membership_details_section",
+  "groups",
+  "membership_details_column_break",
+  "mailing_lists",
+  "verification_details_section",
+  "send_invite",
+  "is_verified",
+  "is_expired",
+  "verification_details_column_break",
+  "expires_at",
+  "request_key"
+ ],
+  "fields": [
+   {"fieldname": "suite_user", "fieldtype": "Link", "options": "User", "label": "Suite user", "read_only": 1},
+   {
+    "fieldname": "combined_cap_bytes",
+    "fieldtype": "Int",
+    "length": 20,
+    "label": "Combined personal cap (bytes)",
+    "description": "Creation-time combined cap. Zero means uncapped; never a Mail quota.",
+    "default": "0"
+   },
+   {
+    "description": "What the Admin chose for a direct creation, so a retry keeps it.",
+    "fieldname": "first_name",
+    "fieldtype": "Data",
+    "label": "First Name",
+    "read_only": 1
+   },
+   {
+    "description": "What the Admin chose for a direct creation, so a retry keeps it.",
+    "fieldname": "last_name",
+    "fieldtype": "Data",
+    "label": "Last Name",
+    "read_only": 1
+   },
+   {
+    "description": "What the Admin chose for a direct creation, so a retry keeps it.",
+    "fieldname": "locale",
+    "fieldtype": "Data",
+    "label": "Language",
+    "read_only": 1
+   },
+   {
+    "description": "What the Admin chose for a direct creation, so a retry keeps it.",
+    "fieldname": "time_zone",
+    "fieldtype": "Data",
+    "label": "Time Zone",
+    "read_only": 1
+   },
+  {
+   "fieldname": "account_details_column_break",
+   "fieldtype": "Column Break"
+  },
+  {
+   "description": "Secret token that authorizes completing this request via the guest account-setup form. Embedded in the invite link; for self-signups it is only released after the emailed verification code is confirmed.",
+   "fieldname": "request_key",
+   "fieldtype": "Data",
+   "in_standard_filter": 1,
+   "label": "Request Key",
+   "no_copy": 1,
+   "read_only": 1,
+   "unique": 1,
+   "hidden": 1,
+   "permlevel": 1
+  },
+  {
+   "description": "Alternate email that receives the invite link or the signup verification code; saved on the created account's settings and used for password resets.",
+   "fieldname": "backup_email",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Backup Email",
+   "length": 255,
+   "options": "Email",
+    "reqd": 0,
+   "search_index": 1,
+   "set_only_once": 1
+  },
+  {
+   "description": "The Suite Admin or System Manager who created this request. Empty for self-signup requests.",
+   "fieldname": "invited_by",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Invited By",
+   "link_filters": "[[\"User\",\"role\",\"=\",\"Suite Admin\"]]",
+   "no_copy": 1,
+   "options": "User",
+   "search_index": 1,
+   "set_only_once": 1
+  },
+  {
+   "default": "0",
+   "depends_on": "eval: !doc.__islocal",
+   "description": "Set when the request is completed: ownership of the backup email proven via the invite link or signup code, or force-verified by an admin creating the account directly.",
+   "fieldname": "is_verified",
+   "fieldtype": "Check",
+   "label": "Is Verified",
+   "no_copy": 1,
+   "read_only": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "verification_details_column_break",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "0",
+   "depends_on": "eval: !doc.__islocal",
+   "description": "Whether the request has passed its expiry time. Computed at read time.",
+   "fieldname": "is_expired",
+   "fieldtype": "Check",
+   "is_virtual": 1,
+   "label": "Is Expired",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "request_details_section",
+   "fieldtype": "Section Break"
+  },
+  {
+   "description": "The email address of the mail account to create; becomes the Frappe User and the Stalwart account's primary address.",
+    "fieldname": "account",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Account Email",
+   "length": 255,
+   "options": "Email",
+   "reqd": 1,
+    "search_index": 1
+  },
+  {
+   "description": "Additional email addresses (one per line) added as aliases to the account.",
+   "fieldname": "aliases",
+   "fieldtype": "Small Text",
+   "label": "Aliases",
+   "no_copy": 1,
+   "set_only_once": 1
+  },
+  {
+   "description": "Disk quota in GB applied to the account on creation. Blank or 0 means unlimited.",
+   "fieldname": "quota_gb",
+   "fieldtype": "Float",
+   "label": "Disk Quota (GB)",
+   "no_copy": 1,
+   "non_negative": 1
+  },
+  {
+   "fieldname": "membership_details_section",
+   "fieldtype": "Section Break",
+   "label": "Membership Details"
+  },
+  {
+   "description": "Stalwart group ids (one per line) the account is added to on creation.",
+   "fieldname": "groups",
+   "fieldtype": "Small Text",
+   "label": "Groups",
+   "no_copy": 1,
+   "set_only_once": 1
+  },
+  {
+   "fieldname": "membership_details_column_break",
+   "fieldtype": "Column Break"
+  },
+  {
+   "description": "Stalwart mailing list ids (one per line) the account's primary address is added to as a recipient on creation.",
+   "fieldname": "mailing_lists",
+   "fieldtype": "Small Text",
+   "label": "Mailing Lists",
+   "no_copy": 1,
+   "set_only_once": 1
+  },
+  {
+   "fieldname": "account_details_section",
+   "fieldtype": "Section Break",
+   "label": "Account Details"
+  },
+  {
+   "fieldname": "verification_details_section",
+   "fieldtype": "Section Break",
+   "label": "Verification Details"
+  },
+  {
+   "default": "1",
+   "description": "If enabled, an invite link is emailed to the backup email when the request is created. Left off, an admin-created account is provisioned immediately, while a self-signup proceeds by verifying an emailed code.",
+   "fieldname": "send_invite",
+   "fieldtype": "Check",
+   "label": "Send Invite",
+   "set_only_once": 1
+  },
+  {
+   "description": "IP address the request was created from.",
+   "fieldname": "ip_address",
+   "fieldtype": "Data",
+   "label": "IP Address",
+   "no_copy": 1,
+   "read_only": 1,
+   "set_only_once": 1
+  },
+  {
+   "fieldname": "request_details_column_break_2",
+   "fieldtype": "Column Break"
+  },
+  {
+    "description": "When this request stops being valid. Links expire within seven days.",
+   "fieldname": "expires_at",
+   "fieldtype": "Datetime",
+   "label": "Expires At",
+   "no_copy": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "request_details_column_break_1",
+   "fieldtype": "Column Break"
+  },
+  {
+   "description": "Stalwart roles (one per line) assigned to the account on creation. Left blank, defaults to User.",
+   "fieldname": "roles",
+   "fieldtype": "Small Text",
+   "label": "Stalwart Roles",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "default": "0",
+   "description": "If enabled, the created user gets the Suite Admin role in Frappe.",
+    "fieldname": "is_admin",
+   "fieldtype": "Check",
+   "label": "Is Admin",
+   "no_copy": 1,
+    "search_index": 1
+  },
+  {
+   "default": "0",
+   "description": "If enabled, the account is created send-only: it can send emails, but mail addressed to it bounces back to the sender.",
+   "fieldname": "disable_receiving",
+   "fieldtype": "Check",
+   "label": "Disable Receiving",
+   "no_copy": 1,
+   "set_only_once": 1
+  }
+ ],
+ "grid_page_length": 50,
+ "index_web_pages_for_search": 1,
+ "links": [],
+ "modified": "2026-11-02 12:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Mail",
+ "name": "Mail Account Request",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager",
+   "share": 1,
+   "write": 1
+  },
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Suite Admin",
+   "write": 1
+  }
+ ],
+ "row_format": "Dynamic",
+ "show_title_field_in_link": 1,
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": [],
+ "title_field": "backup_email",
+ "track_changes": 1
+}

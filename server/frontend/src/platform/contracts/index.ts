@@ -1,0 +1,106 @@
+import type { Component, InjectionKey } from 'vue'
+import type { RouteLocationRaw, RouteRecordRaw } from 'vue-router'
+
+export type PlatformCapability = 'jmap' | 'systemManager' | 'suiteAdmin'
+
+export type ShellFrame = 'shell' | 'none'
+export type ScrollOwner = 'shell' | 'content'
+export type PhoneChromeOwner = 'shell' | 'page'
+
+declare module 'vue-router' {
+  interface RouteMeta {
+    area?: string
+    frame?: ShellFrame
+    scroll?: ScrollOwner
+    phoneChrome?: PhoneChromeOwner
+    scrollsUnderPhoneBar?: boolean
+    allowGuest?: boolean
+    title?: string
+    onboarding?: boolean
+  }
+}
+
+export interface AreaBadge {
+  count: number
+  quiet: boolean
+  parts?: readonly { label: string; count: number }[]
+}
+
+interface AreaBase {
+  id: string
+  label: () => string
+  icon: Component
+  to: string
+  loadRoutes: () => Promise<{ routes: RouteRecordRaw[] }>
+  requires?: PlatformCapability[]
+  badgeNoun?: () => string
+  installable?: boolean
+  phoneNav?: Component
+}
+
+export type AreaDefinition = AreaBase &
+  (
+    | { placement?: 'rail'; phonePlacement?: never; menuIcon?: never }
+    | {
+        placement?: 'rail'
+        phonePlacement: 'account'
+        menuIcon: string
+      }
+    | { placement: 'workspace'; phonePlacement?: never; menuIcon?: never }
+    | {
+        placement: 'account'
+        phonePlacement?: never
+        menuIcon: string
+      }
+  )
+
+export type AccountArea = Extract<AreaDefinition, { placement: 'account' }>
+
+export type AccountSheetArea = Extract<AreaDefinition, { menuIcon: string }>
+
+export interface DocumentTypeDefinition {
+  key: string
+  contentDoctype: string
+  newLabel: () => string
+  icon: Component
+  hasTemplates?: boolean
+  loadSurface: () => Promise<Component>
+  loadOpeningEditor?: () => Promise<Component>
+  loadUnsavedWork?: () => Promise<Component>
+  listUnsavedCopies?: () => Promise<UnsavedCopy[]>
+  forgetNode?: (nodeId: string) => void
+}
+
+export interface UnsavedCopy {
+  document: string
+}
+
+export const DOCUMENT_TYPES_KEY: InjectionKey<readonly DocumentTypeDefinition[]> =
+  Symbol('suite:document-types')
+
+export interface GuestFrame {
+  requireSignIn(): void
+}
+
+export const GUEST_FRAME_KEY: InjectionKey<GuestFrame> = Symbol('suite:guest-frame')
+
+export interface PaletteSearchResult {
+  id: string
+  title: string
+  icon: string
+  location?: string
+  to: RouteLocationRaw
+}
+
+export interface PaletteSearch {
+  readonly results: readonly PaletteSearchResult[]
+  readonly isFetching: boolean
+  cancel(): void
+}
+
+export interface PaletteSearchSource {
+  label: () => string
+  use(term: () => string | false): PaletteSearch
+}
+
+export const PALETTE_SEARCH_KEY: InjectionKey<PaletteSearchSource> = Symbol('suite:palette-search')

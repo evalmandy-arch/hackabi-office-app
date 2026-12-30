@@ -1,0 +1,21 @@
+import MeetIcon from '@/apps/meet/AreaIcon.vue'
+import type { AreaDefinition } from '@/platform/contracts'
+import { translate as __ } from '@/platform/translation'
+
+export { default as MeetIcon } from './AreaIcon.vue'
+export { default as ScheduleMeetingDialog } from './components/ScheduleMeetingDialog.vue'
+
+export type {
+  RoomsPostInput as CreateRoomInput,
+  RoomsPostOutput as Room,
+  ScheduledMeetingsPostInput as ScheduleMeetingInput,
+  ScheduledMeetingsPostOutput as ScheduledMeeting,
+} from '@/apps/meet/client/generated'
+
+export const meetArea: AreaDefinition = {
+  id: 'meet',
+  label: () => __('Meet'),
+  icon: MeetIcon,
+  to: '/meet',
+  loadRoutes: () => import('@/apps/meet/routes'),
+}

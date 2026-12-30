@@ -1,23 +1,36 @@
 <template>
-  <div class="flex h-full flex-col items-center justify-center gap-3 p-8 text-center">
-    <h1 class="text-2xl-semibold text-ink-gray-9">Could not load {{ appName }}</h1>
-    <p class="text-sm text-ink-gray-6">Check your connection and try again.</p>
-    <div class="flex items-center gap-3">
-      <button class="text-sm text-ink-blue-link hover:underline" @click="retry">Try again</button>
-      <router-link to="/suite" class="text-sm text-ink-gray-6 hover:underline">
-        Back to launcher
-      </router-link>
-    </div>
-  </div>
+  <StatusPage
+    role="alert"
+    :title="__('This page did not load')"
+    :description="__('Check your connection, then reload the page.')"
+  >
+    <Button variant="solid" @click="reload">{{ __('Reload') }}</Button>
+    <Button variant="ghost" @click="goHome">{{ __('Go to Home') }}</Button>
+  </StatusPage>
 </template>
 
 <script setup lang="ts">
+import { Button } from 'frappe-ui'
 import { computed } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { useRoute } from 'vue-router'
+
+import { translate as __ } from '@/platform/translation'
+import StatusPage from '@/shell/StatusPage.vue'
+import { isMobile } from '@/shell/useIsMobile'
+
+const props = defineProps<{ phoneHome?: string }>()
 
 const route = useRoute()
-const router = useRouter()
-const appName = computed(() => String(route.query.app || 'app'))
 
-const retry = () => router.replace(String(route.query.redirect || '/suite'))
+const home = computed(() => (isMobile.value && props.phoneHome) || '/home')
+
+function reload() {
+  const target = route.query.redirect
+  const path = typeof target === 'string' && /^\/(?!\/)/.test(target) ? target : '/home'
+  window.location.assign(path)
+}
+
+function goHome() {
+  window.location.assign(home.value)
+}
 </script>

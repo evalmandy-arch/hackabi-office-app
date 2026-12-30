@@ -1,0 +1,49 @@
+import { calendarSettings } from '@/apps/calendar'
+import { driveSettings } from '@/apps/drive'
+import { mailSettings } from '@/apps/mail'
+import { translate as __ } from '@/platform/translation'
+import { accountSettings } from '@/shell/settings/accountSettings'
+import type { SettingsGroup, SettingsSectionIdsOf } from '@/shell/settings/settings'
+
+const [profile, preferences] = accountSettings.tabs
+preferences.id satisfies 'account.preferences'
+const account = {
+  ...accountSettings,
+  tabs: [
+    profile,
+    {
+      ...preferences,
+      body: () => import('@/composition/PreferencesSettings.vue'),
+      sections: [
+        ...preferences.sections,
+        { id: 'mail-locale', label: () => __('Mail locale') },
+        { id: 'mail-time-zone', label: () => __('Mail time zone') },
+      ],
+    },
+    {
+      id: 'account.storage',
+      label: () => __('Storage'),
+      icon: 'lucide-chart-pie',
+      keywords: () => __('quota, space, disk'),
+      body: () => import('@/composition/StorageSettings.vue'),
+      sections: [
+        { id: 'drive', label: () => __('Drive storage') },
+        { id: 'mail', label: () => __('Mail storage') },
+      ],
+    },
+  ],
+} as const
+
+export const settingsGroups = [
+  account,
+  driveSettings,
+  mailSettings,
+  calendarSettings,
+] as const satisfies readonly SettingsGroup[]
+
+type CompositionSectionIds = SettingsSectionIdsOf<(typeof settingsGroups)[number]>
+
+declare module '@/platform/settings' {
+  // eslint-disable-next-line @typescript-eslint/no-empty-object-type
+  interface SettingsTabIds extends CompositionSectionIds {}
+}

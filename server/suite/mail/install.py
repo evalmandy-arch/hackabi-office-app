@@ -1,0 +1,115 @@
+import frappe
+from frappe.core.api.file import create_new_folder
+
+from suite.suite_core.doctype.rate_limit.rate_limit import create_rate_limit
+
+
+def after_install() -> None:
+    add_rate_limits()
+    create_new_folder("Frappe Mail", "Home")
+    generate_jmap_push_keys()
+
+
+def after_migrate() -> None:
+    pass
+
+
+RATE_LIMITS = [
+    {"method_path": "suite.mail.api.account.validate_email_assigned", "limit": 20, "seconds": 60},
+    {
+        "method_path": "suite.mail.api.account.validate_email_assigned",
+        "limit": 100,
+        "seconds": 60 * 60,
+    },
+    {"method_path": "suite.mail.api.account.signup", "limit": 5, "seconds": 60 * 60},
+    {"method_path": "suite.mail.api.account.resend_otp", "limit": 5, "seconds": 60 * 60},
+    {"method_path": "suite.mail.api.account.verify_otp", "limit": 10, "seconds": 60 * 60},
+    {"method_path": "suite.mail.api.account.get_account_request", "limit": 60, "seconds": 60 * 60},
+    {"method_path": "suite.mail.api.account.get_account_setup_options", "limit": 20, "seconds": 60 * 60},
+    {"method_path": "suite.mail.api.account.create_account", "limit": 10, "seconds": 60 * 60},
+    {"method_path": "suite.mail.api.account.send_reset_password_link", "limit": 5, "seconds": 60 * 60},
+    {
+        "method_path": "suite.mail.api.account.get_user_for_reset_password_key",
+        "limit": 20,
+        "seconds": 60 * 60,
+    },
+    {"method_path": "suite.mail.api.account.create_mail_import", "limit": 10, "seconds": 60 * 60},
+    {"method_path": "suite.mail.api.account.create_mail_export", "limit": 10, "seconds": 60 * 60},
+    {"method_path": "suite.mail.api.account.create_calendar_import", "limit": 10, "seconds": 60 * 60},
+    {"method_path": "suite.mail.api.account.create_calendar_export", "limit": 10, "seconds": 60 * 60},
+    {"method_path": "suite.mail.api.account.create_contacts_import", "limit": 10, "seconds": 60 * 60},
+    {"method_path": "suite.mail.api.account.create_contacts_export", "limit": 10, "seconds": 60 * 60},
+    {"method_path": "suite.mail.api.auth.validate", "limit": 60, "seconds": 60},
+    {"method_path": "suite.mail.api.admin.add_domain", "limit": 20, "seconds": 60 * 60},
+    {"method_path": "suite.mail.api.admin.add_member", "limit": 60, "seconds": 60 * 60},
+    {"method_path": "suite.mail.api.admin.add_group", "limit": 60, "seconds": 60 * 60},
+    {"method_path": "suite.mail.api.admin.add_mailing_list", "limit": 60, "seconds": 60 * 60},
+    {"method_path": "suite.mail.api.admin.change_member_password", "limit": 10, "seconds": 60 * 60},
+    {"method_path": "suite.mail.api.inbound.fetch_blob", "limit": 120, "seconds": 60},
+    {"method_path": "suite.mail.api.inbound.pull", "limit": 10, "seconds": 60},
+    {"method_path": "suite.mail.api.inbound.pull_raw", "limit": 10, "seconds": 60},
+    {"method_path": "suite.mail.api.mail.upload_file", "limit": 120, "seconds": 60},
+    {"method_path": "suite.mail.api.mail.attach_drive_files", "limit": 60, "seconds": 60},
+    {"method_path": "suite.mail.api.outbound.upload_attachment", "limit": 60, "seconds": 60},
+    {"method_path": "suite.mail.api.outbound.send", "limit": 200, "seconds": 60},
+    {"method_path": "suite.mail.api.outbound.send_raw", "limit": 200, "seconds": 60},
+    {
+        "method_path": "suite.mail.api.outbound.send",
+        "key": "priority",
+        "value": "Low",
+        "limit": 100,
+        "seconds": 60,
+    },
+    {
+        "method_path": "suite.mail.api.outbound.send",
+        "key": "priority",
+        "value": "Normal",
+        "limit": 50,
+        "seconds": 60,
+    },
+    {
+        "method_path": "suite.mail.api.outbound.send",
+        "key": "priority",
+        "value": "High",
+        "limit": 10,
+        "seconds": 60,
+    },
+    {
+        "method_path": "suite.mail.api.outbound.send_raw",
+        "key": "priority",
+        "value": "Low",
+        "limit": 100,
+        "seconds": 60,
+    },
+    {
+        "method_path": "suite.mail.api.outbound.send_raw",
+        "key": "priority",
+        "value": "Normal",
+        "limit": 50,
+        "seconds": 60,
+    },
+    {
+        "method_path": "suite.mail.api.outbound.send_raw",
+        "key": "priority",
+        "value": "High",
+        "limit": 10,
+        "seconds": 60,
+    },
+    {"method_path": "suite.mail.api.spamd.scan", "limit": 60, "seconds": 60},
+    {"method_path": "suite.mail.api.spamd.get_spam_score", "limit": 60, "seconds": 60},
+]
+
+
+def add_rate_limits() -> None:
+    """Add the rate limits in `RATE_LIMITS`."""
+
+    for rl in RATE_LIMITS:
+        create_rate_limit(**rl)
+
+
+def generate_jmap_push_keys() -> None:
+    """Generates new JMAP push subscription encryption keys and saves them in Mail Settings."""
+
+    settings = frappe.get_single("Mail Settings")
+    if not settings.jmap_push_p256dh or not settings.jmap_push_private_key or not settings.jmap_push_auth:
+        settings._generate_jmap_push_keys()

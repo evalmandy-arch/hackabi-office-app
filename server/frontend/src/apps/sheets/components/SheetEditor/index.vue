@@ -1,0 +1,4125 @@
+<template>
+  <div class="sn-root">
+    <div v-if="loadError" class="sn-load-error">
+      <div class="sn-load-error-icon">
+        <svg width="56" height="56" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <circle cx="12" cy="12" r="10" stroke="#A3A3A3" stroke-width="1.5" />
+          <path d="M12 7v6" stroke="#A3A3A3" stroke-width="1.5" stroke-linecap="round" />
+          <circle cx="12" cy="16.5" r="1" fill="#A3A3A3" />
+        </svg>
+      </div>
+      <h2 class="sn-load-error-title">
+        <template v-if="loadError.kind === 'denied'">{{
+          __("You don't have access to this sheet")
+        }}</template>
+        <template v-else-if="loadError.kind === 'missing'">{{
+          __("this sheet doesn't exist")
+        }}</template>
+        <template v-else-if="loadError.kind === 'crashed'">{{
+          __('This sheet stopped working')
+        }}</template>
+        <template v-else>{{ __("Couldn't open this sheet") }}</template>
+      </h2>
+      <p class="sn-load-error-sub">
+        <template v-if="loadError.kind === 'denied'">{{
+          __('Ask the owner to share it with you, then reload.')
+        }}</template>
+        <template v-else-if="loadError.kind === 'missing'">{{
+          __('It may have been deleted, or the link is wrong.')
+        }}</template>
+        <template v-else-if="loadError.kind === 'crashed'">{{
+          __('Reload to keep working. Edits from the last few seconds may not have been saved.')
+        }}</template>
+        <template v-else>{{ loadError.message }}</template>
+      </p>
+      <Button
+        v-if="loadError.kind === 'crashed' || loadError.kind === 'collab'"
+        variant="solid"
+        @click="reloadPage"
+        >{{ __('Reload') }}</Button
+      >
+      <Button
+        :variant="loadError.kind === 'crashed' || loadError.kind === 'collab' ? 'subtle' : 'solid'"
+        @click="emit('close')"
+        >{{ __('Back to home') }}</Button
+      >
+    </div>
+
+    <template v-else>
+      <DefineTopbarStatus>
+        <span v-if="saveError" class="sn-save-error">
+          <Badge class="max-w-full" theme="red" variant="subtle" size="sm" :tooltip="saveError">
+            <span class="truncate">{{ saveError }}</span>
+          </Badge>
+        </span>
+        <Badge
+          v-if="protectionNotice"
+          theme="gray"
+          variant="subtle"
+          size="sm"
+          :label="protectionNotice"
+          :tooltip="protectionNotice"
+        />
+      </DefineTopbarStatus>
+      <DefineTopbarMenus>
+        <SheetMenuBar
+          :menus="menuBar"
+          :open-comments="openComments"
+          @item-ran="_refocusGridAfterDialog"
+        />
+      </DefineTopbarMenus>
+      <DefineTopbarActions>
+        <UsersBar v-if="peopleHere.length" :users="peopleHere" />
+        <input
+          ref="csvInputRef"
+          name="csv-import"
+          type="file"
+          accept=".csv"
+          style="display: none"
+          @change="importCSV"
+        />
+        <input
+          ref="xlsxInputRef"
+          name="xlsx-import"
+          type="file"
+          accept=".xlsx,.xls,.xlsm,.ods"
+          style="display: none"
+          @change="importXLSX"
+        />
+      </DefineTopbarActions>
+
+      <slot
+        name="header"
+        :view-only="readOnly"
+        :status="ReuseTopbarStatus"
+        :menus="ReuseTopbarMenus"
+        :actions="ReuseTopbarActions"
+      />
+
+      <div class="sn-body">
+        <div class="sn-main">
+          <SheetToolbar
+            v-model:show-sort-filter="showSortFilter"
+            :read-only="readOnly"
+            :active-format="activeFormat"
+            :number-format-dropdown-options="numberFormatDropdownOptions"
+            :number-format-label="numberFormatLabel"
+            :currency-dropdown-options="currencyDropdownOptions"
+            :active-number-format-type="activeNumberFormatType"
+            :active-currency-symbol="activeCurrencySymbol"
+            :align-dropdown-options="alignDropdownOptions"
+            :h-align-icon="hAlignIcon"
+            :can-undo="canUndo"
+            :can-redo="canRedo"
+            :is-painting-format="isPaintingFormat"
+            :text-wrap-dropdown-options="textWrapDropdownOptions"
+            :text-wrap-icon="textWrapIcon"
+            :border-dropdown-options="borderDropdownOptions"
+            :format-menu-options="formatMenuOptions"
+            :font-family-dropdown-options="fontFamilyDropdownOptions"
+            :font-family-label="activeFontFamilyLabel"
+            :open-comments="openComments"
+            @number-format="toggleNumberFmt"
+            @adjust-decimals="adjustDecimals"
+            @adjust-font-size="adjustFontSize"
+            @set-font-size="setFontSize"
+            @toggle-format="toggleFmt"
+            @set-color="setColor"
+            @undo="undo"
+            @redo="redo"
+            @toggle-format-painter="toggleFormatPainter"
+            @merge="toggleMerge"
+            @sort="openQuickFilterForActive"
+            @insert-link="openHyperlinkDialog()"
+            @insert-chart="openChartDialog()"
+          />
+
+          <div class="sn-formula-row">
+            <Tooltip :text="__('{0}: type a cell or range, then Enter', [nameBox])">
+              <input
+                class="sn-cell-ref"
+                name="name-box"
+                :aria-label="__('Name box')"
+                :value="nameBoxText"
+                :style="{ '--sn-name-ch': nameBoxText.length + 1 }"
+                spellcheck="false"
+                autocomplete="off"
+                @focus="$event.target.select()"
+                @input="nameBoxTyped = $event.target.value"
+                @keydown.enter.prevent="onNameBoxEnter"
+                @keydown.esc.prevent="onNameBoxDone"
+                @blur="nameBoxTyped = null"
+              />
+            </Tooltip>
+            <span class="sn-formula-divider" aria-hidden="true" />
+            <div class="sn-formula-wrap">
+              <span class="sn-fx-label" aria-hidden="true">{{ __('fx') }}</span>
+              <input
+                ref="formulaInputRef"
+                name="formula-bar"
+                :aria-label="__('Cell value or formula')"
+                class="sn-formula-input"
+                :value="formulaValue"
+                :readonly="readOnly"
+                :placeholder="readOnly ? '' : __('Enter value or formula')"
+                spellcheck="false"
+                autocomplete="off"
+                @input="onFormulaInput"
+                @keydown="onFormulaKey"
+                @blur="closeAc"
+              />
+              <div v-if="acVisible" class="sn-ac-list" :class="{ 'sn-ac-list--up': acUp }">
+                <div
+                  v-for="(item, i) in acItems"
+                  :key="item.name + item.kind"
+                  class="sn-ac-item"
+                  :class="{ active: i === acIdx }"
+                  @mousedown.prevent="commitAc(item)"
+                >
+                  <span class="sn-ac-name">{{ item.name }}</span>
+                  <span v-if="item.kind === 'fn'" class="sn-ac-sig">{{
+                    AC_FUNS.get(item.name)
+                  }}</span>
+                  <span v-else class="sn-ac-badge">{{ __('sheet') }}</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div
+            v-if="collab.banner.value"
+            class="flex min-h-[41px] shrink-0 items-center justify-between gap-3 border-b border-outline-gray-1 bg-surface-amber-2 px-5 py-1.5 text-sm text-ink-amber-7"
+            role="status"
+          >
+            <p>
+              {{ collab.banner.value.text
+              }}<a
+                v-if="collab.banner.value.link"
+                :href="collab.banner.value.link.href"
+                target="_blank"
+                class="underline"
+                >{{ collab.banner.value.link.label }}</a
+              >{{ collab.banner.value.after }}
+            </p>
+            <Button
+              v-if="collab.banner.value.canReload"
+              size="sm"
+              variant="ghost"
+              :label="__('Reload')"
+              @click="reloadPage"
+            />
+          </div>
+          <slot name="banner" />
+
+          <div
+            ref="gridWrapRef"
+            class="sn-grid-wrap"
+            :class="{ 'sn-painting-format': isPaintingFormat }"
+            @wheel.capture.passive="linkCard.open = false"
+            @mousemove="remoteCursorNames.trackPointer"
+            @mouseleave="remoteCursorNames.clearPointer"
+          >
+            <canvas ref="canvasRef" />
+
+            <div v-if="isInitialLoad" class="sn-canvas-loading" aria-busy="true">
+              <Spinner class="sn-canvas-loading-spinner" />
+            </div>
+
+            <div v-if="pivotBuilding" class="sn-pivot-building" aria-busy="true">
+              <Spinner class="sn-canvas-loading-spinner" />
+              <span>{{ __('Building pivot…') }}</span>
+            </div>
+
+            <ChartOverlay
+              :charts="chartList"
+              :current-sheet="currentSheet"
+              :get-source="getChartSource"
+              :data-version="chartMatrixVersion"
+              :selected-id="selectedChartId"
+              :suppressed="chartDialogOpen"
+              @select="selectChart"
+              @edit="openChartEdit"
+              @delete="onChartDelete"
+              @refresh="onChartRefresh"
+              @move="onChartMove"
+              @resize="onChartResize"
+            />
+
+            <NotesPanel
+              v-if="notesPanel.open"
+              :groups="notesGrouped"
+              :count="allNotes.length"
+              :active-cell="activeCell"
+              :current-sheet="currentSheet"
+              @close="notesPanel.open = false"
+              @add="addNoteFromPanel"
+              @jump="jumpToNote"
+            />
+
+            <SplitTextPopover
+              :open="splitText.open"
+              :anchor="splitText.anchor"
+              :selected="splitText.choice"
+              @choose="onSplitChoose"
+              @apply="onSplitApply"
+              @cancel="onSplitCancel"
+            />
+
+            <LinkPreviewCard
+              :open="linkCard.open"
+              :anchor="linkCard.anchor"
+              :url="linkCard.url"
+              :preview="linkCard.preview"
+              :can-edit="!readOnly"
+              :offer-replace="linkCard.offerReplace"
+              @enter="onLinkCardEnter"
+              @leave="onLinkCardLeave"
+              @open="openLinkCardUrl"
+              @edit="editLinkCardCell"
+              @unlink="unlinkLinkCardCell"
+              @replace="replaceLinkWithTitle"
+            />
+
+            <div v-if="showSortFilter" class="sn-filter-overlay">
+              <button
+                v-for="col in visibleFilterCols"
+                :key="col.col"
+                class="sn-filter-btn"
+                :class="{ active: filterConfig[col.col] }"
+                :style="col.style"
+                :aria-label="__('Filter column {0}', [String(colLabel(col.col))])"
+                @click="openFilterPanel(col.col)"
+              >
+                <FeatherIcon name="chevron-down" class="sn-filter-btn-icon" />
+              </button>
+            </div>
+
+            <div
+              v-for="cur in visibleRemoteCursors"
+              :key="cur.user"
+              class="sn-remote-cursor sn-peer"
+              :class="{
+                'sn-remote-cursor--moved': cur.justMoved,
+                'sn-remote-cursor--labelled': cur.label,
+                'sn-remote-cursor--folded': remoteCursorNames.isFolded(cur),
+              }"
+              :style="cur.style"
+            >
+              <span v-if="cur.label" class="sn-remote-cursor-label">{{ cur.label }}</span>
+            </div>
+
+            <div
+              v-if="activePivotConfig && pivotHighlightStyle"
+              class="sn-pivot-highlight"
+              :style="pivotHighlightStyle"
+              aria-hidden="true"
+            />
+
+            <Dropdown v-if="activePivotConfig && pivotFabStyle" :options="pivotBannerMenuOptions">
+              <template #default="{ open }">
+                <button
+                  class="sn-pivot-fab"
+                  :class="{ open }"
+                  :style="pivotFabStyle"
+                  :title="__('Pivot table options')"
+                >
+                  <FeatherIcon name="pencil" class="sn-pivot-fab-icon" />
+                </button>
+              </template>
+            </Dropdown>
+
+            <FilterPanel
+              v-if="filterPanel.open"
+              :key="filterPanel.seq"
+              :style="filterPanelStyle"
+              :col="filterPanel.col"
+              :all-values="filterPanel.allValues"
+              :spec="filterPanel.spec"
+              @sort="(dir) => doSort(filterPanel.col, dir)"
+              @apply="applyFilter"
+              @clear="clearFilterCol"
+              @close="filterPanel.open = false"
+            />
+          </div>
+
+          <div v-if="showAddRows" class="sn-addrows">
+            <span class="sn-addrows-label">{{ __('Add') }}</span>
+            <input
+              v-model.number="addRowsCount"
+              name="add-rows-count"
+              :aria-label="__('Number of rows to add')"
+              class="sn-addrows-input"
+              type="number"
+              min="1"
+              max="10000"
+            />
+            <span class="sn-addrows-label">{{ __('more rows at the bottom') }}</span>
+            <Button
+              variant="subtle"
+              size="sm"
+              icon-left="lucide-plus"
+              :label="__('Add')"
+              @click="doAddMoreRows"
+            />
+          </div>
+
+          <SheetTabsBar
+            ref="tabsBarRef"
+            :read-only="readOnly"
+            :sheet-names="sheetNames"
+            :current-sheet="currentSheet"
+            :is-pivot-sheet="isPivotSheet"
+            :tab-drag-over="tabDragOver"
+            :tab-drag-name="tabDragName"
+            :peers-by-sub-sheet="peersBySubSheet"
+            :selection-stats="selectionStats"
+            :rename-sheet="renameSheetInPlace"
+            @add-sheet="addSheet"
+            @drag-start="onTabDragStart"
+            @drag-end="onTabDragEnd"
+            @drag-over="onTabDragOver"
+            @tab-drop="onTabDrop"
+            @tab-mousedown="onTabMousedown"
+            @tab-click="onTabClick"
+            @rename-end="_refocusGridAfterDialog"
+            @tab-menu="_onTabMenu"
+          />
+        </div>
+        <slot name="aside" />
+      </div>
+
+      <SheetTabMenu
+        v-if="tabMenu.open"
+        :menu="tabMenu"
+        :locked="tabMenuSheetLocked()"
+        :can-delete="sheetNames.length > 1"
+        @rename="startTabRename(tabMenu.name)"
+        @duplicate="doDuplicateSheet(tabMenu.name)"
+        @toggle-protect="toggleSheetProtection(tabMenu.name)"
+        @delete="doDeleteSheet(tabMenu.name)"
+      />
+
+      <SheetContextMenu
+        v-if="contextMenu.open"
+        :menu="contextMenu"
+        :freeze-rows="freezeRows"
+        :freeze-cols="freezeCols"
+        :has-hidden-rows="manualHiddenRows.size > 0"
+        :has-hidden-cols="manualHiddenCols.size > 0"
+        :can-paste="clipboardHas"
+        :range-protected="selectionHasProtectedRange()"
+        @insert-row="doInsertRow"
+        @insert-col="doInsertCol"
+        @insert-many="(kind) => openInsertMany(kind, false)"
+        @delete-row="doDeleteRow()"
+        @delete-col="doDeleteCol()"
+        @move-col-left="doMoveColLeft()"
+        @move-col-right="doMoveColRight()"
+        @auto-fit-row="doAutoFitRow()"
+        @auto-fit-col="doAutoFitCol()"
+        @hide-rows="doHideRows()"
+        @hide-cols="doHideCols()"
+        @unhide-all-rows="doUnhideAllRows()"
+        @unhide-all-cols="doUnhideAllCols()"
+        @freeze-row="doFreezeRow()"
+        @freeze-col="doFreezeCol()"
+        @unfreeze-rows="doUnfreezeRows()"
+        @unfreeze-cols="doUnfreezeCols()"
+        @paste-special="doPasteSpecial"
+        @sort="
+          (dir) =>
+            fromContextMenu(() =>
+              sortRange(dir, contextMenu.mode === 'colHeader' ? contextMenu.targetCol : null),
+            )
+        "
+        @sort-range="
+          fromContextMenu(() =>
+            openSortDialog(contextMenu.mode === 'colHeader' ? contextMenu.targetCol : null),
+          )
+        "
+        @validation="fromContextMenu(openValidationDialog)"
+        @cond-format="fromContextMenu(() => openCfDialog(null))"
+        @protect="protectSelection()"
+        @unprotect="unprotectSelection()"
+        @split-text="doSplitTextToColumns()"
+        @pivot="openPivotDialog()"
+        @chart="openChartDialog()"
+        @slicer="insertSlicer()"
+      />
+
+      <PivotDialog
+        v-model="pivotDialogOpen"
+        :read-range="_readSourceRange"
+        :sheet-names="sheetNames"
+        :current-sheet="currentSheet"
+        :initial-range="pivotInitialRange"
+        :pivot-id="pivotEditId"
+        :existing-config="pivotEditConfig"
+        @confirm="onPivotConfirm"
+      />
+
+      <ChartDialog
+        v-model="chartDialogOpen"
+        :read-range="_readChartDialogRange"
+        :used-extent="_usedExtent"
+        :current-sheet="currentSheet"
+        :initial-range="chartInitialRange"
+        :chart-id="chartEditId"
+        :existing-config="chartEditConfig"
+        @confirm="onChartConfirm"
+      />
+
+      <NamedRangesDialog
+        v-model="namedRangesDialogOpen"
+        :named-ranges="namedRanges"
+        :sheet-names="sheetNames"
+        :current-sheet="currentSheet"
+        @changed="_onNamedRangesChanged"
+      />
+
+      <AISettingsDialog v-model="aiSettingsOpen" @saved="onAiSettingsSaved" />
+
+      <AskBar
+        v-if="askOpen"
+        :busy="askBusy"
+        :selection-label="askSelectionLabel"
+        :error="askError"
+        :answer="askAnswer"
+        :pending="aiPending"
+        @submit="onAskSubmit"
+        @keep="onAskKeep"
+        @undo="onAskUndo"
+        @close="closeAskBar"
+      />
+
+      <FindReplace
+        v-if="showFindReplace"
+        ref="findReplaceRef"
+        :sheet="currentSheet"
+        :find="_findCells"
+        :read="_readIds"
+        :write="_replaceCells"
+        :is-protected="(id) => _cellSilentlyProtected(id)"
+        @close="closeFindReplace"
+        @navigate-to="onNavigateTo"
+      />
+
+      <SortDialog ref="sortDialogRef" @apply="applySort" />
+
+      <HyperlinkDialog
+        ref="hyperlinkDialogRef"
+        :has-link="hasActiveHyperlink"
+        @apply="confirmHyperlink"
+        @remove="removeHyperlink"
+      />
+
+      <ValidationDialog
+        ref="validationDialogRef"
+        @apply="_applyValidation"
+        @remove="removeValidation"
+      />
+
+      <Dialog
+        v-model:open="showInsertManyDialog"
+        :title="insertMany.kind === 'row' ? __('Insert rows') : __('Insert columns')"
+        size="sm"
+        @after-leave="_refocusGridAfterDialog"
+      >
+        <template #default>
+          <FormControl
+            v-model.number="insertMany.count"
+            type="number"
+            :min="1"
+            :max="1000"
+            :label="insertMany.kind === 'row' ? __('Number of rows') : __('Number of columns')"
+            @keydown.enter="confirmInsertMany"
+          />
+        </template>
+        <template #actions>
+          <div class="flex flex-row-reverse gap-2">
+            <Button variant="solid" @click="confirmInsertMany">{{ __('Insert') }}</Button>
+            <Button @click="showInsertManyDialog = false">{{ __('Cancel') }}</Button>
+          </div>
+        </template>
+      </Dialog>
+
+      <Dialog
+        v-model:open="customFormatDialog.open"
+        :title="__('Custom number format')"
+        size="sm"
+        @after-leave="_refocusGridAfterDialog"
+      >
+        <template #default>
+          <div class="sn-form-stack">
+            <FormControl
+              v-model="customFormatDialog.pattern"
+              :label="__('Format code')"
+              placeholder="#,##0.00"
+              @keydown.enter="confirmCustomFormat"
+            />
+            <div class="text-sm text-ink-gray-6">
+              {{ __('Preview:') }}
+              <span class="font-medium text-ink-gray-9">{{ customFormatPreview || '—' }}</span>
+            </div>
+            <div class="text-xs text-ink-gray-5 leading-relaxed">
+              <code>0</code> {{ __('padded digit ·') }} <code>#</code> {{ __('optional digit ·') }}
+              <code>,</code> {{ __('thousands ·') }} <code>.</code> {{ __('decimal ·') }}
+              <code>%</code> {{ __('percent ·') }} <code>{{ __('"text"') }}</code>
+              {{ __('literal. e.g.') }} <code>#,##0.00</code>, <code>0.0%</code>,
+              <code>"$"#,##0</code>
+            </div>
+          </div>
+        </template>
+        <template #actions>
+          <div class="flex flex-row-reverse gap-2">
+            <Button variant="solid" @click="confirmCustomFormat">{{ __('Apply') }}</Button>
+            <Button @click="customFormatDialog.open = false">{{ __('Cancel') }}</Button>
+          </div>
+        </template>
+      </Dialog>
+
+      <ShortcutsDialog v-model:open="showShortcutsHelp" />
+
+      <SlicerPanel
+        v-for="sl in activeSlicers"
+        :key="sl.id"
+        :slicer="sl"
+        @drag-start="(e) => startSlicerDrag(sl, e)"
+        @change-col="(col) => changeSlicerColumn(sl, col)"
+        @remove="removeSlicer(sl)"
+        @select-all="selectAllSlicer(sl)"
+        @clear="clearSlicerValues(sl)"
+        @toggle="(v) => toggleSlicerValue(sl, v)"
+      />
+
+      <div
+        v-if="commentPanel.open"
+        class="sn-comment-panel"
+        :style="{ left: commentPanel.x + 'px', top: commentPanel.y + 'px' }"
+      >
+        <div class="sn-comment-header">
+          <span class="sn-comment-title">
+            {{ __('Note') }}
+            <span v-if="commentPanel.resolved" class="sn-comment-resolved">{{
+              __('Resolved')
+            }}</span>
+          </span>
+          <div class="sn-comment-hactions">
+            <Button
+              v-if="commentPanel.thread.length"
+              variant="ghost"
+              size="sm"
+              :icon="commentPanel.resolved ? 'lucide-rotate-ccw' : 'lucide-check'"
+              :tooltip="commentPanel.resolved ? __('Reopen') : __('Mark resolved')"
+              :aria-label="commentPanel.resolved ? __('Reopen') : __('Mark resolved')"
+              @click="toggleResolveComment"
+            />
+            <Button
+              variant="ghost"
+              size="sm"
+              icon="lucide-x"
+              :aria-label="__('Close note')"
+              @click="commentPanel.open = false"
+            />
+          </div>
+        </div>
+
+        <div v-if="commentPanel.thread.length" class="sn-comment-thread">
+          <div
+            v-for="(r, i) in commentPanel.thread"
+            :key="`${r.ts}-${r.author}`"
+            class="sn-comment-reply"
+          >
+            <div class="sn-comment-reply-head">
+              <span class="sn-comment-author">{{ r.name || r.author || __('Someone') }}</span>
+              <span class="sn-comment-time">{{ commentTime(r.ts) }}</span>
+              <Button
+                v-if="r.author && r.author === userEmail"
+                :aria-label="__('Delete reply')"
+                variant="ghost"
+                size="sm"
+                icon="lucide-trash-2"
+                :tooltip="__('Delete')"
+                class="sn-comment-del"
+                @click="deleteCommentReply(i)"
+              />
+            </div>
+            <div class="sn-comment-text">{{ r.text }}</div>
+          </div>
+        </div>
+
+        <textarea
+          ref="noteBoxRef"
+          v-model="commentPanel.draft"
+          class="sn-comment-ta"
+          rows="2"
+          :placeholder="commentPanel.thread.length ? __('Reply…') : __('Add a note…')"
+          @keydown.enter.exact.prevent="addCommentReply"
+        />
+        <div class="sn-comment-actions">
+          <Button
+            size="sm"
+            variant="solid"
+            :disabled="!commentPanel.draft.trim()"
+            @click="addCommentReply"
+          >
+            {{ commentPanel.thread.length ? __('Reply') : __('Add note') }}
+          </Button>
+          <Button
+            v-if="commentPanel.thread.length"
+            size="sm"
+            variant="ghost"
+            theme="red"
+            @click="deleteComment"
+            >{{ __('Delete all') }}</Button
+          >
+        </div>
+      </div>
+
+      <div
+        v-if="dropdownPanel.open"
+        class="sn-dropdown-panel"
+        :style="{
+          left: dropdownPanel.x + 'px',
+          top: dropdownPanel.y + 'px',
+          minWidth: dropdownPanel.w + 'px',
+        }"
+      >
+        <div
+          v-for="opt in dropdownPanel.options"
+          :key="opt"
+          class="sn-dropdown-opt"
+          :class="{ 'is-active': opt === dropdownPanel.value }"
+          @mousedown.prevent="pickDropdownOption(opt)"
+        >
+          <FeatherIcon
+            name="check"
+            class="sn-dropdown-check"
+            :style="{ visibility: opt === dropdownPanel.value ? 'visible' : 'hidden' }"
+          />
+          <span
+            class="sn-dropdown-chip"
+            :style="{ background: chipColor(opt, dropdownPanel.rule) }"
+            >{{ opt }}</span
+          >
+        </div>
+        <div
+          v-if="dropdownPanel.value"
+          class="sn-dropdown-opt sn-dropdown-clear"
+          @mousedown.prevent="pickDropdownOption('')"
+        >
+          <FeatherIcon name="x" class="sn-dropdown-check" />
+          <span class="sn-dropdown-label">{{ __('Clear') }}</span>
+        </div>
+      </div>
+
+      <ConditionalFormatDialog
+        ref="cfDialogRef"
+        :cond-format="condFormat"
+        :current-sheet="currentSheet"
+        :render-version="renderVersion"
+        @before-change="history.push()"
+        @changed="_onCfChanged"
+      />
+    </template>
+  </div>
+</template>
+
+<script setup>
+import { createReusableTemplate } from '@vueuse/core'
+import { Badge, Button, Dialog, Dropdown, FormControl, Spinner, toast, Tooltip } from 'frappe-ui'
+import { Icon as FeatherIcon } from 'frappe-ui/experimental'
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import * as Y from 'yjs'
+
+import { api, client } from '@/api'
+import { useCurrentUser } from '@/boot/session'
+import { colourStyle } from '@/platform/collab/colours'
+import UsersBar from '@/platform/collab/UsersBar.vue'
+import { ShortcutsDialog } from '@/platform/shortcuts'
+import { translate as __ } from '@/platform/translation'
+
+import { chipColor } from '../../canvas/chip-geometry'
+import { createGrid } from '../../canvas/index'
+import { changedCellMap } from '../../collab/changes'
+import { buildWorkbookFromDoc } from '../../collab/load'
+import { readStoredVersion } from '../../collab/restore'
+import { createChartEngine } from '../../engine/charts.js'
+import { createClipboard } from '../../engine/clipboard.js'
+import { createCommentsEngine } from '../../engine/comments.js'
+import { createCondFormatEngine } from '../../engine/cond-format.js'
+import { fontSizeOps } from '../../engine/font-size.js'
+import { formatScope } from '../../engine/format-scope.js'
+import { createFormatsEngine } from '../../engine/formats.js'
+import { detectHyperlink, isAutoLinkText } from '../../engine/links.js'
+import { createMergeEngine } from '../../engine/merge.js'
+import { createNamedRanges } from '../../engine/named-ranges.js'
+import { createPivotEngine } from '../../engine/pivot.js'
+import { createProtectionEngine } from '../../engine/protection.js'
+import { deleteMap, insertMap, moveMap } from '../../engine/ref-remap.js'
+import { createSlicerEngine } from '../../engine/slicers.js'
+import { createSortFilter } from '../../engine/sortFilter.js'
+import { parseSparkline, sparkSpec } from '../../engine/sparkline.js'
+import { clearTypedFormats, resetFormatCommands } from '../../engine/typed-formats.js'
+import { createValidationEngine } from '../../engine/validation.js'
+import { numFmtFromEngine } from '../../engine/xlsx-io.js'
+import { cellId, colLabel, parseCellId } from '../../utils/cells.js'
+import { FONT_FAMILY_STACK } from '../../utils/font-stacks.js'
+import { applyNumberFmt, buildNumberFmt, parseNumberFmt } from '../../utils/format-number.js'
+import { AC_FUN_KEYS } from '../../utils/formula-ac.js'
+import { autoCloseKey } from '../../utils/formula-autoclose.js'
+import { nameBoxLabel, parseNameBox } from '../../utils/name-box.js'
+import { getTextWrap } from '../../utils/text-wrap.js'
+import AISettingsDialog from './AISettingsDialog.vue'
+import AskBar from './AskBar.vue'
+import ChartDialog from './ChartDialog.vue'
+import ChartOverlay from './ChartOverlay.vue'
+import ConditionalFormatDialog from './ConditionalFormatDialog.vue'
+import FilterPanel from './FilterPanel.vue'
+import FindReplace from './FindReplace.vue'
+import HyperlinkDialog from './HyperlinkDialog.vue'
+import LinkPreviewCard from './LinkPreviewCard.vue'
+import { buildMenuBar } from './menubar.config.js'
+import NamedRangesDialog from './NamedRangesDialog.vue'
+import NotesPanel from './NotesPanel.vue'
+import PivotDialog from './PivotDialog.vue'
+import SheetContextMenu from './SheetContextMenu.vue'
+import SheetMenuBar from './SheetMenuBar.vue'
+import SheetTabMenu from './SheetTabMenu.vue'
+import SheetTabsBar from './SheetTabsBar.vue'
+import SheetToolbar from './SheetToolbar.vue'
+import SlicerPanel from './SlicerPanel.vue'
+import SortDialog from './SortDialog.vue'
+import SplitTextPopover from './SplitTextPopover.vue'
+import { buildAlignOptions, buildBorderOptions } from './toolbar.config.js'
+import { useAiAssist } from './useAiAssist.js'
+import { useChartIntegration } from './useChartIntegration.js'
+import { useClipboard } from './useClipboard.js'
+import { useCollabRoom } from './useCollabRoom'
+import { useContextMenu } from './useContextMenu.js'
+import { useEditOps } from './useEditOps.js'
+import { useExportImport } from './useExportImport.js'
+import { useFill } from './useFill.js'
+import { AC_FUNS, useFormulaAutocomplete } from './useFormulaAutocomplete.js'
+import { useLinkCard } from './useLinkCard.js'
+import { useNotesPanel } from './useNotesPanel.js'
+import { usePersistence } from './usePersistence.js'
+import { usePivotIntegration } from './usePivotIntegration.js'
+import { useProtection } from './useProtection.js'
+import { useRemoteCursorNames } from './useRemoteCursorNames'
+import { useSheetTabs } from './useSheetTabs.js'
+import { useShortcuts } from './useShortcuts.js'
+import { useSlicers } from './useSlicers.js'
+import { useSmartFill } from './useSmartFill.js'
+import { useSortFilter } from './useSortFilter.js'
+import { useSplitText } from './useSplitText.js'
+import { useToolbar } from './useToolbar.js'
+import { useWorkbook } from './useWorkbook.js'
+import ValidationDialog from './ValidationDialog.vue'
+
+const props = defineProps({
+  id: {
+    type: String,
+    default: '',
+  },
+  writable: {
+    type: Boolean,
+    default: true,
+  },
+  title: {
+    type: String,
+    default: null,
+  },
+  openComments: {
+    type: Function,
+    default: null,
+  },
+  requestContext: {
+    type: Object,
+    default: undefined,
+  },
+  collabSession: {
+    type: Object,
+    default: null,
+  },
+  version: {
+    type: Uint8Array,
+    default: null,
+  },
+  fileActions: {
+    type: Object,
+    default: () => ({ copy: [], document: [], remove: [] }),
+  },
+})
+const emit = defineEmits(['close', 'notes-opened', 'reopen'])
+const [DefineTopbarStatus, ReuseTopbarStatus] = createReusableTemplate()
+const [DefineTopbarActions, ReuseTopbarActions] = createReusableTemplate()
+
+const currentSheet = ref('Sheet1')
+const {
+  startEngine: _startEngine,
+  stopEngine: _stopEngine,
+  engineClient: _client,
+  engineBytes: _engineBytes,
+  command: _command,
+  dispatch: _dispatch,
+  setRoute: _setRoute,
+  writeInputs: _writeInputs,
+  syncDefinedNames: _syncDefinedNames,
+  inputAt: _inputAt,
+  paintedInput: _paintedInput,
+  readRect: _readRect,
+  readInputs: _readInputs,
+  readIds: _readIds,
+  readInput: _readInput,
+  displayValue: _displayValue,
+  isNumberAt: _isNumberAt,
+  refreshUsedCells: _refreshUsedCells,
+  usedCellIds: _usedCellIds,
+  usedExtent: _usedExtent,
+  readWholeSheet: _readWholeSheet,
+  sheetExtent: _sheetExtent,
+  usedCells: _usedCells,
+  readSourceRange: _readSourceRange,
+  clearRect: _clearRect,
+  clearSheet: _clearSheet,
+} = useWorkbook({
+  currentSheet,
+  namedRanges: () => namedRanges,
+  getGrid: () => grid,
+  sheetNames: () => sheetNames.value,
+  syncNames: () => syncNames(),
+  onVersion: () => _onEngineVersion(),
+  onUsedExtent: (max) => {
+    if (grid) _expandGridTo(max.maxCol, max.maxRow)
+  },
+  onCrash: (reason) => _onEngineCrash(reason),
+})
+const formats = createFormatsEngine()
+const merge = createMergeEngine()
+const sortFilter = createSortFilter({
+  read: (sn, rect, opts) => _readRect(sn, rect, opts),
+  write: (sn, map) => _writeInputs(sn, map),
+})
+const slicers = createSlicerEngine()
+const comments = createCommentsEngine()
+const validation = createValidationEngine()
+const protection = createProtectionEngine()
+const condFormat = createCondFormatEngine()
+const clipboard = createClipboard({
+  cells: {
+    read: (sn, rect, opts) => _readRect(sn, rect, opts),
+    write: (sn, map) => _writeInputs(sn, map),
+  },
+  getCurrentSheet: () => currentSheet.value,
+  formats,
+  condFormat,
+  validation,
+  protection,
+  getPivotAt: (sel, sn) => getPivotAt(sel, sn),
+  createPivotFromPaste: (blob, anchorId, sn) => createPastedPivot(blob, anchorId, sn),
+})
+const pivot = createPivotEngine()
+const charts = createChartEngine()
+const _builtinFns = new Set(AC_FUN_KEYS)
+const namedRanges = createNamedRanges({
+  isBuiltinFunction: (n) => _builtinFns.has(n),
+})
+
+const namedRangesDialogOpen = ref(false)
+function openNamedRangesDialog() {
+  contextMenu.open = false
+  namedRangesDialogOpen.value = true
+}
+function _onNamedRangesChanged() {
+  _syncDefinedNames()
+  history.push()
+  isDirty.value = true
+  _repopulateGrid()
+}
+
+const { runSmartFill: _runSmartFill } = useSmartFill({
+  readInputs: (rect, sn) => _readInputs(rect, sn),
+  writeInputs: (sn, map) => _writeInputs(sn, map),
+  currentSheet,
+  getGrid: () => grid,
+  getHistory: () => history,
+  getIsDirty: () => isDirty,
+})
+async function runSmartFill() {
+  const result = await _runSmartFill()
+  if (!result.ok) {
+    const hints = {
+      'single-column-only': 'Smart Fill works on a single column at a time.',
+      'no-examples': 'Fill in 1–2 example cells first, then select the range and press Cmd+E.',
+      'no-empty-cells': 'No empty cells in the selection to fill.',
+      'no-source-columns': 'Smart Fill needs adjacent columns with source data.',
+      'no-pattern': "Couldn't detect a pattern from your examples.",
+      'no-fills': "Detected a pattern but couldn't apply it to any rows.",
+    }
+    saveError.value = hints[result.reason] || 'Smart Fill could not run.'
+    setTimeout(() => {
+      saveError.value = ''
+    }, 3500)
+  }
+}
+
+const collabState = ref(props.collabSession ? 'pending' : 'disabled')
+const collabOn = computed(() => collabState.value === 'live')
+const collab = useCollabRoom({
+  session: props.collabSession,
+  getStores: _glueStores,
+  getSelection: () => {
+    const sel = grid?.getSelection?.()
+    return sel
+      ? { sheet: currentSheet.value, r0: sel.r0, c0: sel.c0, r1: sel.r1, c1: sel.c1 }
+      : null
+  },
+  onRemote: (change) => _onRemoteChange(change),
+  onReopen: () => emit('reopen'),
+  readConversion: () =>
+    client.query(
+      api.sheets.documents.conversion,
+      { name: props.id },
+      { context: props.requestContext },
+    ),
+})
+function _glueStores() {
+  return {
+    formats,
+    comments,
+    validation,
+    merge,
+    protection,
+    sortFilter,
+    view: {
+      snapshot: () => _sheetTabs.viewSnapshot(),
+      restore: (snap) => _sheetTabs.viewRestore(_withLocalZoom(snap)),
+    },
+    condFormat,
+    slicers,
+    charts,
+    pivot,
+    namedRanges,
+  }
+}
+function _withLocalZoom(snap) {
+  const mine = _sheetTabs?.viewSnapshot() ?? {}
+  const out = { ...snap }
+  for (const [sheet, view] of Object.entries(out)) {
+    const zoom = mine[sheet]?.zoom
+    if (zoom != null) out[sheet] = { ...view, zoom }
+  }
+  return out
+}
+function _onRemoteChange(change) {
+  const moved = change.cells ? collab.followSelection() : null
+  if (moved) {
+    const editing = grid?.isEditing?.()
+    const draft = formulaValue.value
+    grid?.setSelection?.({ r0: moved.r0, c0: moved.c0, r1: moved.r1, c1: moved.c1 })
+    if (editing) formulaValue.value = draft
+  }
+  if (change.stores.includes('namedRanges')) _syncDefinedNames()
+  if (change.stores.length) {
+    _syncViewMirrors()
+    _applyHiddenRows()
+    refreshActiveFormat()
+    notesPanel.rev++
+    grid?.render?.()
+  }
+  if (change.cells) _recomputeAllPivots()
+}
+let _pivotRebuild = null
+let _pivotRebuildAgain = false
+async function _recomputeAllPivots() {
+  if (_pivotRebuild) {
+    _pivotRebuildAgain = true
+    return
+  }
+  _pivotRebuild = (async () => {
+    do {
+      _pivotRebuildAgain = false
+      try {
+        for (const sn of [...sheetNames.value]) {
+          if (!collabOn.value || _unmounted) return
+          await recomputePivotsForSheet(sn)
+        }
+      } catch (e) {
+        console.error('[sheets] pivot rebuild failed', e)
+      }
+    } while (_pivotRebuildAgain)
+  })()
+  await _pivotRebuild
+  _pivotRebuild = null
+}
+
+const history = {
+  push: () => void collab.commit(),
+  pushOp: () => void collab.commit(),
+  canUndo: () => collab.canUndo.value,
+  canRedo: () => collab.canRedo.value,
+}
+function undo() {
+  void _collabStep('undo')
+}
+function redo() {
+  void _collabStep('redo')
+}
+async function _collabStep(which) {
+  const result = await collab[which]()
+  syncFlags()
+  if (!result?.done) return
+  const sel = result.selection
+  if (sel) {
+    if (sel.sheet !== currentSheet.value && sheetNames.value.includes(sel.sheet))
+      switchSheet(sel.sheet)
+    grid?.setSelection?.({ r0: sel.r0, c0: sel.c0, r1: sel.r1, c1: sel.c1 })
+  }
+  _afterHistoryNavigate(grid?.getActiveCell?.() || 'A1')
+}
+watch([collab.canUndo, collab.canRedo], () => syncFlags())
+
+const canvasRef = ref(null)
+const gridWrapRef = ref(null)
+const formulaInputRef = ref(null)
+const csvInputRef = ref(null)
+const xlsxInputRef = ref(null)
+const activeCell = ref('A1')
+const nameBox = ref('A1')
+const nameBoxTyped = ref(null)
+const nameBoxText = computed(() => nameBoxTyped.value ?? nameBox.value)
+const formulaValue = ref('')
+const canUndo = ref(false)
+const canRedo = ref(false)
+const currentTitle = ref('Untitled Sheet')
+const activeNumberFormat = ref('')
+
+const editingHomeSheet = ref(null)
+const editingHomeCell = ref(null)
+let _typedCell = null
+const activeNumberFormatType = computed(() => parseNumberFmt(activeNumberFormat.value).type)
+const showFindReplace = ref(false)
+const findReplaceRef = ref(null)
+function openFindReplace() {
+  document.activeElement?.blur?.()
+  showFindReplace.value = true
+  const triggerFocus = () => findReplaceRef.value?.focusInput?.()
+  nextTick(triggerFocus)
+  setTimeout(triggerFocus, 0)
+  setTimeout(triggerFocus, 50)
+}
+const showShortcutsHelp = ref(false)
+const showInsertManyDialog = ref(false)
+const insertMany = reactive({
+  kind: 'row',
+  count: 5,
+  below: false,
+})
+const hasActiveHyperlink = computed(() => !!activeFormat.value?.hyperlink)
+const showFormulas = ref(false)
+const selectionStats = ref(null)
+const isDirty = {
+  get value() {
+    return false
+  },
+  set value(next) {
+    if (next) void collab.commit()
+  },
+}
+const isPaintingFormat = ref(false)
+
+const commentPanel = reactive({
+  open: false,
+  id: '',
+  x: 0,
+  y: 0,
+  thread: [],
+  resolved: false,
+  draft: '',
+})
+
+const dropdownPanel = reactive({
+  open: false,
+  id: '',
+  options: [],
+  rule: null,
+  value: '',
+  x: 0,
+  y: 0,
+  w: 120,
+})
+const borderColor = ref('#000000')
+const borderStyle = ref('thin')
+const freezeRows = ref(0)
+const freezeCols = ref(0)
+
+const FONT_FAMILY_OPTIONS = [
+  {
+    label: 'Inter',
+    value: 'inter',
+  },
+  {
+    label: 'Serif',
+    value: 'serif',
+  },
+  {
+    label: 'Mono',
+    value: 'mono',
+  },
+  {
+    label: 'System',
+    value: 'system',
+  },
+]
+
+const NUMBER_FORMAT_GROUPS = [
+  {
+    group: 'General',
+    options: [
+      {
+        label: 'General',
+        value: '',
+      },
+      {
+        label: 'Plain text',
+        value: 'text',
+      },
+    ],
+  },
+  {
+    group: 'Number',
+    options: [
+      {
+        label: 'Decimal',
+        value: 'number',
+      },
+      {
+        label: 'Decimal — Indian (1,23,456)',
+        value: 'number:in',
+      },
+      {
+        label: 'Percent',
+        value: 'percentage',
+      },
+    ],
+  },
+  {
+    group: 'Currency',
+    options: [
+      {
+        label: 'USD ($)',
+        value: 'currency:USD:2',
+      },
+      {
+        label: 'EUR (€)',
+        value: 'currency:EUR:2',
+      },
+      {
+        label: 'GBP (£)',
+        value: 'currency:GBP:2',
+      },
+      {
+        label: 'INR (₹)',
+        value: 'currency:INR:2',
+      },
+      {
+        label: 'JPY (¥)',
+        value: 'currency:JPY:0',
+      },
+    ],
+  },
+  {
+    group: 'Date',
+    options: [
+      {
+        label: 'Auto (locale)',
+        value: 'date',
+      },
+      {
+        label: 'DD/MM/YYYY',
+        value: 'date:dmy',
+      },
+      {
+        label: 'MM/DD/YYYY',
+        value: 'date:mdy',
+      },
+      {
+        label: 'YYYY-MM-DD',
+        value: 'date:ymd',
+      },
+      {
+        label: '15 Jan 2025',
+        value: 'date:long',
+      },
+      {
+        label: 'Mon, 15 Jan 2025',
+        value: 'date:full',
+      },
+    ],
+  },
+  {
+    group: 'Time',
+    options: [
+      {
+        label: '15:30',
+        value: 'time:hm',
+      },
+      {
+        label: '15:30:45',
+        value: 'time:hms',
+      },
+      {
+        label: '3:30 PM',
+        value: 'time:hm12',
+      },
+      {
+        label: '3:30:45 PM',
+        value: 'time:hms12',
+      },
+    ],
+  },
+  {
+    group: 'Date + Time',
+    options: [
+      {
+        label: '15/01/2025, 3:30 PM',
+        value: 'datetime:dmy_hm12',
+      },
+      {
+        label: '15 Jan 2025, 3:30 PM',
+        value: 'datetime:long_hm12',
+      },
+      {
+        label: '2025-01-15, 15:30:00',
+        value: 'datetime:ymd_hms',
+      },
+    ],
+  },
+]
+
+const CURRENCY_QUICK_PICKS = [
+  {
+    label: 'USD ($)',
+    code: 'USD',
+    symbol: '$',
+  },
+  {
+    label: 'EUR (€)',
+    code: 'EUR',
+    symbol: '€',
+  },
+  {
+    label: 'GBP (£)',
+    code: 'GBP',
+    symbol: '£',
+  },
+  {
+    label: 'INR (₹)',
+    code: 'INR',
+    symbol: '₹',
+  },
+  {
+    label: 'JPY (¥)',
+    code: 'JPY',
+    symbol: '¥',
+  },
+]
+
+const {
+  aiEnabled,
+  askOpen,
+  askBusy,
+  askError,
+  askAnswer,
+  aiPending,
+  askSelectionLabel,
+  aiSettingsOpen,
+  onAiSettingsSaved,
+  openAskBar,
+  closeAskBar,
+  onAskSubmit,
+  onAskKeep,
+  onAskUndo,
+} = useAiAssist({
+  getGrid: () => grid,
+  getDocName: () => props.id,
+  currentSheet,
+  history,
+  isDirty,
+  syncFlags,
+  undo,
+  refreshActiveFormat: () => refreshActiveFormat(),
+  readRect: _readRect,
+  readIds: _readIds,
+  writeInputs: _writeInputs,
+  cellSilentlyProtected: (id, sn) => _cellSilentlyProtected(id, sn),
+  flashProtected: (sn) => _flashProtected(sn),
+  refitRowsFor: _refitRowsFor,
+})
+
+function _refitRowsFor(sn, writes) {
+  if (sn !== currentSheet.value) return null
+  return grid?.refitRowsFor?.(writes) ?? null
+}
+
+async function _readEngineFormats(rect, sn) {
+  const { numFmts } = await _readRect(sn, rect, { numFmts: true })
+  const out = {}
+  numFmts.forEach((row, i) =>
+    row.forEach((fmt, j) => {
+      if (fmt && !/^general$/i.test(fmt)) out[cellId(rect.r0 + i, rect.c0 + j)] = fmt
+    }),
+  )
+  return out
+}
+
+function _resetEngineFormats(ids, sn) {
+  const commands = resetFormatCommands(ids, sn, _command)
+  if (commands.length) _dispatch(_command('batch', { commands }))
+}
+
+function _clearEngineFormats(ids, sn) {
+  return clearTypedFormats(ids, sn, {
+    dispatch: _dispatch,
+    command: _command,
+    readInputs: async (sheet, rect) => (await _readRect(sheet, rect)).inputs,
+  })
+}
+const hAlignIcon = computed(() => {
+  if (activeFormat.value?.align === 'center') return 'lucide-align-center'
+  if (activeFormat.value?.align === 'right') return 'lucide-align-right'
+  return 'lucide-align-left'
+})
+
+const { user: userEmail, fullName: userFullName } = useCurrentUser()
+
+const { exportCSV, exportXLSX, print, importCSV, importXLSX } = useExportImport({
+  cells: {
+    readSheet: _readWholeSheet,
+    write: _writeInputs,
+    clear: _clearSheet,
+    addSheet: (name) => _dispatch(_command('addSheet', { name })),
+    extent: _sheetExtent,
+    usedCells: _usedCells,
+    read: _readRect,
+    idle: () => (_client() ? _client().idle() : Promise.resolve()),
+  },
+  sheetNames: () => sheetNames.value,
+  currentSheet,
+  getCurrentTitle: () => currentTitle.value,
+  getFormats: () => formats,
+  getMerge: () => merge,
+  getCondFormat: () => condFormat,
+  getCharts: () => charts,
+  getSheetStores: () => [comments, validation, protection, slicers],
+  getViews: () => _sheetTabs?.viewSnapshot(),
+  setViews: (views) => _sheetTabs?.viewRestore(views),
+  repopulateGrid: _repopulateGrid,
+  renameSheet: (from, to) => _renameSheet(from, to),
+  syncNames: () => syncNames(),
+  switchSheet: (n) => switchSheet(n),
+  syncFlags,
+  recordUndoStep: () => history.push(),
+  isDirty,
+})
+
+let grid = null
+watch(activeCell, (id) => {
+  const range = grid?.getSelection?.()
+  nameBox.value = id.includes(':') || !range ? id : nameBoxLabel(range)
+})
+let ro = null
+function syncFlags() {
+  canUndo.value = history.canUndo()
+  canRedo.value = history.canRedo()
+}
+function selectionIds() {
+  if (!grid) return [activeCell.value]
+  const { r0, c0, r1, c1 } = grid.getSelection()
+  const ids = []
+  for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) ids.push(colLabel(c) + (r + 1))
+  return ids
+}
+
+let _statsRAF = null
+let _statsToken = 0
+function computeSelectionStats() {
+  _statsToken++
+  if (_statsRAF) cancelAnimationFrame(_statsRAF)
+  const token = _statsToken
+  _statsRAF = requestAnimationFrame(() => {
+    _statsRAF = null
+    _computeSelectionStatsAsync(token)
+  })
+}
+async function _computeSelectionStatsAsync(token) {
+  if (!grid) return
+  const { r0, c0, r1, c1 } = grid.getSelection()
+  if ((r1 - r0 + 1) * (c1 - c0 + 1) <= 1) {
+    selectionStats.value = null
+    return
+  }
+  const sn = currentSheet.value
+  if (!_client()) return
+  const { count, numCount, sum } = await _client().rangeStats({
+    sheet: sn,
+    r1: r0 + 1,
+    c1: c0 + 1,
+    r2: r1 + 1,
+    c2: c1 + 1,
+  })
+  if (token !== _statsToken) return
+  selectionStats.value =
+    count === 0
+      ? null
+      : {
+          count,
+          sum: numCount > 0 ? sum : null,
+          avg: numCount > 0 ? sum / numCount : null,
+        }
+}
+
+async function adjustDecimals(delta) {
+  const ids = selectionIds()
+  const sh = currentSheet.value
+  const sel = grid?.getSelection()
+  const small = sel && (sel.r1 - sel.r0 + 1) * (sel.c1 - sel.c0 + 1) <= 10000
+  const engineFmts = small ? await _readEngineFormats(sel, sh) : {}
+  _recordFormatOp(ids, sh, () => {
+    for (const id of ids) {
+      const cur = formats.get(id, sh).numberFormat || numFmtFromEngine(engineFmts[id])
+      let { type, variant, decimals } = parseNumberFmt(cur)
+      if (!type) {
+        if (delta < 0) continue
+        type = 'number'
+        decimals = 0
+      }
+      const defaultDec = type === 'currency' ? 2 : type === 'percentage' ? 2 : 2
+      if (decimals == null) decimals = defaultDec
+      decimals = Math.max(0, Math.min(20, decimals + delta))
+      const next = buildNumberFmt(type, variant, decimals)
+      formats.applyToRange(
+        [id],
+        {
+          numberFormat: next,
+        },
+        sh,
+      )
+    }
+  })
+  grid?.render?.()
+  _syncNumberFormat(activeCell.value)
+  syncFlags()
+  isDirty.value = true
+  recordAction?.('adjustDecimals', [delta])
+}
+
+const {
+  activeFormat,
+  refreshActiveFormat,
+  toggleFmt,
+  setAlign,
+  setValign,
+  setColor,
+  clearFormatting,
+  getLastAction,
+  recordAction,
+} = useToolbar({
+  currentSheet,
+  formats,
+  getGrid: () => grid,
+  history,
+  selectionIds,
+  getScope: _selectionScope,
+  syncFlags,
+  markDirty: () => {
+    isDirty.value = true
+  },
+  readEngineFormats: _readEngineFormats,
+  clearEngineFormats: _clearEngineFormats,
+})
+
+function _selectionScope() {
+  if (!grid) return null
+  return {
+    rect: grid.getSelection(),
+    totalRows: grid.getTotalRows(),
+    totalCols: grid.getTotalCols(),
+  }
+}
+
+function toggleSortFilter() {
+  showSortFilter.value = !showSortFilter.value
+}
+const alignDropdownOptions = buildAlignOptions({
+  setAlign,
+  setValign,
+})
+const borderDropdownOptions = buildBorderOptions({
+  applyBorder,
+})
+
+const activeFontFamilyKey = computed(() => {
+  const f = activeFormat.value?.fontFamily
+  if (!f) return 'inter'
+  for (const [k, v] of Object.entries(FONT_FAMILY_STACK)) if (v === f) return k
+  return 'inter'
+})
+const activeFontFamilyLabel = computed(
+  () => FONT_FAMILY_OPTIONS.find((o) => o.value === activeFontFamilyKey.value)?.label || 'Inter',
+)
+const fontFamilyDropdownOptions = computed(() =>
+  FONT_FAMILY_OPTIONS.map((o) => ({
+    label: o.label,
+    selected: o.label === activeFontFamilyLabel.value,
+    onClick: () => setFontFamily(o.value),
+  })),
+)
+
+const _FORMAT_LABELS = (() => {
+  const m = new Map()
+  for (const g of NUMBER_FORMAT_GROUPS) for (const it of g.options) m.set(it.value, it.label)
+  return m
+})()
+
+const customFormatDialog = reactive({
+  open: false,
+  pattern: '',
+})
+function openCustomFormatDialog() {
+  const cur = parseNumberFmt(activeNumberFormat.value)
+  customFormatDialog.pattern = cur.type === 'custom' ? cur.pattern : '#,##0.00'
+  customFormatDialog.open = true
+}
+
+const customFormatPreview = computed(() => {
+  const p = customFormatDialog.pattern.trim()
+  if (!p) return ''
+  try {
+    return applyNumberFmt(1234.567, 'custom:' + p)
+  } catch {
+    return ''
+  }
+})
+function confirmCustomFormat() {
+  const p = customFormatDialog.pattern.trim()
+  if (p) onNumberFormatChange('custom:' + p)
+  customFormatDialog.open = false
+}
+const numberFormatLabel = computed(() => {
+  const cur = activeNumberFormat.value
+  if (_FORMAT_LABELS.has(cur)) return _FORMAT_LABELS.get(cur)
+  const { type, variant } = parseNumberFmt(cur)
+  if (!type) return 'General'
+  if (type === 'currency') return `Currency · ${variant || 'USD'}`
+  if (type === 'date') return variant ? `Date · ${variant}` : 'Date'
+  if (type === 'time') return variant ? `Time · ${variant}` : 'Time'
+  if (type === 'datetime') return 'Date + Time'
+  return type[0].toUpperCase() + type.slice(1)
+})
+const numberFormatDropdownOptions = computed(() => [
+  ...NUMBER_FORMAT_GROUPS.map((g) => ({
+    group: g.group,
+    options: g.options.map((it) => ({
+      label: it.label,
+      onClick: () => onNumberFormatChange(activeNumberFormat.value === it.value ? '' : it.value),
+    })),
+  })),
+  {
+    group: 'Custom',
+    options: [
+      {
+        label: 'Custom format…',
+        onClick: () => openCustomFormatDialog(),
+      },
+    ],
+  },
+])
+
+const activeCurrencySymbol = computed(() => {
+  const { type, variant } = parseNumberFmt(activeNumberFormat.value)
+  if (type !== 'currency') return '$'
+  const hit = CURRENCY_QUICK_PICKS.find((c) => c.code === (variant || 'USD'))
+  return hit ? hit.symbol : '$'
+})
+const currencyDropdownOptions = computed(() =>
+  CURRENCY_QUICK_PICKS.map((c) => {
+    const fmt = `currency:${c.code}:${c.code === 'JPY' ? 0 : 2}`
+    return {
+      label: c.label,
+      onClick: () => onNumberFormatChange(activeNumberFormat.value === fmt ? '' : fmt),
+    }
+  }),
+)
+function repeatLast() {
+  const last = getLastAction()
+  if (!last) return
+  const handlers = {
+    toggleFmt,
+    setAlign,
+    setValign,
+    setColor,
+    clearFormatting,
+    adjustDecimals,
+    adjustFontSize,
+    setFontSize,
+    setFontFamily,
+    toggleWrap,
+  }
+  handlers[last.kind]?.(...last.args)
+}
+
+function setTextWrap(mode) {
+  formats.applyToRange(
+    selectionIds(),
+    {
+      textWrap: mode,
+    },
+    currentSheet.value,
+  )
+  refreshActiveFormat()
+  isDirty.value = true
+  if (grid) {
+    const { r0, r1 } = grid.getSelection()
+    grid.refitRows(r0, r1)
+  }
+  recordAction?.('setTextWrap', [mode])
+}
+
+function toggleWrap() {
+  setTextWrap(activeTextWrap.value === 'wrap' ? 'overflow' : 'wrap')
+}
+const activeTextWrap = computed(() => getTextWrap(activeFormat.value))
+const TEXT_WRAP_ICON = {
+  overflow: 'lucide-corner-down-right',
+  clip: 'lucide-minimize',
+  wrap: 'lucide-corner-down-left',
+}
+const textWrapIcon = computed(
+  () => TEXT_WRAP_ICON[activeTextWrap.value] || 'lucide-corner-down-left',
+)
+const textWrapDropdownOptions = computed(() => [
+  {
+    label: 'Overflow',
+    icon: TEXT_WRAP_ICON.overflow,
+    onClick: () => setTextWrap('overflow'),
+  },
+  {
+    label: 'Clip',
+    icon: TEXT_WRAP_ICON.clip,
+    onClick: () => setTextWrap('clip'),
+  },
+  {
+    label: 'Wrap',
+    icon: TEXT_WRAP_ICON.wrap,
+    onClick: () => setTextWrap('wrap'),
+  },
+])
+
+const [DefineTopbarMenus, ReuseTopbarMenus] = createReusableTemplate()
+
+function _atActiveCell(action) {
+  return () => {
+    const p = parseCellId(activeCell.value)
+    if (!p) return
+    contextMenu.targetRow = p.row
+    contextMenu.targetCol = p.col
+    action()
+  }
+}
+function _clearContents() {
+  const canvas = canvasRef.value
+  if (!canvas) return
+  canvas.focus()
+  canvas.dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete', bubbles: true }))
+}
+const menuBar = computed(() =>
+  buildMenuBar({
+    mayEdit: props.writable,
+    readOnly: readOnly.value,
+    file: props.fileActions,
+    importCSV: () => csvInputRef.value?.click(),
+    importXLSX: () => xlsxInputRef.value?.click(),
+    downloadCSV: () => exportCSV(),
+    downloadXLSX: () => exportXLSX(),
+    print: (kind) => print(kind),
+    openAiSettings: window.frappe?.boot?.ai_assist_can_configure
+      ? () => {
+          aiSettingsOpen.value = true
+        }
+      : null,
+    undo,
+    redo,
+    canUndo: canUndo.value,
+    canRedo: canRedo.value,
+    openFindReplace,
+    pasteSpecial: doPasteSpecial,
+    canPaste: clipboardHas.value,
+    clearContents: _clearContents,
+    deleteRows: _atActiveCell(doDeleteRow),
+    deleteCols: _atActiveCell(doDeleteCol),
+    moveColLeft: _atActiveCell(doMoveColLeft),
+    moveColRight: _atActiveCell(doMoveColRight),
+    zoomIn: () => zoomBy(+0.1),
+    zoomOut: () => zoomBy(-0.1),
+    resetZoom,
+    freezeRows: _atActiveCell(doFreezeRow),
+    freezeCols: _atActiveCell(doFreezeCol),
+    unfreezeRows: doUnfreezeRows,
+    unfreezeCols: doUnfreezeCols,
+    frozenRows: freezeRows.value,
+    frozenCols: freezeCols.value,
+    hideRows: doHideRows,
+    hideCols: doHideCols,
+    hasHiddenRows: manualHiddenRows.size > 0,
+    hasHiddenCols: manualHiddenCols.size > 0,
+    unhideAllRows: doUnhideAllRows,
+    unhideAllCols: doUnhideAllCols,
+    showFormulas: showFormulas.value,
+    toggleShowFormulas,
+    notesCount: allNotes.value.length,
+    toggleNotes: toggleNotesPanel,
+    openShortcuts: () => {
+      showShortcutsHelp.value = true
+    },
+    insertRowAbove: _atActiveCell(() => doInsertRow(false)),
+    insertRowBelow: _atActiveCell(() => doInsertRow(true)),
+    insertRows: _atActiveCell(() => openInsertMany('row', false)),
+    insertColLeft: _atActiveCell(() => doInsertCol(false)),
+    insertColRight: _atActiveCell(() => doInsertCol(true)),
+    insertCols: _atActiveCell(() => openInsertMany('col', false)),
+    insertChart: () => openChartDialog(),
+    insertPivot: () => openPivotDialog(),
+    insertSlicer: () => insertSlicer(),
+    insertLink: () => openHyperlinkDialog(),
+    insertCheckbox: () => validationDialogRef.value?.open({ type: 'checkbox' }),
+    insertDropdown: () => validationDialogRef.value?.open({ type: 'list' }),
+    insertNote: () => openCommentPanel(),
+    numberFormatOptions: numberFormatDropdownOptions.value,
+    currencyOptions: currencyDropdownOptions.value,
+    numberFormat: toggleNumberFmt,
+    adjustDecimals,
+    toggleFormat: toggleFmt,
+    fontFamilyOptions: fontFamilyDropdownOptions.value,
+    alignOptions: alignDropdownOptions,
+    wrapOptions: textWrapDropdownOptions.value,
+    toggleMerge,
+    borderOptions: borderDropdownOptions,
+    autoFitRows: _atActiveCell(doAutoFitRow),
+    autoFitCols: _atActiveCell(doAutoFitCol),
+    openConditionalFormat: () => openCfDialog(null),
+    toggleFormatPainter,
+    clearFormatting,
+    sortColumn: () => openQuickFilterForActive(),
+    sortRange: () => openSortDialog(),
+    filterOn: showSortFilter.value,
+    toggleFilter: toggleSortFilter,
+    openValidation: () => openValidationDialog(),
+    openNamedRanges: () => openNamedRangesDialog(),
+    splitText: () => doSplitTextToColumns(),
+    smartFill: () => runSmartFill(),
+    protectRange: () => protectSelection(),
+    unprotectRange: () => unprotectSelection(),
+    askAi: aiEnabled.value ? () => openAskBar() : null,
+  }),
+)
+const formatMenuOptions = computed(
+  () => menuBar.value.find((m) => m.key === 'format')?.options ?? [],
+)
+
+let _sheetTabs = null
+const saveError = ref('')
+const { loadError, legacyCurrent, loadSheet, loadBody, workbookJson } = usePersistence({
+  engine: {
+    start: _startEngine,
+    toBytes: _engineBytes,
+    client: _client,
+    syncDefinedNames: _syncDefinedNames,
+  },
+  formats,
+  merge,
+  comments,
+  validation,
+  protection,
+  condFormat,
+  sortFilter,
+  slicers,
+  pivot,
+  charts,
+  namedRanges,
+  getViewState: () => _sheetTabs?.viewSnapshot?.() ?? grid?.viewSnapshot?.(),
+  applyViewState: (s) => {
+    if (_sheetTabs?.viewRestore) _sheetTabs.viewRestore(s)
+    else grid?.viewRestore?.(s)
+  },
+  currentTitle,
+  requestContext: props.requestContext,
+})
+
+const readOnly = computed(
+  () => !props.writable || !collabOn.value || collab.editingState.value !== 'editing',
+)
+const saveState = computed(() => collab.saveState.value ?? 'clean')
+watch(
+  () => props.title,
+  (title) => {
+    if (title != null) currentTitle.value = title
+  },
+  {
+    immediate: true,
+  },
+)
+_sheetTabs = useSheetTabs({
+  names: () => _client()?.sheets ?? [currentSheet.value],
+  run: (type, payload) => _dispatch(_command(type, payload)),
+  currentSheet,
+  formats,
+  extras: [merge, comments, validation, protection, condFormat, sortFilter, slicers, charts, pivot],
+  getGrid: () => grid,
+  activeCell,
+  showInput: (id) => _showInputInFormulaBar(id),
+  refreshActiveFormat,
+  onSwitch: () => {
+    filterPanel.open = false
+    _repopulateGrid()
+    grid?.setMarchingAnts(null)
+    _applyHiddenRows()
+    _syncViewMirrors()
+  },
+})
+const {
+  sheetNames,
+  switchSheet,
+  addSheet: _addSheet,
+  renameSheet: _renameSheet,
+  duplicateSheet: _duplicateSheet,
+  deleteSheet: _deleteSheet,
+  reorderSheets,
+  syncNames,
+} = _sheetTabs
+
+const { acItems, acIdx, acUp, acVisible, updateAc, commitAc, closeAc } = useFormulaAutocomplete({
+  formulaInputRef,
+  formulaValue,
+  sheetNames,
+})
+
+const {
+  contextMenu,
+  tabMenu,
+  openCanvasContextMenu: onCanvasContextMenu,
+  openTabMenu,
+} = useContextMenu({
+  getGrid: () => grid,
+  refocusGrid: () => _refocusGridAfterDialog(),
+})
+
+function _onCanvasContextMenu(e) {
+  if (readOnly.value) return
+  onCanvasContextMenu(e)
+}
+
+function _onTabMenu(e, name) {
+  if (readOnly.value) return
+  openTabMenu(e, name)
+}
+
+const renderVersion = ref(0)
+
+const {
+  pivotDialogOpen,
+  pivotInitialRange,
+  pivotEditId,
+  pivotEditConfig,
+  pivotBuilding,
+  activePivotConfig,
+  pivotFabStyle,
+  pivotHighlightStyle,
+  pivotBannerMenuOptions,
+  isPivotSheet,
+  openPivotDialog,
+  onPivotConfirm,
+  recomputePivotsForSheet,
+  drillDownAt,
+  getPivotAt,
+  createPastedPivot,
+} = usePivotIntegration({
+  pivot,
+  localOnly: (fn) => collab.localOnly(fn),
+  cells: {
+    readRange: _readSourceRange,
+    readSheet: _readWholeSheet,
+    write: _writeInputs,
+    clear: _clearRect,
+    addSheet: (name) => _dispatch(_command('addSheet', { name })),
+    idle: () => (_client() ? _client().idle() : Promise.resolve()),
+  },
+  sheetNames: () => sheetNames.value,
+  formats,
+  currentSheet,
+  activeCell,
+  renderVersion,
+  getGrid: () => grid,
+  contextMenu,
+  switchSheet,
+  syncNames,
+  history,
+  isDirty,
+  repopulateGrid: _repopulateGrid,
+})
+
+const {
+  chartDialogOpen,
+  chartInitialRange,
+  chartEditId,
+  chartEditConfig,
+  charts: chartList,
+  selectedChartId,
+  chartDataVersion,
+  matrixVersion: chartMatrixVersion,
+  openInsert: openChartDialog,
+  openEdit: openChartEdit,
+  onChartConfirm,
+  onChartDelete,
+  onChartMove,
+  onChartResize,
+  onChartRefresh,
+  selectChart,
+  getSource: getChartSource,
+} = useChartIntegration({
+  chart: charts,
+  readRange: (sn, rect, opts) => _readRect(sn, rect, opts),
+  currentSheet,
+  contextMenu,
+  history,
+  isDirty,
+  getGrid: () => grid,
+  usedCellIds: () => _usedCellIds(),
+})
+const _readChartDialogRange = (sn, rect) => _readRect(sn, rect, { numFmts: true })
+
+const presentUsers = collab.users
+const peopleHere = computed(() =>
+  presentUsers.value.map((u) => ({
+    id: u.user,
+    name: u.full_name,
+    colour: u.colour,
+    idleSince: u.idleSince,
+  })),
+)
+const remoteCursors = collab.cursors
+function broadcastCursor(row, col, subSheet, range) {
+  const r = range ?? { r0: row, c0: col, r1: row, c1: col }
+  collab.shareSelection({ sheet: subSheet, ...r })
+}
+
+const {
+  splitText,
+  doSplitTextToColumns,
+  onSplitChoose,
+  onSplitApply,
+  onSplitCancel,
+  revertSplitPreview: _revertSplitPreview,
+  closeSplit: _closeSplit,
+} = useSplitText({
+  readInputs: (rect, sn) => _readInputs(rect, sn),
+  writeInputs: (sn, map) => _writeInputs(sn, map),
+  getGrid: () => grid,
+  getGridWrap: () => gridWrapRef.value,
+  contextMenu,
+  currentSheet,
+  pushEditOp: (sn, before, after, summary, extra) => _pushEditOp(sn, before, after, summary, extra),
+  blockProtected: (rect, sn) => _rectBlocked(rect, sn),
+})
+
+function addSheet() {
+  const name = _addSheet()
+  history.pushOp({
+    opType: 'sheet_add',
+    subSheet: name,
+    name,
+  })
+  isDirty.value = true
+}
+
+function _isEditingFormulaInBar() {
+  return (
+    document.activeElement === formulaInputRef.value &&
+    typeof formulaValue.value === 'string' &&
+    formulaValue.value.startsWith('=')
+  )
+}
+function _isEditingFormulaInCell() {
+  return grid?.isEditingFormula?.() ?? false
+}
+function _isEditingFormula() {
+  return _isEditingFormulaInBar() || _isEditingFormulaInCell()
+}
+function onTabMousedown(e, _name) {
+  if (_isEditingFormula()) e.preventDefault()
+}
+function onTabClick(name) {
+  if (_isEditingFormula()) {
+    if (!editingHomeSheet.value) {
+      editingHomeSheet.value = currentSheet.value
+      editingHomeCell.value = activeCell.value
+    }
+    switchSheet(name, {
+      preserveEdit: true,
+    })
+    nextTick(() => {
+      if (_isEditingFormulaInCell()) return
+      formulaInputRef.value?.focus()
+    })
+  } else {
+    document.activeElement?.blur?.()
+    switchSheet(name)
+  }
+}
+
+const tabDragName = ref(null)
+const tabDragOver = ref(null)
+
+function onTabDragStart(e, name) {
+  if (readOnly.value) return
+  tabDragName.value = name
+  e.dataTransfer.effectAllowed = 'move'
+  try {
+    e.dataTransfer.setData('text/plain', name)
+  } catch (_) {}
+}
+function onTabDragOver(e, name) {
+  if (readOnly.value) return
+  if (!tabDragName.value || tabDragName.value === name) return
+  e.dataTransfer.dropEffect = 'move'
+  tabDragOver.value = name
+}
+function onTabDrop(e, target) {
+  if (readOnly.value) return
+  const src = tabDragName.value
+  if (!src || src === target) {
+    tabDragOver.value = null
+    return
+  }
+  const next = sheetNames.value.filter((n) => n !== src)
+  const idx = next.indexOf(target)
+  next.splice(idx, 0, src)
+  reorderSheets(next)
+  tabDragOver.value = null
+  tabDragName.value = null
+  history.push()
+  isDirty.value = true
+}
+function onTabDragEnd() {
+  tabDragName.value = null
+  tabDragOver.value = null
+}
+
+const addRowsCount = ref(1000)
+
+const showAddRows = computed(() => {
+  renderVersion.value
+  return grid?.isNearBottom?.(10) ?? false
+})
+function doAddMoreRows() {
+  const n = Math.max(1, Math.min(10000, parseInt(addRowsCount.value, 10) || 1000))
+  grid?.expandRows(n)
+  history.push()
+  isDirty.value = true
+}
+
+const sortDialogRef = ref(null)
+const {
+  filterPanel,
+  showSortFilter,
+  filterConfig,
+  visibleFilterCols,
+  filterPanelStyle,
+  detectContiguousBlock: _detectContiguousBlock,
+  openFilterPanel,
+  openQuickFilterForActive,
+  applyFilter,
+  clearFilterCol,
+  doSort,
+  sortRange,
+  openSortDialog,
+  applySort,
+} = useSortFilter({
+  sortDialog: () => sortDialogRef.value,
+  sheetExtent: _sheetExtent,
+  sortFilter,
+  currentSheet,
+  activeCell,
+  renderVersion,
+  gridWrapRef,
+  history,
+  getGrid: () => grid,
+  readRect: _readRect,
+  rectBlocked: (rect, sn) => _rectBlocked(rect, sn),
+  pushEditOp: (sn, before, after, summary, extra) => _pushEditOp(sn, before, after, summary, extra),
+  repopulateGrid: () => _repopulateGrid(),
+  applyHiddenRows: () => _applyHiddenRows(),
+  markDirty: () => {
+    isDirty.value = true
+  },
+  formats,
+  captureFormatsRange: _captureFormatsRange,
+  readEngineFormats: _readEngineFormats,
+  resetEngineFormats: _resetEngineFormats,
+})
+
+const peersBySubSheet = computed(() => {
+  const out = new Map()
+  for (const u of presentUsers.value) {
+    if (!u.sub_sheet) continue
+    if (!out.has(u.sub_sheet)) out.set(u.sub_sheet, [])
+    out.get(u.sub_sheet).push(u)
+  }
+  return out
+})
+
+const _lastRemoteRC = new Map()
+
+const visibleRemoteCursors = computed(() => {
+  renderVersion.value
+  if (!grid) return []
+  for (const user of _lastRemoteRC.keys()) {
+    if (!remoteCursors.value.has(user)) _lastRemoteRC.delete(user)
+  }
+  return [...remoteCursors.value.entries()].flatMap(([user, cursor]) => {
+    if (cursor.subSheet !== currentSheet.value) return []
+    const r = cursor.range || {
+      r0: cursor.row,
+      c0: cursor.col,
+      r1: cursor.row,
+      c1: cursor.col,
+    }
+    const tl = grid.getCellRect?.(r.r0, r.c0)
+    const br = grid.getCellRect?.(r.r1, r.c1)
+    if (!tl || !br) return []
+    const width = br.x + br.width - tl.x
+    const height = br.y + br.height - tl.y
+    const stamp = `${cursor.row}:${cursor.col}:${cursor.subSheet}`
+    const prev = _lastRemoteRC.get(user)
+    const justMoved = prev !== undefined && prev !== stamp
+    _lastRemoteRC.set(user, stamp)
+    return [
+      {
+        user,
+        label: cursor.label,
+        labelPeers: cursor.labelPeers,
+        x: tl.x,
+        y: tl.y,
+        justMoved,
+        style: {
+          left: tl.x + 'px',
+          top: tl.y + 'px',
+          width: width + 'px',
+          height: height + 'px',
+          ...colourStyle(cursor.colour),
+        },
+      },
+    ]
+  })
+})
+
+const remoteCursorNames = useRemoteCursorNames(remoteCursors, visibleRemoteCursors)
+
+function _setupGridInstance() {
+  grid = createGrid(canvasRef.value, {
+    cells: {
+      getStyle: (id) => formats.get(id, currentSheet.value),
+      getDisplay: _cellDisplay,
+      getEditValue: (id) => _inputAt(id) ?? (id === activeCell.value ? formulaValue.value : ''),
+      getCellIds: () => _usedCellIds(),
+      isNumber: (id) => (showFormulas.value ? undefined : _isNumberAt(id)),
+      getMergeInfo: (id) => merge.getMasterInfo(id, currentSheet.value),
+      isSlave: (id) => merge.isSlave(id, currentSheet.value),
+      getMasterId: (id) => merge.getMasterId(id, currentSheet.value),
+      getComment: (id) => comments.hasOpenComment(id, currentSheet.value),
+      getValidation: (id) => validation.get(id, currentSheet.value),
+      getCondFormat: (id, val) =>
+        condFormat.getFormatOverride(id, val, currentSheet.value, (cid) => _displayValue(cid)),
+      getSparkline: (id) => (showFormulas.value ? null : _sparklineAt(id)),
+      getRightInset: (id) => {
+        const range = sortFilter.getRange(currentSheet.value)
+        if (!range) return 0
+        const p = parseCellId(id)
+        if (!p) return 0
+        return p.row === range.r0 && p.col >= range.c0 && p.col <= range.c1 ? 19 : 0
+      },
+      isCellEditable: (r, c) => !protection.isProtected(r, c, currentSheet.value),
+    },
+    host: {
+      onSelect(id) {
+        activeCell.value = id
+        const range = grid?.getSelection?.()
+        nameBox.value = id.includes(':') || !range ? id : nameBoxLabel(range)
+        _typedCell = null
+        _showInputInFormulaBar(id)
+        refreshActiveFormat()
+        _syncNumberFormat(id)
+        computeSelectionStats()
+        if (isPaintingFormat.value) _applyPaintedFormat()
+        const p = parseCellId(id)
+        if (p) {
+          const sel = grid?.getSelection?.()
+          const range = sel
+            ? {
+                r0: sel.r0,
+                c0: sel.c0,
+                r1: sel.r1,
+                c1: sel.c1,
+              }
+            : null
+          broadcastCursor(p.row, p.col, currentSheet.value, range)
+        }
+      },
+      onCommit(id, value) {
+        const homeSheet = editingHomeSheet.value
+        const writeSheet =
+          homeSheet && homeSheet !== currentSheet.value ? homeSheet : currentSheet.value
+
+        if (_cellBlocked(id, writeSheet)) {
+          grid?.render?.()
+          editingHomeSheet.value = null
+          editingHomeCell.value = null
+          _typedCell = null
+          syncFlags()
+          return
+        }
+
+        const trimmed = String(value ?? '').trim()
+        if (trimmed !== '') {
+          const v = validation.validate(id, value, writeSheet)
+          if (!v.valid && v.severity !== 'warn') {
+            toast.error(
+              v.message
+                ? __("This value isn't allowed. {0}", [v.message])
+                : __("This value isn't allowed"),
+            )
+            grid?.render?.()
+            editingHomeSheet.value = null
+            editingHomeCell.value = null
+            _typedCell = null
+            syncFlags()
+            return
+          }
+          if (!v.valid && v.severity === 'warn') {
+            const msg = v.message || 'Value flagged by data validation rule'
+            saveError.value = msg
+            setTimeout(() => {
+              if (saveError.value === msg) saveError.value = ''
+            }, 3500)
+          }
+        }
+        const before = _inputAt(id, writeSheet) ?? ''
+        _writeInputs(writeSheet, { [id]: value })
+        if (writeSheet === currentSheet.value && id === activeCell.value) formulaValue.value = value
+        if (writeSheet !== currentSheet.value) {
+          switchSheet(writeSheet, {
+            preserveEdit: true,
+          })
+        }
+        if (before !== value) {
+          const op = {
+            opType: 'edit',
+            subSheet: writeSheet,
+            cellRefs: [id],
+            before: {
+              [id]: before,
+            },
+            after: {
+              [id]: value,
+            },
+          }
+          const rowH = _refitRowsFor(writeSheet, { [id]: value })
+          if (rowH) {
+            op.beforeRowH = rowH.before
+            op.afterRowH = rowH.after
+          }
+          history.pushOp(op)
+        }
+        _maybeAutoLink(
+          [
+            {
+              id,
+              value,
+              before,
+            },
+          ],
+          writeSheet,
+        )
+        editingHomeSheet.value = null
+        editingHomeCell.value = null
+        _typedCell = null
+        syncFlags()
+        isDirty.value = true
+        recomputePivotsForSheet(writeSheet)
+      },
+      onInput(id, value) {
+        formulaValue.value = value
+        _typedCell = {
+          sheet: currentSheet.value,
+          cell: id,
+        }
+      },
+      onCancel(id) {
+        const homeSheet = editingHomeSheet.value
+        if (homeSheet && homeSheet !== currentSheet.value) {
+          switchSheet(homeSheet)
+        }
+        editingHomeSheet.value = null
+        editingHomeCell.value = null
+        _typedCell = null
+        _showInputInFormulaBar(id)
+      },
+      onHyperlinkClick(url) {
+        window.open(url, '_blank', 'noopener,noreferrer')
+      },
+      onLinkHover: _onLinkHover,
+      onDropdownClick(id, rule, pos) {
+        openDropdown(id, rule, pos)
+      },
+      onCheckboxToggle(id) {
+        toggleCheckbox(id)
+      },
+      onPivotDrill(r, c) {
+        return drillDownAt(r, c)
+      },
+      getSheetNames() {
+        return sheetNames.value
+      },
+      getCurrentSheet() {
+        return currentSheet.value
+      },
+      getEditingHomeSheet() {
+        return editingHomeSheet.value
+      },
+      onBlockedEdit: () => _flashProtected(currentSheet.value),
+      onFill(src, total, { withModifier = false } = {}) {
+        if (_fillDestBlocked(src, total)) return
+        _fillFromHandle(src, total, withModifier).catch((e) =>
+          console.error('[sheets] fill failed', e),
+        )
+      },
+      onBatchCommit(cells) {
+        if (_cellsBlocked(cells.map((c) => c.id))) return
+        const { before, after, refs } = diffCells(cells, (id) => _inputAt(id) ?? '')
+        _writeInputs(
+          currentSheet.value,
+          Object.fromEntries(cells.map(({ id, value }) => [id, value])),
+        )
+        const active = cells.find(({ id }) => id === activeCell.value)
+        if (active) formulaValue.value = active.value
+        if (refs.length) {
+          const op = {
+            opType: 'edit',
+            subSheet: currentSheet.value,
+            cellRefs: refs,
+            before,
+            after,
+            summary: refs.length > 1 ? `Edited ${refs.length} cells` : '',
+          }
+          const rowH = _refitRowsFor(currentSheet.value, after)
+          if (rowH) {
+            op.beforeRowH = rowH.before
+            op.afterRowH = rowH.after
+          }
+          history.pushOp(op)
+        }
+        _maybeAutoLink(
+          cells.map(({ id, value }) => ({
+            id,
+            value,
+            before: before[id] !== undefined ? before[id] : value,
+          })),
+          currentSheet.value,
+        )
+        syncFlags()
+        isDirty.value = true
+        recomputePivotsForSheet(currentSheet.value)
+      },
+      onResizeEnd() {
+        history.push()
+        isDirty.value = true
+      },
+      onColMove(fromCol, toCol, count) {
+        if (readOnly.value) return
+        doMoveCol(fromCol, toCol, count)
+      },
+      canEdit: () => !readOnly.value,
+    },
+    lazyValues: true,
+  })
+  grid.onRender(() => {
+    renderVersion.value++
+  })
+}
+function _pinGridWrapScroll() {
+  const wrap = gridWrapRef.value
+  if (!wrap) return
+  if (wrap.scrollTop) wrap.scrollTop = 0
+  if (wrap.scrollLeft) wrap.scrollLeft = 0
+}
+function _setupEventListeners() {
+  canvasRef.value.addEventListener('contextmenu', _onCanvasContextMenu)
+  ro = new ResizeObserver(([entry]) => {
+    const { width, height } = entry.contentRect
+    grid.resize(width, height)
+  })
+  ro.observe(gridWrapRef.value)
+  gridWrapRef.value.addEventListener('scroll', _pinGridWrapScroll, {
+    passive: true,
+  })
+  window.addEventListener('keydown', onGlobalKey)
+  document.addEventListener('paste', onDocPaste)
+  document.addEventListener('copy', onDocCopy)
+  document.addEventListener('cut', onDocCut)
+  document.addEventListener('mousedown', _onDocMouseDown)
+  window.addEventListener('focus', _refocusGridIfIdle)
+  document.addEventListener('visibilitychange', _refocusGridIfIdle)
+  window.addEventListener('beforeunload', _onBeforeUnload)
+  document.addEventListener('visibilitychange', _saveWhenHidden)
+}
+const _lastTabKey = () => `sheets:last-tab:${props.id}`
+function _lastTab() {
+  try {
+    return localStorage.getItem(_lastTabKey())
+  } catch {
+    return null
+  }
+}
+let _rememberTab = false
+watch(currentSheet, (sn) => {
+  if (!_rememberTab || props.version) return
+  try {
+    localStorage.setItem(_lastTabKey(), sn)
+  } catch {}
+})
+
+async function _openCollab() {
+  await _startEngine()
+  let state
+  try {
+    state = await collab.open(_client())
+  } catch (error) {
+    console.error('[sheets] could not open the live room', error)
+    collabState.value = 'failed'
+    loadError.value = {
+      kind: 'collab',
+      message: __('Check your connection, then reload.'),
+    }
+    return true
+  }
+  collabState.value = state
+  if (state !== 'live') return false
+  _syncDefinedNames()
+  _setRoute((cmd) => collab.dispatch(cmd))
+  if (props.title != null) currentTitle.value = props.title
+  _afterWorkbookLoaded()
+  void _recomputeAllPivots()
+  return true
+}
+
+function _afterWorkbookLoaded() {
+  const restored = grid.viewSnapshot?.()
+  if (restored) {
+    freezeRows.value = restored.freezeRows || 0
+    freezeCols.value = restored.freezeCols || 0
+    const filterHidden = new Set(sortFilter.computeHiddenRows(currentSheet.value))
+    manualHiddenRows.clear()
+    for (const r of restored.hiddenRows || []) if (!filterHidden.has(r)) manualHiddenRows.add(r)
+    manualHiddenCols.clear()
+    for (const c of restored.hiddenCols || []) manualHiddenCols.add(c)
+  }
+  _applyHiddenRows()
+  syncNames()
+  const last = _lastTab() ?? legacyCurrent.value
+  if (last && last !== currentSheet.value && sheetNames.value.includes(last)) switchSheet(last)
+  _rememberTab = true
+  activeCell.value = 'A1'
+  _showInputInFormulaBar('A1')
+  refreshActiveFormat()
+  _syncNumberFormat('A1')
+  syncFlags()
+}
+
+async function _openVersion() {
+  try {
+    const stored = await readStoredVersion(props.version)
+    if (!stored) throw new Error('unreadable version')
+    if ('body' in stored) await loadBody(stored.body, { inDrive: true })
+    else await _buildFromState(stored.state)
+  } catch (error) {
+    console.error('[sheets] could not show a version', error)
+    loadError.value = { kind: 'other', message: __("This version can't be shown.") }
+    return
+  }
+  _afterWorkbookLoaded()
+  void _recomputeAllPivots()
+}
+async function _buildFromState(state) {
+  await _startEngine()
+  const doc = new Y.Doc()
+  try {
+    Y.applyUpdate(doc, state)
+    await buildWorkbookFromDoc(doc, _client(), _glueStores())
+  } finally {
+    doc.destroy()
+  }
+}
+function showChanges(cells) {
+  grid?.setDiffOverlay(cells ? changedCellMap(cells) : null)
+  grid?.setActiveDiffSheet(currentSheet.value)
+}
+watch(currentSheet, (sheet) => grid?.setActiveDiffSheet(sheet))
+
+async function _loadInitialData() {
+  syncFlags()
+  if (props.version) return _openVersion()
+  if (props.collabSession && props.id && (await _openCollab())) return
+  if (props.id) {
+    await loadSheet(props.id)
+    if (props.title != null) currentTitle.value = props.title
+    _afterWorkbookLoaded()
+  } else {
+    await _startEngine()
+    syncFlags()
+    _rememberTab = true
+  }
+}
+
+const isInitialLoad = ref(true)
+let _markLoaded
+const _loaded = new Promise((resolve) => (_markLoaded = resolve))
+onMounted(async () => {
+  _setupGridInstance()
+  _setupEventListeners()
+  try {
+    await _loadInitialData()
+  } finally {
+    isInitialLoad.value = false
+    _markLoaded()
+  }
+  _refocusGridIfIdle()
+})
+let _unmounted = false
+onBeforeUnmount(() => {
+  _unmounted = true
+  const closing = props.collabSession
+    ? collab.close().then(() => (collabState.value = 'closed'))
+    : null
+  if (closing) void closing.finally(_stopEngine)
+  else _stopEngine()
+  gridWrapRef.value?.removeEventListener('scroll', _pinGridWrapScroll)
+  ro?.disconnect()
+  grid?.destroy()
+  window.removeEventListener('keydown', onGlobalKey)
+  document.removeEventListener('paste', onDocPaste)
+  document.removeEventListener('copy', onDocCopy)
+  document.removeEventListener('cut', onDocCut)
+  document.removeEventListener('mousedown', _onDocMouseDown)
+  window.removeEventListener('focus', _refocusGridIfIdle)
+  document.removeEventListener('visibilitychange', _refocusGridIfIdle)
+  window.removeEventListener('beforeunload', _onBeforeUnload)
+  document.removeEventListener('visibilitychange', _saveWhenHidden)
+})
+
+function hasUnsavedChanges() {
+  return saveState.value !== 'clean' && !collab.status.value?.isKeptOnDevice
+}
+function _onEngineCrash(reason) {
+  console.error('[sheets] IronCalc worker crashed:', reason)
+  loadError.value = { kind: 'crashed', message: reason }
+}
+function reloadPage() {
+  window.location.reload()
+}
+function _onBeforeUnload(e) {
+  if (!hasUnsavedChanges() || readOnly.value) return
+  void flushSave().catch(() => {})
+  e.preventDefault()
+  e.returnValue = ''
+}
+function _saveWhenHidden() {
+  if (document.visibilityState === 'hidden' && !readOnly.value) void flushSave().catch(() => {})
+}
+function flushSave() {
+  return collab.flush()
+}
+
+function _captureFormatsRange(rect, sheetName) {
+  const out = {}
+  if (!rect) return out
+  const sn = sheetName || currentSheet.value
+  for (let r = rect.r0; r <= rect.r1; r++) {
+    for (let c = rect.c0; c <= rect.c1; c++) {
+      const id = cellId(r, c)
+      out[id] = formats.getCellFormat(id, sn) || null
+    }
+  }
+  return out
+}
+
+function _recordFormatOp(ids, sn, mutate) {
+  const beforeFormats = {}
+  for (const id of ids) beforeFormats[id] = formats.getCellFormat(id, sn) || null
+  mutate()
+  const afterFormats = {}
+  for (const id of ids) afterFormats[id] = formats.getCellFormat(id, sn) || null
+  history.pushOp({
+    opType: 'format',
+    subSheet: sn,
+    beforeFormats,
+    afterFormats,
+  })
+}
+
+function _recordScopedFormatOp(ops) {
+  const sn = currentSheet.value
+  const info = _selectionScope()
+  const scope = info
+    ? formatScope(info.rect, info.totalRows, info.totalCols)
+    : {
+        kind: 'cells',
+      }
+  const op = {
+    opType: 'format',
+    subSheet: sn,
+  }
+  if (scope.kind === 'cols') {
+    op.beforeCols = _captureAxis('col', scope.cols, sn)
+    ops.cols(scope.cols, sn)
+    op.afterCols = _captureAxis('col', scope.cols, sn)
+  } else if (scope.kind === 'rows') {
+    op.beforeRows = _captureAxis('row', scope.rows, sn)
+    ops.rows(scope.rows, sn)
+    op.afterRows = _captureAxis('row', scope.rows, sn)
+  } else {
+    const ids = selectionIds()
+    op.beforeFormats = {}
+    for (const id of ids) op.beforeFormats[id] = formats.getCellFormat(id, sn) || null
+    ops.cells(ids, sn)
+    op.afterFormats = {}
+    for (const id of ids) op.afterFormats[id] = formats.getCellFormat(id, sn) || null
+  }
+  history.pushOp(op)
+}
+function _captureAxis(axis, keys, sn) {
+  const get = axis === 'col' ? formats.getCol : formats.getRow
+  const out = {}
+  for (const k of keys) out[k] = get(k, sn) || null
+  return out
+}
+function _captureValidationRange(rect, sheetName) {
+  const out = {}
+  if (!rect) return out
+  const sn = sheetName || currentSheet.value
+  for (let r = rect.r0; r <= rect.r1; r++) {
+    for (let c = rect.c0; c <= rect.c1; c++) {
+      const id = cellId(r, c)
+      out[id] = validation.get(id, sn) || null
+    }
+  }
+  return out
+}
+
+function _pasteAffectedRects(destSel) {
+  const rects = destSel ? [destSel] : []
+  const src = clipboard.getSourceSel()
+  if (src) {
+    const anch = parseCellId(activeCell.value)
+    if (anch)
+      rects.push({
+        r0: anch.row,
+        c0: anch.col,
+        r1: anch.row + (src.r1 - src.r0),
+        c1: anch.col + (src.c1 - src.c0),
+      })
+    if (clipboard.getMode() === 'cut' && clipboard.getSourceSheet() === currentSheet.value)
+      rects.push(src)
+  }
+  return rects
+}
+
+function _cutSourceElsewhere(sn) {
+  const sheetName = clipboard.getSourceSheet()
+  if (clipboard.getMode() !== 'cut' || !sheetName || sheetName === sn) return null
+  return { sheet: sheetName, rect: clipboard.getSourceSel() }
+}
+
+const {
+  protectionNotice,
+  flashProtected: _flashProtected,
+  rectBlocked: _rectBlocked,
+  cellBlocked: _cellBlocked,
+  cellsBlocked: _cellsBlocked,
+  cellSilentlyProtected: _cellSilentlyProtected,
+  fillDestBlocked: _fillDestBlocked,
+  protectSelection,
+  unprotectSelection,
+  toggleSheetProtection,
+  selectionHasProtectedRange,
+  tabMenuSheetLocked,
+} = useProtection({
+  protection,
+  currentSheet,
+  contextMenu,
+  tabMenu,
+  history,
+  getGrid: () => grid,
+  markDirty: () => {
+    isDirty.value = true
+  },
+})
+
+function _diffRefs(before, after) {
+  const ids = new Set([...Object.keys(before || {}), ...Object.keys(after || {})])
+  return [...ids].filter((id) => before?.[id] !== after?.[id])
+}
+
+function onSave() {
+  void flushSave().catch(() => {})
+}
+
+function onFormulaInput(e) {
+  formulaValue.value = e.target.value
+  _typedCell = {
+    sheet: currentSheet.value,
+    cell: activeCell.value,
+  }
+  updateAc(e.target.value, e.target.selectionStart)
+}
+function onFormulaKey(e) {
+  if (acVisible.value) {
+    if (e.key === 'ArrowDown') {
+      e.preventDefault()
+      acIdx.value = Math.min(acIdx.value + 1, acItems.value.length - 1)
+      return
+    }
+    if (e.key === 'ArrowUp') {
+      e.preventDefault()
+      acIdx.value = Math.max(acIdx.value - 1, 0)
+      return
+    }
+    if ((e.key === 'Tab' || e.key === 'Enter') && acItems.value[acIdx.value]) {
+      e.preventDefault()
+      commitAc(acItems.value[acIdx.value])
+      return
+    }
+    if (e.key === 'Escape') {
+      acItems.value = []
+      return
+    }
+  }
+  const ac = autoCloseKey(e.key, e.target.value, e.target.selectionStart, e.target.selectionEnd)
+  if (ac) {
+    e.preventDefault()
+    const el = e.target
+    formulaValue.value = ac.value
+    updateAc(ac.value, ac.caret)
+    nextTick(() => el.setSelectionRange(ac.caret, ac.caret))
+    return
+  }
+  if (e.key === 'Enter' || e.key === 'Tab') {
+    e.preventDefault()
+    _commitFormulaBar()
+    canvasRef.value?.focus()
+  }
+  if (e.key === 'Escape') {
+    _cancelFormulaBar()
+    canvasRef.value?.focus()
+  }
+}
+
+function _commitFormulaBar() {
+  const homeSheet = editingHomeSheet.value
+  const homeCell = editingHomeCell.value
+  const targetSheet = homeSheet || currentSheet.value
+  const targetId = homeCell || activeCell.value
+  if (_cellBlocked(targetId, targetSheet)) {
+    editingHomeSheet.value = null
+    editingHomeCell.value = null
+    _typedCell = null
+    _showInputInFormulaBar(targetId, targetSheet)
+    return
+  }
+  const value = formulaValue.value
+  const before = _inputAt(targetId, targetSheet) ?? ''
+  if (homeSheet && homeSheet !== currentSheet.value) {
+    switchSheet(homeSheet, {
+      preserveEdit: true,
+    })
+  }
+  _writeInputs(targetSheet, { [targetId]: value })
+  editingHomeSheet.value = null
+  editingHomeCell.value = null
+  _typedCell = null
+  if (before !== value) {
+    const op = {
+      opType: 'edit',
+      subSheet: targetSheet,
+      cellRefs: [targetId],
+      before: { [targetId]: before },
+      after: { [targetId]: value },
+      summary: 'Edit cell',
+    }
+    const rowH = _refitRowsFor(targetSheet, { [targetId]: value })
+    if (rowH) {
+      op.beforeRowH = rowH.before
+      op.afterRowH = rowH.after
+    }
+    history.pushOp(op)
+    syncFlags()
+    isDirty.value = true
+  }
+  _maybeAutoLink(
+    [
+      {
+        id: targetId,
+        value,
+        before,
+      },
+    ],
+    targetSheet,
+  )
+}
+function _cancelFormulaBar() {
+  const homeSheet = editingHomeSheet.value
+  const homeCell = editingHomeCell.value
+  if (homeSheet && homeSheet !== currentSheet.value) {
+    switchSheet(homeSheet)
+    activeCell.value = homeCell
+    _showInputInFormulaBar(homeCell, homeSheet)
+  } else {
+    _showInputInFormulaBar(activeCell.value)
+  }
+  editingHomeSheet.value = null
+  editingHomeCell.value = null
+  _typedCell = null
+}
+
+const {
+  fillFromHandle: _fillFromHandle,
+  fillDown,
+  fillRight,
+} = useFill({
+  getGrid: () => grid,
+  currentSheet,
+  formats,
+  merge,
+  validation,
+  condFormat,
+  history,
+  isDirty,
+  syncFlags,
+  markEdited,
+  readInputs: _readInputs,
+  writeInputs: _writeInputs,
+  captureFormatsRange: _captureFormatsRange,
+  captureValidationRange: _captureValidationRange,
+  diffRefs: _diffRefs,
+  rectBlocked: _rectBlocked,
+  refitRowsFor: _refitRowsFor,
+  readEngineFormats: _readEngineFormats,
+})
+
+const clipboardHas = ref(false)
+
+function _insertRowsColsFromSelection() {
+  if (readOnly.value) return
+  const s = grid?.getSelection?.()
+  if (!s) return
+  if (s.mode === 'col') {
+    contextMenu.targetCol = s.c0
+    doInsertCol(false, s.c1 - s.c0 + 1)
+  } else {
+    contextMenu.targetRow = s.r0
+    doInsertRow(false, s.r1 - s.r0 + 1)
+  }
+}
+function _deleteRowsColsFromSelection() {
+  if (readOnly.value) return
+  const s = grid?.getSelection?.()
+  if (!s) return
+  if (s.mode === 'col') {
+    contextMenu.targetCol = s.c0
+    doDeleteCol()
+  } else {
+    contextMenu.targetRow = s.r0
+    doDeleteRow()
+  }
+}
+const { onGlobalKey } = useShortcuts({
+  formulaInputEl: () => formulaInputRef.value,
+  undo,
+  redo,
+  onSave,
+  toggleFmt,
+  repeatLast,
+  toggleShowFormulas,
+  showFindReplace,
+  openFindReplace,
+  openHyperlinkDialog,
+  openCommentPanel,
+  openQuickFilterForActive,
+  contextMenu,
+  tabMenu,
+  commentPanel,
+  dropdownPanel,
+  splitText,
+  revertSplitPreview: _revertSplitPreview,
+  closeSplit: _closeSplit,
+  clipboard,
+  clipboardHas,
+  setMarchingAnts: (v) => grid?.setMarchingAnts(v),
+  fillDown,
+  fillRight,
+  runSmartFill,
+  insertRowsCols: _insertRowsColsFromSelection,
+  deleteRowsCols: _deleteRowsColsFromSelection,
+  applyNumberFormat: onNumberFormatChange,
+  pasteValues: () => doPasteSpecial('values'),
+  readOnly: () => readOnly.value,
+})
+
+const {
+  refocusGridIfIdle: _refocusGridIfIdle,
+  onDocCopy,
+  onDocCut,
+  onDocPaste,
+  doPasteSpecial,
+} = useClipboard({
+  clipboard,
+  getGrid: () => grid,
+  canvasRef,
+  formulaInputRef,
+  gridWrapRef,
+  readOnly,
+  currentSheet,
+  activeCell,
+  clipboardHas,
+  contextMenu,
+  condFormat,
+  history,
+  isDirty,
+  syncFlags,
+  rectBlocked: _rectBlocked,
+  flashProtected: _flashProtected,
+  showInput: _showInputInFormulaBar,
+  readInputs: _readInputs,
+  pasteAffectedRects: _pasteAffectedRects,
+  cutSourceElsewhere: _cutSourceElsewhere,
+  captureFormatsRange: _captureFormatsRange,
+  captureValidationRange: _captureValidationRange,
+  diffRefs: _diffRefs,
+  refitRowsFor: _refitRowsFor,
+})
+
+function _syncViewMirrors() {
+  const v = grid?.viewSnapshot?.()
+  if (!v) return
+  freezeRows.value = v.freezeRows || 0
+  freezeCols.value = v.freezeCols || 0
+  manualHiddenRows.clear()
+  for (const r of v.hiddenRows || []) manualHiddenRows.add(r)
+  manualHiddenCols.clear()
+  for (const c of v.hiddenCols || []) manualHiddenCols.add(c)
+}
+function _afterHistoryNavigate(id) {
+  _repopulateGrid()
+  _applyHiddenRows()
+  _syncViewMirrors()
+  syncNames()
+  commentPanel.open = false
+  activeCell.value = id
+  _showInputInFormulaBar(id)
+  refreshActiveFormat()
+  _syncNumberFormat(id)
+  syncFlags()
+  grid?.setMarchingAnts(null)
+  clipboard.clear()
+  clipboardHas.value = false
+  isDirty.value = true
+}
+
+let _numFmtSeq = 0
+function _syncNumberFormat(id) {
+  const sn = currentSheet.value
+  const ours = formats.get(id, sn).numberFormat || ''
+  activeNumberFormat.value = ours
+  const seq = ++_numFmtSeq
+  const p = parseCellId(id)
+  if (ours || !p) return
+  _readEngineFormats({ r0: p.row, c0: p.col, r1: p.row, c1: p.col }, sn)
+    .then((fmts) => {
+      if (seq === _numFmtSeq) activeNumberFormat.value = numFmtFromEngine(fmts[id], { dates: true })
+    })
+    .catch(() => {})
+}
+function toggleNumberFmt(type) {
+  onNumberFormatChange(activeNumberFormatType.value === type ? '' : type)
+}
+
+let _copiedFormat = null
+function toggleFormatPainter() {
+  if (isPaintingFormat.value) {
+    isPaintingFormat.value = false
+    _copiedFormat = null
+    return
+  }
+  const srcId = activeCell.value
+  _copiedFormat = {
+    ...formats.get(srcId, currentSheet.value),
+  }
+  isPaintingFormat.value = true
+}
+function _applyPaintedFormat() {
+  if (!isPaintingFormat.value || !_copiedFormat) return
+  _recordScopedFormatOp(_patchFmtOps(_copiedFormat))
+  syncFlags()
+  isDirty.value = true
+  isPaintingFormat.value = false
+  _copiedFormat = null
+  refreshActiveFormat()
+}
+async function onNumberFormatChange(value) {
+  const sn = currentSheet.value
+  const ids = selectionIds()
+  let engineIds = []
+  if (!value) {
+    const sel = grid?.getSelection()
+    const small = sel && (sel.r1 - sel.r0 + 1) * (sel.c1 - sel.c0 + 1) <= 10000
+    const engineFmts = small ? await _readEngineFormats(sel, sn) : {}
+    engineIds = Object.keys(engineFmts)
+    for (const id of engineIds) {
+      const ours = numFmtFromEngine(engineFmts[id], { dates: true })
+      if (ours && !formats.get(id, sn).numberFormat)
+        formats.applyToRange([id], { numberFormat: ours }, sn)
+    }
+  }
+  _recordFormatOp(ids, sn, () =>
+    formats.applyToRange(
+      ids,
+      {
+        numberFormat: value,
+      },
+      sn,
+    ),
+  )
+  if (engineIds.length) _resetEngineFormats(engineIds, sn)
+  grid?.render?.()
+  _syncNumberFormat(activeCell.value)
+  syncFlags()
+  isDirty.value = true
+}
+
+function openCommentPanel() {
+  if (!grid) return
+  const id = activeCell.value
+  const p = parseCellId(id)
+  const cv = canvasRef.value?.getBoundingClientRect()
+  const cell = p && grid.getCellRect ? grid.getCellRect(p.row, p.col) : null
+  const PANEL_W = 260,
+    PANEL_H = 200,
+    GAP = 6
+  let x, y
+  if (cv && cell) {
+    x = cv.left + cell.x + cell.width + GAP
+    y = cv.top + cell.y
+    if (x + PANEL_W > window.innerWidth) x = cv.left + cell.x - PANEL_W - GAP
+    if (x < 4) x = 4
+    if (y + PANEL_H > window.innerHeight) y = Math.max(4, window.innerHeight - PANEL_H - 4)
+  } else {
+    const rect = cv || {
+      left: 100,
+      top: 100,
+    }
+    x = rect.left + 60
+    y = rect.top + 40
+  }
+  commentPanel.id = id
+  commentPanel.x = x
+  commentPanel.y = y
+  commentPanel.draft = ''
+  _loadCommentThread()
+  commentPanel.open = true
+  void nextTick(() => noteBoxRef.value?.focus())
+}
+const noteBoxRef = ref(null)
+
+function _loadCommentThread() {
+  const t = comments.getThread(commentPanel.id, currentSheet.value)
+  commentPanel.thread = t ? t.thread : []
+  commentPanel.resolved = t ? t.resolved : false
+}
+
+function _afterCommentChange() {
+  _loadCommentThread()
+  notesPanel.rev++
+  grid?.render()
+  history.push()
+  isDirty.value = true
+}
+function addCommentReply() {
+  const text = commentPanel.draft.trim()
+  if (!text) return
+  comments.addReply(
+    commentPanel.id,
+    {
+      author: userEmail.value,
+      name: userFullName.value || userEmail.value,
+      text,
+    },
+    currentSheet.value,
+  )
+  commentPanel.draft = ''
+  _afterCommentChange()
+}
+function toggleResolveComment() {
+  comments.resolve(commentPanel.id, !commentPanel.resolved, currentSheet.value)
+  _afterCommentChange()
+}
+function deleteCommentReply(i) {
+  comments.removeReply(commentPanel.id, i, currentSheet.value)
+  _afterCommentChange()
+  if (!commentPanel.thread.length) commentPanel.open = false
+}
+function deleteComment() {
+  comments.clear(commentPanel.id, currentSheet.value)
+  commentPanel.open = false
+  notesPanel.rev++
+  grid?.render()
+  history.push()
+  isDirty.value = true
+}
+
+function commentTime(ts) {
+  if (!ts) return ''
+  const s = Math.max(0, Math.round((Date.now() - ts) / 1000))
+  if (s < 60) return 'just now'
+  const m = Math.round(s / 60)
+  if (m < 60) return `${m}m ago`
+  const h = Math.round(m / 60)
+  if (h < 24) return `${h}h ago`
+  return new Date(ts).toLocaleDateString()
+}
+
+const { notesPanel, allNotes, notesGrouped, toggleNotesPanel, jumpToNote } = useNotesPanel({
+  comments,
+  sheetNames,
+  currentSheet,
+  activeCell,
+  getGrid: () => grid,
+  switchSheet: (n) => switchSheet(n),
+  openCommentPanel: () => openCommentPanel(),
+  onOpened: () => emit('notes-opened'),
+})
+
+function goToCell(sheetName, id) {
+  if (!grid || !sheetNames.value.includes(sheetName)) return false
+  const p = parseCellId(id)
+  if (!p) return false
+  if (sheetName !== currentSheet.value) switchSheet(sheetName)
+  nextTick(() => {
+    grid.moveTo(p.row, p.col)
+    activeCell.value = id
+  })
+  return true
+}
+
+function _draftEdit() {
+  const target = editingHomeCell.value
+    ? {
+        sheet: editingHomeSheet.value,
+        cell: editingHomeCell.value,
+      }
+    : _typedCell
+  if (!target) return null
+  const committed = _inputAt(target.cell, target.sheet) ?? ''
+  if (String(committed ?? '') === String(formulaValue.value ?? '')) return null
+  return {
+    ...target,
+    value: formulaValue.value,
+  }
+}
+defineExpose({
+  activeCell,
+  currentSheet,
+  sheetNames,
+  saveState,
+  flushSave,
+  get hasLoadError() {
+    return loadError.value !== null
+  },
+  get isCollab() {
+    return collabOn.value
+  },
+  restoreVersion: restoreCollabVersion,
+  loseAccess: (lost) => collab.loseAccess(lost),
+  regainAccess: (mayEdit) => collab.regainAccess(mayEdit),
+  workbookJson: () => workbookJson(_draftEdit()),
+  hasDraft: () => _draftEdit() !== null,
+  hasUnsentWork: () => collab.hasUnsent(),
+  goToCell,
+  closeNotes: () => {
+    notesPanel.open = false
+  },
+  whenLoaded: () => _loaded,
+  docState: () => collab.docState(),
+  showChanges,
+  exportXLSX,
+})
+async function restoreCollabVersion(seq, bytes) {
+  const notice = await collab.restore(Number(seq), bytes)
+  if (!notice.isRestored) throw new Error(notice.message)
+  return notice.message
+}
+function addNoteFromPanel() {
+  openCommentPanel()
+}
+
+function fromContextMenu(action) {
+  contextMenu.open = false
+  action()
+}
+
+const validationDialogRef = ref(null)
+function openValidationDialog() {
+  validationDialogRef.value?.open(validation.get(activeCell.value, currentSheet.value))
+}
+async function _applyValidation(rule) {
+  const ids = selectionIds()
+  const sn = currentSheet.value
+  if (rule.type !== 'checkbox') {
+    for (const id of ids) validation.set(id, rule, sn)
+    grid?.render()
+    history.push()
+    isDirty.value = true
+    return
+  }
+  const inputs = await _readIds(ids, sn)
+  const beforeValidation = {}
+  const afterValidation = {}
+  for (const id of ids) {
+    beforeValidation[id] = validation.get(id, sn) || null
+    validation.set(id, rule, sn)
+    afterValidation[id] = rule
+  }
+  const blanks = ids.filter((id) => (inputs[id] ?? '') === '')
+  const before = Object.fromEntries(blanks.map((id) => [id, '']))
+  const after = Object.fromEntries(blanks.map((id) => [id, 'FALSE']))
+  if (blanks.length) _writeInputs(sn, after)
+  const op = {
+    opType: 'edit',
+    subSheet: sn,
+    cellRefs: blanks,
+    before,
+    after,
+    beforeValidation,
+    afterValidation,
+    summary: 'Insert checkboxes',
+  }
+  history.pushOp(op)
+  grid?.render()
+  syncFlags()
+  isDirty.value = true
+}
+function removeValidation() {
+  const ids = selectionIds()
+  const sn = currentSheet.value
+  for (const id of ids) validation.clear(id, sn)
+  grid?.render()
+  history.push()
+  isDirty.value = true
+}
+function openDropdown(id, rule, pos = {}) {
+  if (rule?.type !== 'list') return
+  dropdownPanel.id = id
+  dropdownPanel.options = rule.options
+  dropdownPanel.rule = rule
+  dropdownPanel.value = _inputAt(id) ?? ''
+  dropdownPanel.x = pos.x ?? 0
+  dropdownPanel.y = pos.y ?? 0
+  dropdownPanel.w = pos.w ?? 120
+  dropdownPanel.open = true
+}
+watch([activeCell, currentSheet], ([id], [, sheetBefore]) => {
+  if (dropdownPanel.open && (id !== dropdownPanel.id || currentSheet.value !== sheetBefore))
+    dropdownPanel.open = false
+})
+async function pickDropdownOption(opt) {
+  const id = dropdownPanel.id
+  const sn = currentSheet.value
+  dropdownPanel.open = false
+  if (_cellBlocked(id, sn)) return
+  const before = { [id]: await _readInput(id, sn) }
+  const after = { [id]: String(opt) }
+  _writeInputs(sn, after)
+  _pushEditOp(sn, before, after, 'Edit cell')
+  recomputePivotsForSheet(sn)
+}
+
+async function toggleCheckbox(id) {
+  const sn = currentSheet.value
+  const before = { [id]: await _readInput(id, sn) }
+  const after = { [id]: before[id].toUpperCase() === 'TRUE' ? 'FALSE' : 'TRUE' }
+  _writeInputs(sn, after)
+  _pushEditOp(sn, before, after, 'Toggle checkbox')
+  recomputePivotsForSheet(sn)
+}
+
+const cfDialogRef = ref(null)
+function openCfDialog(existingId) {
+  cfDialogRef.value?.open(existingId, grid?.getSelection())
+}
+function _onCfChanged() {
+  history.push()
+  syncFlags()
+  grid?.render()
+  isDirty.value = true
+}
+
+async function _findCells(query, sheet) {
+  if (!_client()) return []
+  const { cells } = await _client().findCells({ sheet, query })
+  return cells.map(({ row, col, input }) => ({ id: cellId(row - 1, col - 1), input }))
+}
+function _replaceCells(before, after, sn) {
+  if (sn !== currentSheet.value) return
+  _writeInputs(sn, after)
+  _pushEditOp(sn, before, after, 'Replace')
+}
+function closeFindReplace() {
+  showFindReplace.value = false
+  canvasRef.value?.focus?.()
+}
+function onNavigateTo(id) {
+  if (!grid) return
+  const p = parseCellId(id)
+  if (!p) return
+  grid.moveTo(p.row, p.col)
+}
+
+const {
+  slicerVersion,
+  activeSlicers,
+  insertSlicer,
+  removeSlicer,
+  toggleSlicerValue,
+  selectAllSlicer,
+  clearSlicerValues,
+  changeSlicerColumn,
+  startSlicerDrag,
+} = useSlicers({
+  sortFilter,
+  slicers,
+  currentSheet,
+  activeCell,
+  contextMenu,
+  history,
+  getGrid: () => grid,
+  getGridOrigin: () => canvasRef.value?.getBoundingClientRect() ?? null,
+  usedCellIds: () => _usedCellIds(),
+  detectContiguousBlock: _detectContiguousBlock,
+  repopulateGrid: () => _repopulateGrid(),
+  applyHiddenRows: () => _applyHiddenRows(),
+  markDirty: () => {
+    isDirty.value = true
+  },
+})
+
+function _refocusGridAfterDialog() {
+  setTimeout(_refocusGridIfIdle)
+}
+
+function onNameBoxEnter(e) {
+  const range = grid && parseNameBox(e.target.value, grid.getTotalRows(), grid.getTotalCols())
+  if (range) {
+    grid.moveTo(range.r0, range.c0)
+    if (range.r0 !== range.r1 || range.c0 !== range.c1 || range.mode !== 'cell')
+      grid.setSelection(range)
+  }
+  onNameBoxDone()
+}
+function onNameBoxDone() {
+  nameBoxTyped.value = null
+  canvasRef.value?.focus()
+}
+
+const tabsBarRef = ref(null)
+function startTabRename(name) {
+  tabMenu.open = false
+  tabsBarRef.value?.startRenaming(name)
+}
+function renameSheetInPlace(oldName, newName) {
+  if (readOnly.value || !_renameSheet(oldName, newName)) return false
+  namedRanges.renameSheet(oldName, newName)
+  _syncDefinedNames()
+  history.push()
+  isDirty.value = true
+  return true
+}
+function doDuplicateSheet(name) {
+  tabMenu.open = false
+  _duplicateSheet(name)
+  history.push()
+  isDirty.value = true
+}
+function doDeleteSheet(name) {
+  tabMenu.open = false
+  if (_deleteSheet(name)) {
+    namedRanges.deleteSheet(name)
+    _syncDefinedNames()
+    history.push()
+    isDirty.value = true
+  }
+}
+function _onDocMouseDown(e) {
+  const menus = document.querySelectorAll(
+    '.sn-ctx-menu, .sn-comment-panel, .sn-dropdown-panel, .sn-sp-pop',
+  )
+  let inside = false
+  for (const el of menus)
+    if (el.contains(e.target)) {
+      inside = true
+      break
+    }
+  if (!inside) {
+    contextMenu.open = false
+    tabMenu.open = false
+    dropdownPanel.open = false
+    if (splitText.open) {
+      _revertSplitPreview()
+      _closeSplit()
+    }
+  }
+}
+
+function _structural(axis, map, forward) {
+  const sn = currentSheet.value
+  _dispatch(_command(forward.type, { sheet: sn, ...forward.payload }))
+  const engines = [
+    formats,
+    merge,
+    comments,
+    validation,
+    protection,
+    condFormat,
+    sortFilter,
+    namedRanges,
+    charts,
+    pivot,
+  ]
+  if (axis === 'row') {
+    for (const e of engines) e.remapRows(map, sn)
+    grid.remapRowsMeta(map)
+  } else {
+    for (const e of [...engines, slicers]) e.remapCols(map, sn)
+    grid.remapColsMeta(map)
+  }
+  _syncDefinedNames()
+  history.push()
+  syncFlags()
+  _afterStructural(sn)
+}
+
+function _afterStructural(sn) {
+  _repopulateGrid()
+  _applyHiddenRows()
+  grid?.render?.()
+  recomputePivotsForSheet(sn)
+}
+
+function doInsertRow(below = false, count = 1) {
+  contextMenu.open = false
+  const atRow = contextMenu.targetRow + (below ? 1 : 0)
+  _structural('row', insertMap(atRow, count), {
+    type: 'insertRows',
+    payload: { row: atRow + 1, count },
+  })
+}
+
+const zoomLevel = ref(1)
+function zoomBy(delta) {
+  const next = Math.round(((grid?.getZoom() ?? 1) + delta) * 10) / 10
+  grid?.setZoom(next)
+  zoomLevel.value = grid?.getZoom() ?? 1
+}
+function resetZoom() {
+  grid?.setZoom(1)
+  zoomLevel.value = 1
+}
+
+function setFontFamily(keyOrStack) {
+  const stack = FONT_FAMILY_STACK[keyOrStack] || keyOrStack
+  _recordScopedFormatOp(
+    _patchFmtOps({
+      fontFamily: stack,
+    }),
+  )
+  refreshActiveFormat()
+  grid?.render()
+  syncFlags()
+  recordAction?.('setFontFamily', [stack])
+  isDirty.value = true
+}
+
+function _patchFmtOps(patch) {
+  return {
+    cols: (cols, sn) => formats.applyToColumns(cols, patch, sn),
+    rows: (rows, sn) => formats.applyToRows(rows, patch, sn),
+    cells: (ids, sn) => formats.applyToRange(ids, patch, sn),
+  }
+}
+const _clampFont = (v) => Math.max(8, Math.min(72, v))
+function adjustFontSize(delta) {
+  _recordScopedFormatOp(fontSizeOps(formats, (size) => _clampFont(size + delta)))
+  refreshActiveFormat()
+  grid?.render()
+  syncFlags()
+  recordAction?.('adjustFontSize', [delta])
+  isDirty.value = true
+}
+
+function setFontSize(px) {
+  const n = _clampFont(parseInt(px, 10) || 13)
+  _recordScopedFormatOp(fontSizeOps(formats, () => n))
+  refreshActiveFormat()
+  grid?.render()
+  syncFlags()
+  recordAction?.('setFontSize', [n])
+  isDirty.value = true
+}
+
+function _autoLinkChange(id, value, before, sn) {
+  const url = detectHyperlink(String(value ?? ''))
+  const prev = formats.getCellFormat(id, sn).hyperlink || null
+  if (url)
+    return prev === url
+      ? null
+      : {
+          id,
+          url,
+        }
+  return prev && isAutoLinkText(before, prev)
+    ? {
+        id,
+        url: null,
+      }
+    : null
+}
+
+function _maybeAutoLink(cells, sn) {
+  const changes = cells.map((c) => _autoLinkChange(c.id, c.value, c.before, sn)).filter(Boolean)
+  if (!changes.length) return
+  _recordFormatOp(
+    changes.map((c) => c.id),
+    sn,
+    () => {
+      for (const { id, url } of changes)
+        formats.applyToRange(
+          [id],
+          {
+            hyperlink: url,
+          },
+          sn,
+        )
+    },
+  )
+  refreshActiveFormat()
+  grid?.render()
+  syncFlags()
+}
+const hyperlinkDialogRef = ref(null)
+function openHyperlinkDialog() {
+  const id = activeCell.value
+  const fmt = formats.get(id, currentSheet.value)
+  hyperlinkDialogRef.value?.open(_inputAt(id) ?? '', fmt.hyperlink || '')
+}
+async function confirmHyperlink({ text, url: rawUrl }) {
+  const url = (rawUrl || '').trim()
+  if (!url) return
+  const id = activeCell.value
+  const sh = currentSheet.value
+  if (_cellBlocked(id, sh)) return
+  const before = { [id]: await _readInput(id, sh) }
+  const after = { [id]: text }
+  const fmtOf = () => {
+    const f = formats.getCellFormat(id, sh)
+    return f ? { ...f } : null
+  }
+  const beforeFormats = { [id]: fmtOf() }
+  if (text !== before[id]) _writeInputs(sh, after)
+  formats.applyToRange(
+    [id],
+    {
+      hyperlink: url,
+    },
+    sh,
+  )
+  const op = {
+    opType: 'edit',
+    subSheet: sh,
+    cellRefs: [id],
+    before,
+    after,
+    beforeFormats,
+    afterFormats: { [id]: fmtOf() },
+    summary: 'Insert link',
+  }
+  history.pushOp(op)
+  refreshActiveFormat()
+  grid?.render()
+  syncFlags()
+  isDirty.value = true
+}
+function removeHyperlink() {
+  const id = activeCell.value
+  const sh = currentSheet.value
+  formats.applyToRange(
+    [id],
+    {
+      hyperlink: null,
+    },
+    sh,
+  )
+  history.push()
+  refreshActiveFormat()
+  grid?.render()
+  syncFlags()
+  isDirty.value = true
+}
+
+const {
+  linkCard,
+  onLinkHover: _onLinkHover,
+  onLinkCardEnter,
+  onLinkCardLeave,
+  openLinkCardUrl,
+  editLinkCardCell,
+  unlinkLinkCardCell,
+  replaceLinkWithTitle,
+} = useLinkCard({
+  formats,
+  currentSheet,
+  activeCell,
+  formulaValue,
+  readOnly,
+  gridWrapRef,
+  getGrid: () => grid,
+  inputAt: _inputAt,
+  readInput: _readInput,
+  writeInputs: _writeInputs,
+  cellBlocked: (id, sn) => _cellBlocked(id, sn),
+  cellSilentlyProtected: (id, sn) => _cellSilentlyProtected(id, sn),
+  recordFormatOp: (ids, sn, mutate) => _recordFormatOp(ids, sn, mutate),
+  pushEditOp: (sn, before, after, summary, extra) => _pushEditOp(sn, before, after, summary, extra),
+  refreshActiveFormat: () => refreshActiveFormat(),
+  syncFlags: () => syncFlags(),
+  markDirty: () => {
+    isDirty.value = true
+  },
+  openHyperlinkDialog: () => openHyperlinkDialog(),
+})
+
+function openInsertMany(kind, below = false) {
+  contextMenu.open = false
+  insertMany.kind = kind
+  insertMany.below = below
+  insertMany.count = 5
+  showInsertManyDialog.value = true
+}
+function confirmInsertMany() {
+  const n = Math.max(1, Math.min(1000, parseInt(insertMany.count, 10) || 1))
+  showInsertManyDialog.value = false
+  if (insertMany.kind === 'row') doInsertRow(insertMany.below, n)
+  else doInsertCol(insertMany.below, n)
+}
+function doDeleteRow() {
+  contextMenu.open = false
+  const sel = grid.getSelection()
+  const rowSpan = sel && (sel.mode === 'row' || sel.mode === 'cell')
+  const within = rowSpan && contextMenu.targetRow >= sel.r0 && contextMenu.targetRow <= sel.r1
+  const start = within ? sel.r0 : contextMenu.targetRow
+  const count = within ? sel.r1 - sel.r0 + 1 : 1
+  _structural('row', deleteMap(start, count), {
+    type: 'deleteRows',
+    payload: { row: start + 1, count },
+  })
+}
+
+function doInsertCol(right = false, count = 1) {
+  contextMenu.open = false
+  const atCol = contextMenu.targetCol + (right ? 1 : 0)
+  _structural('col', insertMap(atCol, count), {
+    type: 'insertColumns',
+    payload: { col: atCol + 1, count },
+  })
+}
+function doDeleteCol() {
+  contextMenu.open = false
+  const sel = grid.getSelection()
+  const colSpan = sel && (sel.mode === 'col' || sel.mode === 'cell')
+  const within = colSpan && contextMenu.targetCol >= sel.c0 && contextMenu.targetCol <= sel.c1
+  const start = within ? sel.c0 : contextMenu.targetCol
+  const count = within ? sel.c1 - sel.c0 + 1 : 1
+  _structural('col', deleteMap(start, count), {
+    type: 'deleteColumns',
+    payload: { col: start + 1, count },
+  })
+}
+
+function doMoveCol(fromCol, toCol, count = 1) {
+  contextMenu.open = false
+  if (toCol >= fromCol && toCol <= fromCol + count) return
+  const dest = toCol <= fromCol ? toCol : toCol - count
+  const delta = dest - fromCol
+  _structural('col', moveMap(fromCol, toCol, count), {
+    type: 'moveColumns',
+    payload: { col: fromCol + 1, count, delta },
+  })
+  grid.setSelection({
+    r0: 0,
+    c0: dest,
+    r1: 1e7,
+    c1: dest + count - 1,
+    mode: 'col',
+  })
+}
+
+function doMoveColLeft() {
+  const c = contextMenu.targetCol
+  if (c > 0) doMoveCol(c, c - 1, 1)
+}
+function doMoveColRight() {
+  const c = contextMenu.targetCol
+  doMoveCol(c, c + 2, 1)
+}
+function doAutoFitCol() {
+  contextMenu.open = false
+  grid?.autoFitCol(contextMenu.targetCol)
+  history.push()
+  isDirty.value = true
+}
+function doAutoFitRow() {
+  contextMenu.open = false
+  grid?.autoFitRow(contextMenu.targetRow)
+  history.push()
+  isDirty.value = true
+}
+
+function applyBorder(preset) {
+  if (!grid) return
+  const { r0, c0, r1, c1 } = grid.getSelection()
+  const sheetName = currentSheet.value
+  const b = {
+    style: borderStyle.value,
+    color: borderColor.value,
+  }
+  for (let r = r0; r <= r1; r++) {
+    for (let c = c0; c <= c1; c++) {
+      const id = colLabel(c) + (r + 1)
+      const isTop = r === r0,
+        isBottom = r === r1
+      const isLeft = c === c0,
+        isRight = c === c1
+      let upd = {}
+      if (preset === 'none') {
+        upd = {
+          borderTop: null,
+          borderBottom: null,
+          borderLeft: null,
+          borderRight: null,
+        }
+      } else if (preset === 'all') {
+        upd = {
+          borderTop: b,
+          borderBottom: b,
+          borderLeft: b,
+          borderRight: b,
+        }
+      } else if (preset === 'outside') {
+        if (isTop) upd.borderTop = b
+        if (isBottom) upd.borderBottom = b
+        if (isLeft) upd.borderLeft = b
+        if (isRight) upd.borderRight = b
+      } else if (preset === 'inner') {
+        if (!isTop) upd.borderTop = b
+        if (!isBottom) upd.borderBottom = b
+        if (!isLeft) upd.borderLeft = b
+        if (!isRight) upd.borderRight = b
+      } else if (preset === 'top') {
+        upd.borderTop = b
+      } else if (preset === 'bottom') {
+        upd.borderBottom = b
+      } else if (preset === 'left') {
+        upd.borderLeft = b
+      } else if (preset === 'right') {
+        upd.borderRight = b
+      }
+      if (Object.keys(upd).length) formats.applyToRange([id], upd, sheetName)
+    }
+  }
+  markEdited()
+  grid.render()
+}
+
+function toggleMerge() {
+  if (!grid) return
+  const sn = currentSheet.value
+  const { r0, c0, r1, c1 } = grid.getSelection()
+  const anchor = colLabel(c0) + (r0 + 1)
+  const masterId = merge.resolveId(anchor, sn)
+  const wasMaster = merge.isMaster(masterId, sn)
+  const beforeMerge = merge.snapshot()
+  if (wasMaster) {
+    const info = merge.getMasterInfo(masterId, sn)
+    merge.unmerge(info.r, info.c, info.r + info.rowSpan - 1, info.c + info.colSpan - 1, sn)
+  } else {
+    if (r0 === r1 && c0 === c1) return
+    merge.merge(r0, c0, r1, c1, sn)
+  }
+  const afterMerge = merge.snapshot()
+  if (JSON.stringify(beforeMerge) === JSON.stringify(afterMerge)) {
+    grid.render()
+    return
+  }
+  const op = {
+    opType: wasMaster ? 'unmerge' : 'merge',
+    subSheet: sn,
+    cellRefs: [],
+    before: {},
+    after: {},
+    beforeMerge,
+    afterMerge,
+    summary: wasMaster ? 'Unmerged cells' : 'Merged cells',
+  }
+  history.pushOp(op)
+  syncFlags()
+  isDirty.value = true
+  grid.render()
+}
+
+function doFreezeRow() {
+  contextMenu.open = false
+  freezeRows.value = contextMenu.targetRow + 1
+  grid?.setFreeze(freezeRows.value, freezeCols.value)
+  history.push()
+  isDirty.value = true
+}
+function doFreezeCol() {
+  contextMenu.open = false
+  freezeCols.value = contextMenu.targetCol + 1
+  grid?.setFreeze(freezeRows.value, freezeCols.value)
+  history.push()
+  isDirty.value = true
+}
+function doUnfreezeRows() {
+  contextMenu.open = false
+  freezeRows.value = 0
+  grid?.setFreeze(freezeRows.value, freezeCols.value)
+  history.push()
+  isDirty.value = true
+}
+function doUnfreezeCols() {
+  contextMenu.open = false
+  freezeCols.value = 0
+  grid?.setFreeze(freezeRows.value, freezeCols.value)
+  history.push()
+  isDirty.value = true
+}
+
+const manualHiddenRows = reactive(new Set())
+const manualHiddenCols = reactive(new Set())
+function _applyHiddenRows() {
+  const sn = currentSheet.value
+  sortFilter
+    .refresh(sn)
+    .then(() => {
+      if (currentSheet.value === sn) _paintHiddenRows()
+    })
+    .catch((e) => console.error('[sheets] filter refresh failed', e))
+}
+function _paintHiddenRows() {
+  const filterHidden = sortFilter.computeHiddenRows(currentSheet.value)
+  const union = new Set([...filterHidden, ...manualHiddenRows])
+  grid?.setHiddenRows(union)
+  grid?.setFilterHiddenRows(filterHidden)
+  slicerVersion.value++
+}
+function _applyHiddenCols() {
+  grid?.setHiddenCols(new Set(manualHiddenCols))
+}
+function doHideRows() {
+  contextMenu.open = false
+  if (!grid) return
+  const { r0, r1 } = grid.getSelection()
+  for (let r = r0; r <= r1; r++) manualHiddenRows.add(r)
+  _applyHiddenRows()
+  history.push()
+  isDirty.value = true
+}
+function doHideCols() {
+  contextMenu.open = false
+  if (!grid) return
+  const { c0, c1 } = grid.getSelection()
+  for (let c = c0; c <= c1; c++) manualHiddenCols.add(c)
+  _applyHiddenCols()
+  history.push()
+  isDirty.value = true
+}
+function doUnhideAllRows() {
+  contextMenu.open = false
+  manualHiddenRows.clear()
+  _applyHiddenRows()
+  history.push()
+  isDirty.value = true
+}
+function doUnhideAllCols() {
+  contextMenu.open = false
+  manualHiddenCols.clear()
+  _applyHiddenCols()
+  history.push()
+  isDirty.value = true
+}
+
+function diffCells(cells, getCell) {
+  const before = {},
+    after = {}
+  for (const { id, value } of cells) {
+    const previous = getCell(id)
+    if (previous !== value) {
+      before[id] = previous
+      after[id] = value
+    }
+  }
+  return {
+    before,
+    after,
+    refs: Object.keys(after),
+  }
+}
+
+function markEdited() {
+  history.push()
+  syncFlags()
+  isDirty.value = true
+}
+
+const { pushEditOp: _pushEditOp } = useEditOps({
+  currentSheet,
+  history,
+  syncFlags,
+  isDirty,
+  refitRowsFor: _refitRowsFor,
+})
+
+function _cellDisplay(id) {
+  if (showFormulas.value) return _inputAt(id) ?? _paintedInput(id) ?? ''
+  if (parseSparkline(_paintedInput(id))) return ''
+  const sn = currentSheet.value
+  const fmt = formats.get(id, sn)
+  const dv = _displayValue(id, sn)
+  return fmt.numberFormat ? applyNumberFmt(dv, fmt.numberFormat) : dv
+}
+
+function _onEngineVersion() {
+  condFormat?.invalidate()
+  chartDataVersion.value++
+  setTimeout(_refreshUsedCells)
+  computeSelectionStats()
+  _refreshFormulaBar()
+  const sn = currentSheet.value
+  if (!sortFilter.hasFilter(sn)) return
+  sortFilter
+    .refresh(sn)
+    .then(() => slicerVersion.value++)
+    .catch(() => {})
+}
+
+function _showInputInFormulaBar(id, sn = currentSheet.value) {
+  const known = _inputAt(id, sn)
+  if (known !== undefined) {
+    formulaValue.value = known
+    return
+  }
+  formulaValue.value = ''
+  const p = parseCellId(id)
+  if (!p || !_client()) return
+  _client()
+    .readCells({ sheet: sn, cells: [{ row: p.row + 1, col: p.col + 1 }], what: ['input'] })
+    .then(({ cells }) => {
+      if (activeCell.value === id && currentSheet.value === sn && !_typedCell) {
+        formulaValue.value = cells[0]?.input ?? ''
+      }
+    })
+    .catch((e) => {
+      if (_client()) console.error('[sheets] readCells failed', e)
+    })
+}
+
+function _refreshFormulaBar() {
+  const id = activeCell.value
+  const sn = currentSheet.value
+  const p = parseCellId(id)
+  if (!p || !_client() || _typedCell) return
+  _client()
+    .readCells({ sheet: sn, cells: [{ row: p.row + 1, col: p.col + 1 }], what: ['input'] })
+    .then(({ cells }) => {
+      if (activeCell.value === id && currentSheet.value === sn && !_typedCell) {
+        formulaValue.value = cells[0]?.input ?? ''
+      }
+    })
+    .catch(() => {})
+}
+
+function _expandGridTo(maxCol, maxRow) {
+  const neededCols = maxCol + 1
+  const neededRows = maxRow + 1
+  if (grid.getTotalCols && grid.expandCols && neededCols > grid.getTotalCols())
+    grid.expandCols(neededCols - grid.getTotalCols())
+  if (grid.getTotalRows && grid.expandRows && neededRows > grid.getTotalRows())
+    grid.expandRows(neededRows - grid.getTotalRows())
+}
+
+function _repopulateGrid() {
+  if (!grid) return
+  grid.render?.()
+  _refreshUsedCells()
+}
+
+const _sparks = new Map()
+function _sparklineAt(id) {
+  const sn = currentSheet.value
+  const input = _paintedInput(id, sn)
+  const ref = parseSparkline(input)
+  if (!ref || !_client()) return null
+  const key = `${input}\0${_client().getVersion()}`
+  const hit = _sparks.get(`${sn}\0${id}`)
+  if (hit && (hit.key === key || hit.reading)) return hit.spec
+  const entry = { key, spec: hit?.spec ?? null, reading: true }
+  _sparks.set(`${sn}\0${id}`, entry)
+  _readRect(ref.sheet ?? sn, ref)
+    .then(({ displays }) => {
+      entry.spec = sparkSpec(displays.flat(), ref.type, ref.color)
+      grid?.render?.()
+    })
+    .catch((e) => console.error('[sheets] sparkline read failed', e))
+    .finally(() => {
+      entry.reading = false
+    })
+  return entry.spec
+}
+function toggleShowFormulas() {
+  showFormulas.value = !showFormulas.value
+  _repopulateGrid()
+}
+</script>
+
+<style scoped src="./SheetEditor.css"></style>
+
+<!-- Unscoped rules for menus and popovers frappe-ui teleports to <body>. -->
+<style src="./SheetEditor.global.css"></style>

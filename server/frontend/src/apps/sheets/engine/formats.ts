@@ -1,0 +1,351 @@
+import { cellId, colLabel, parseCellId } from '../utils/cells.js'
+import { deepClone } from '../utils/deep-clone.js'
+import { remapCellKeys, remapIndexKeys } from './ref-remap.js'
+import type { CellPos, IndexMap } from './types.js'
+
+export type Format = Record<string, unknown>
+
+export interface FormatSheet {
+  cells: Record<string, Format>
+  cols: Record<number, Format>
+  rows: Record<number, Format>
+}
+
+export type FormatsSnapshot = Record<string, FormatSheet>
+
+export type FormatsEngine = ReturnType<typeof createFormatsEngine>
+
+interface FormatEntry {
+  id: string
+  p: CellPos
+  fmt: Format
+}
+
+function _entries(cells: Record<string, Format>, pred: (p: CellPos) => boolean): FormatEntry[] {
+  return Object.entries(cells)
+    .map(([id, fmt]) => ({ id, p: parseCellId(id), fmt }))
+    .filter((e): e is FormatEntry => !!e.p && pred(e.p))
+}
+
+function isFormat(value: unknown): value is Format {
+  return !!value && typeof value === 'object' && !Array.isArray(value)
+}
+
+function isFormatMap(value: unknown): value is Record<string, Format> {
+  return isFormat(value) && Object.values(value).every(isFormat)
+}
+
+export function createFormatsEngine() {
+  const store: FormatsSnapshot = {}
+
+  function ensure(sheet: string): FormatSheet {
+    if (!store[sheet]) store[sheet] = { cells: {}, cols: {}, rows: {} }
+    return store[sheet]
+  }
+
+  function _cell(id: string, sheet: string): Format {
+    return store[sheet]?.cells?.[id] || {}
+  }
+  function _col(c: number, sheet: string): Format {
+    return store[sheet]?.cols?.[c] || {}
+  }
+  function _row(r: number, sheet: string): Format {
+    return store[sheet]?.rows?.[r] || {}
+  }
+
+  function _empty(o: FormatSheet['cols']) {
+    for (const _ in o) return false
+    return true
+  }
+
+  function get(id: string, sheet = 'Sheet1') {
+    const s = store[sheet]
+    if (!s) return {}
+    const cell = s.cells[id]
+    if (_empty(s.cols) && _empty(s.rows)) return cell || {}
+    const p = parseCellId(id)
+    const col = p ? s.cols[p.col] : undefined
+    const row = p ? s.rows[p.row] : undefined
+    if (!col && !row) return cell || {}
+    return { ...col, ...row, ...cell }
+  }
+
+  function getCellFormat(id: string, sheet = 'Sheet1') {
+    return _cell(id, sheet)
+  }
+
+  function set(id: string, format: Format, sheet = 'Sheet1') {
+    ensure(sheet).cells[id] = { ..._cell(id, sheet), ...format }
+  }
+
+  function toggle(id: string, key: string, sheet = 'Sheet1') {
+    set(id, { [key]: !get(id, sheet)[key] }, sheet)
+  }
+
+  function clear(id: string, sheet = 'Sheet1') {
+    if (store[sheet]?.cells) delete store[sheet].cells[id]
+  }
+
+  function applyToRange(ids: readonly string[], format: Format, sheet = 'Sheet1') {
+    for (const id of ids) set(id, format, sheet)
+  }
+
+  function toggleRange(ids: readonly string[], key: string, sheet = 'Sheet1') {
+    const allOn = ids.every((id) => !!get(id, sheet)[key])
+    applyToRange(ids, { [key]: !allOn }, sheet)
+  }
+
+  function getCol(c: number, sheet = 'Sheet1') {
+    return _col(c, sheet)
+  }
+  function getRow(r: number, sheet = 'Sheet1') {
+    return _row(r, sheet)
+  }
+
+  function setCol(c: number, format: Format, sheet = 'Sheet1') {
+    ensure(sheet).cols[c] = { ..._col(c, sheet), ...format }
+  }
+  function setRow(r: number, format: Format, sheet = 'Sheet1') {
+    ensure(sheet).rows[r] = { ..._row(r, sheet), ...format }
+  }
+
+  function replaceCol(c: number, format: Format | null | undefined, sheet = 'Sheet1') {
+    const cols = ensure(sheet).cols
+    if (format && Object.keys(format).length) cols[c] = { ...format }
+    else delete cols[c]
+  }
+  function replaceRow(r: number, format: Format | null | undefined, sheet = 'Sheet1') {
+    const rows = ensure(sheet).rows
+    if (format && Object.keys(format).length) rows[r] = { ...format }
+    else delete rows[r]
+  }
+
+  function applyToColumns(cols: readonly number[], format: Format, sheet = 'Sheet1') {
+    for (const c of cols) setCol(c, format, sheet)
+  }
+  function applyToRows(rows: readonly number[], format: Format, sheet = 'Sheet1') {
+    for (const r of rows) setRow(r, format, sheet)
+  }
+
+  function overridesInCols(cols: readonly number[], key: string, sheet = 'Sheet1'): string[] {
+    const s = store[sheet]
+    if (!s) return []
+    const inCols = new Set(cols)
+    const ids = new Set(
+      _entries(s.cells, (p) => inCols.has(p.col))
+        .filter((e) => e.fmt[key] != null)
+        .map((e) => e.id),
+    )
+    for (const [r, fmt] of Object.entries(s.rows))
+      if (fmt[key] != null) for (const c of cols) ids.add(cellId(Number(r), c))
+    return [...ids]
+  }
+  function overridesInRows(rows: readonly number[], key: string, sheet = 'Sheet1'): string[] {
+    const s = store[sheet]
+    if (!s) return []
+    const inRows = new Set(rows)
+    return _entries(s.cells, (p) => inRows.has(p.row))
+      .filter((e) => e.fmt[key] != null)
+      .map((e) => e.id)
+  }
+
+  function toggleColumns(cols: readonly number[], key: string, sheet = 'Sheet1') {
+    const allOn = cols.every((c) => !!_col(c, sheet)[key])
+    applyToColumns(cols, { [key]: !allOn }, sheet)
+  }
+  function toggleRows(rows: readonly number[], key: string, sheet = 'Sheet1') {
+    const allOn = rows.every((r) => !!_row(r, sheet)[key])
+    applyToRows(rows, { [key]: !allOn }, sheet)
+  }
+
+  function clearColumns(cols: readonly number[], sheet = 'Sheet1') {
+    const s = store[sheet]
+    if (!s) return
+    for (const c of cols) delete s.cols[c]
+  }
+  function clearRows(rows: readonly number[], sheet = 'Sheet1') {
+    const s = store[sheet]
+    if (!s) return
+    for (const r of rows) delete s.rows[r]
+  }
+
+  function _shiftCells(
+    sheet: string,
+    pred: (p: CellPos) => boolean,
+    newIdFn: (p: CellPos) => string,
+    descending: boolean,
+  ) {
+    const cells = ensure(sheet).cells
+    const entries = _entries(cells, pred)
+    entries.sort((a, b) =>
+      descending ? b.p.row - a.p.row || b.p.col - a.p.col : a.p.row - b.p.row || a.p.col - b.p.col,
+    )
+    for (const { id, p, fmt } of entries) {
+      delete cells[id]
+      const nid = newIdFn(p)
+      if (nid) cells[nid] = fmt
+    }
+  }
+
+  function _shiftAxis(axis: Record<number, Format>, at: number, delta: number) {
+    const keys = Object.keys(axis)
+      .map(Number)
+      .filter((k) => k >= at)
+    keys.sort((a, b) => (delta > 0 ? b - a : a - b))
+    for (const k of keys) {
+      const format = axis[k]
+      if (!format) throw new Error('Axis format is missing')
+      axis[k + delta] = format
+      delete axis[k]
+    }
+  }
+
+  function insertRow(atRow: number, sheet = 'Sheet1') {
+    _shiftCells(
+      sheet,
+      (p) => p.row >= atRow,
+      (p) => colLabel(p.col) + (p.row + 2),
+      true,
+    )
+    _shiftAxis(ensure(sheet).rows, atRow, +1)
+  }
+
+  function deleteRow(atRow: number, sheet = 'Sheet1') {
+    const s = ensure(sheet)
+    for (const id of Object.keys(s.cells)) {
+      const p = parseCellId(id)
+      if (p && p.row === atRow) delete s.cells[id]
+    }
+    delete s.rows[atRow]
+    _shiftCells(
+      sheet,
+      (p) => p.row > atRow,
+      (p) => colLabel(p.col) + p.row,
+      false,
+    )
+    _shiftAxis(s.rows, atRow + 1, -1)
+  }
+
+  function insertCol(atCol: number, sheet = 'Sheet1') {
+    const s = ensure(sheet)
+    const entries = _entries(s.cells, (p) => p.col >= atCol)
+    entries.sort((a, b) => b.p.col - a.p.col)
+    for (const { id, p, fmt } of entries) {
+      delete s.cells[id]
+      s.cells[colLabel(p.col + 1) + (p.row + 1)] = fmt
+    }
+    _shiftAxis(s.cols, atCol, +1)
+  }
+
+  function deleteCol(atCol: number, sheet = 'Sheet1') {
+    const s = ensure(sheet)
+    for (const id of Object.keys(s.cells)) {
+      const p = parseCellId(id)
+      if (p && p.col === atCol) delete s.cells[id]
+    }
+    delete s.cols[atCol]
+    const entries = _entries(s.cells, (p) => p.col > atCol)
+    entries.sort((a, b) => a.p.col - b.p.col)
+    for (const { id, p, fmt } of entries) {
+      delete s.cells[id]
+      s.cells[colLabel(p.col - 1) + (p.row + 1)] = fmt
+    }
+    _shiftAxis(s.cols, atCol + 1, -1)
+  }
+
+  function remapCols(mapCol: IndexMap, sheet = 'Sheet1') {
+    const s = ensure(sheet)
+    s.cells = remapCellKeys(s.cells, mapCol, null)
+    s.cols = remapIndexKeys(s.cols, mapCol)
+  }
+
+  function remapRows(mapRow: IndexMap, sheet = 'Sheet1') {
+    const s = ensure(sheet)
+    s.cells = remapCellKeys(s.cells, null, mapRow)
+    s.rows = remapIndexKeys(s.rows, mapRow)
+  }
+
+  function snapshot() {
+    return deepClone(store)
+  }
+
+  function restore(snap: Record<string, unknown> | null | undefined) {
+    for (const k of Object.keys(store)) delete store[k]
+    for (const [name, v] of Object.entries(snap || {})) {
+      store[name] = _normalizeSheet(v)
+    }
+  }
+
+  function _normalizeSheet(v: unknown): FormatSheet {
+    if (isFormat(v) && (v.cells || v.cols || v.rows)) {
+      const cells = v.cells || {}
+      const cols = v.cols || {}
+      const rows = v.rows || {}
+      if (!isFormatMap(cells) || !isFormatMap(cols) || !isFormatMap(rows))
+        throw new Error('Invalid layered formats')
+      return { cells, cols, rows }
+    }
+    const cells = v || {}
+    if (!isFormatMap(cells)) throw new Error('Invalid cell formats')
+    return { cells, cols: {}, rows: {} }
+  }
+
+  function renameSheet(oldName: string, newName: string) {
+    if (!store[oldName] || store[newName] || oldName === newName) return
+    store[newName] = store[oldName]
+    delete store[oldName]
+  }
+
+  function duplicateSheet(srcName: string, newName: string) {
+    if (store[newName]) return
+    store[newName] = deepClone(store[srcName] || { cells: {}, cols: {}, rows: {} })
+  }
+
+  function deleteSheet(name: string) {
+    delete store[name]
+  }
+
+  function reorderSheets(orderedNames: readonly string[]) {
+    const next: FormatsSnapshot = {}
+    for (const name of orderedNames) if (store[name]) next[name] = store[name]
+    for (const [name, formats] of Object.entries(store)) if (!next[name]) next[name] = formats
+    for (const k of Object.keys(store)) delete store[k]
+    for (const [k, v] of Object.entries(next)) store[k] = v
+  }
+
+  return {
+    get,
+    getCellFormat,
+    set,
+    toggle,
+    clear,
+    applyToRange,
+    toggleRange,
+    getCol,
+    getRow,
+    setCol,
+    setRow,
+    replaceCol,
+    replaceRow,
+    applyToColumns,
+    applyToRows,
+    overridesInCols,
+    overridesInRows,
+    toggleColumns,
+    toggleRows,
+    clearColumns,
+    clearRows,
+    insertRow,
+    deleteRow,
+    insertCol,
+    deleteCol,
+    remapCols,
+    remapRows,
+    renameSheet,
+    duplicateSheet,
+    deleteSheet,
+    reorderSheets,
+    snapshot,
+    restore,
+  }
+}

@@ -1,0 +1,93 @@
+{%- macro eyebrow(text) -%}
+<p style="margin: 0 0 6px; font-size: 14px; color: #7c7c7c;">{{ text }}</p>
+{%- endmacro -%}
+
+{%- macro heading(title, cancelled=false) -%}
+<h1 class="evt-title" style="margin: 0; font-size: 22px; line-height: 1.25; font-weight: 700; letter-spacing: -0.01em; color: {{ '#7c7c7c' if cancelled else '#171717' }};{% if cancelled %} text-decoration: line-through;{% endif %}">{{ title }}</h1>
+{%- endmacro -%}
+
+{%- macro description(text) -%}
+{% if text %}
+<p style="margin: 4px 0 0; font-size: 15px; line-height: 1.6; color: #383838;">{{ text }}</p>
+{% endif %}
+{%- endmacro -%}
+
+{%- macro panel(bg='#f8f8f8', margin='22px 0', padding='6px 18px', pad_class='') -%}
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color: {{ bg }}; border-radius: 12px; margin: {{ margin }};">
+	<tr>
+		<td{% if pad_class %} class="{{ pad_class }}"{% endif %} style="padding: {{ padding }}; font-family: {{ font }};">
+{{ caller() }}
+		</td>
+	</tr>
+</table>
+{%- endmacro -%}
+
+{%- macro details_table(when_label, when_value, timezone, location, organizer_name, organizer_email, bold=false) -%}
+{% call panel(pad_class='evt-detail-pad') %}
+			<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="font-family: {{ font }};">
+				<tr>
+					<td class="evt-label" style="padding: 12px 0; font-size: 14px; color: #7c7c7c; width: 88px; vertical-align: top; border-bottom: 1px solid #ededed;">{{ when_label }}</td>
+					<td class="evt-value" style="padding: 12px 0; font-size: 14px; color: #383838; line-height: 1.5; border-bottom: 1px solid #ededed;">{% if bold %}<b style="font-weight: 600; color: #171717;">{{ when_value }}</b>{% else %}{{ when_value }}{% endif %}{% if timezone %}<br />{{ timezone }}{% endif %}</td>
+				</tr>
+				{% if location %}
+				<tr>
+					<td class="evt-label" style="padding: 12px 0; font-size: 14px; color: #7c7c7c; width: 88px; vertical-align: top; border-bottom: 1px solid #ededed;">Where</td>
+					<td class="evt-value" style="padding: 12px 0; font-size: 14px; color: #383838; line-height: 1.5; word-break: break-word; border-bottom: 1px solid #ededed;">{{ location }}</td>
+				</tr>
+				{% endif %}
+				<tr>
+					<td class="evt-label" style="padding: 12px 0; font-size: 14px; color: #7c7c7c; width: 88px; vertical-align: top;">Organizer</td>
+					<td class="evt-value" style="padding: 12px 0; font-size: 14px; color: #383838; line-height: 1.5; word-break: break-word;">{% if organizer_name and organizer_name != organizer_email %}{{ organizer_name }} &middot; <a href="mailto:{{ organizer_email }}" style="color: #007be0; text-decoration: none;">{{ organizer_email }}</a>{% else %}<a href="mailto:{{ organizer_email }}" style="color: #007be0; text-decoration: none;">{{ organizer_email }}</a>{% endif %}</td>
+				</tr>
+			</table>
+{% endcall %}
+{%- endmacro -%}
+
+{%- macro meet_card(meet) -%}
+{% if meet %}
+{% call panel(margin='20px 0 0', padding='14px 16px') %}
+			<table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+				<tr>
+					<td class="evt-meet-info" style="vertical-align: middle;">
+						<table role="presentation" cellpadding="0" cellspacing="0">
+							<tr>
+								<td width="24" style="vertical-align: middle; padding-right: 12px;">
+									<img src="cid:meetlogo" width="24" height="24" alt="Frappe Meet" style="display: block; border: 0; width: 24px; height: 24px;" />
+								</td>
+								<td style="vertical-align: middle;">
+									<div style="font-size: 14px; font-weight: 600; color: #171717;">Frappe Meet</div>
+									<div style="font-size: 13px; color: #7c7c7c; margin-top: 1px; word-break: break-word;">{{ meet.label }}</div>
+								</td>
+							</tr>
+						</table>
+					</td>
+					<td class="evt-meet-action" style="vertical-align: middle; text-align: right; white-space: nowrap;">
+						<a class="evt-meet-button" href="{{ meet.url }}" style="display: inline-block; padding: 7px 15px; background-color: #ffffff; color: #383838; border: 1px solid #e2e2e2; text-decoration: none; border-radius: 10px; font-family: {{ font }}; font-size: 14px; font-weight: 500;">Join</a>
+					</td>
+				</tr>
+			</table>
+{% endcall %}
+{% endif %}
+{%- endmacro -%}
+
+{%- macro rsvp_block(rsvp, prompt) -%}
+{% if rsvp %}
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin: 26px 0;">
+	<tr><td style="height: 1px; line-height: 1px; font-size: 0; background-color: #e2e2e2;">&nbsp;</td></tr>
+</table>
+<p style="margin: 0 0 12px; font-size: 14px; color: #7c7c7c;">{{ prompt }}</p>
+<table role="presentation" cellpadding="0" cellspacing="0">
+	<tr>
+		<td style="padding-right: 10px;">
+			<a href="{{ rsvp.accept }}" style="display: inline-block; padding: 10px 20px; background-color: #171717; color: #ffffff; text-decoration: none; border-radius: 10px; font-family: {{ font }}; font-size: 14px; font-weight: 600;">Yes</a>
+		</td>
+		<td style="padding-right: 10px;">
+			<a href="{{ rsvp.tentative }}" style="display: inline-block; padding: 9px 19px; background-color: #ffffff; color: #383838; border: 1px solid #e2e2e2; text-decoration: none; border-radius: 10px; font-family: {{ font }}; font-size: 14px; font-weight: 500;">Maybe</a>
+		</td>
+		<td>
+			<a href="{{ rsvp.decline }}" style="display: inline-block; padding: 9px 19px; background-color: #ffffff; color: #383838; border: 1px solid #e2e2e2; text-decoration: none; border-radius: 10px; font-family: {{ font }}; font-size: 14px; font-weight: 500;">No</a>
+		</td>
+	</tr>
+</table>
+{% endif %}
+{%- endmacro -%}

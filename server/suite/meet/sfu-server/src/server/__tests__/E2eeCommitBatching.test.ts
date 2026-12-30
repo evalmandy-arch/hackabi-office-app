@@ -1,0 +1,111 @@
+import { fromPartial } from '@total-typescript/shoehorn';
+
+import { describe, expect, it } from 'vitest';
+import { E2EEEpochRelay } from '../E2EEEpochRelay';
+import {
+	InMemoryRosterPersistence,
+	type RosterEntry,
+} from '../E2eeRosterPersistence';
+import { E2eeRosterStore } from '../E2eeRosterStore';
+
+function assert<Condition>(
+	condition: Condition,
+	message: string,
+): asserts condition {
+	if (!condition) throw new Error(`assertion failed: ${message}`);
+}
+
+function makeEntry(
+	senderId: number,
+	opts: Partial<RosterEntry> = {},
+): RosterEntry {
+	return {
+		participantId: opts.participantId ?? `user-${senderId}`,
+		senderId,
+		isHost: opts.isHost ?? false,
+		joinedAt: opts.joinedAt ?? Date.now(),
+	};
+}
+
+type CommitRequestEnvelope = {
+	type: string;
+	joiningSenderIds?: number[];
+	epochNumber?: number;
+};
+
+async function main(): Promise<void> {
+	const sent: Array<{ room: string; senderId: number; epoch: number }> = [];
+	const hostSocket = {
+		id: 'host-socket',
+		participantId: 'host-1',
+		emit: (_event: string, envelope: CommitRequestEnvelope) => {
+			if (envelope.type === 'commit-request') {
+				sent.push({
+					room: 'meeting-1',
+					senderId: envelope.joiningSenderIds?.[0] ?? -1,
+					epoch: envelope.epochNumber ?? 0,
+				});
+			}
+		},
+	};
+	const fakeIo = fromPartial<ConstructorParameters<typeof E2EEEpochRelay>[0]>({
+		sockets: {
+			adapter: {
+				rooms: new Map<string, Set<string>>([
+					['meeting-1', new Set(['host-socket'])],
+				]),
+			},
+			sockets: new Map<string, unknown>([['host-socket', hostSocket]]),
+		},
+	});
+
+	const relay = new E2EEEpochRelay(
+		fakeIo,
+		new Map<string, Set<string>>([['meeting-1', new Set(['host-socket'])]]),
+		new Map<string, Map<string, number>>([
+			['meeting-1', new Map<string, number>([['host-1', 7]])],
+		]),
+	);
+	const roster = new E2eeRosterStore(new InMemoryRosterPersistence());
+	await roster.add(
+		'meeting-1',
+		makeEntry(7, { participantId: 'host-1', isHost: true }),
+	);
+	relay.setRoster(roster);
+	const testRelay = relay;
+
+	testRelay['enqueueCommitRequest']('meeting-1', [9], 1);
+	testRelay['enqueueCommitRequest']('meeting-1', [11], 1);
+
+	expect(
+		sent,
+		`expected no commit-request yet, got ${sent.length}`,
+	).toHaveLength(0);
+
+	await new Promise((resolve) => setTimeout(resolve, 400));
+
+	expect(
+		sent,
+		`expected exactly one commit-request after window, got ${sent.length}`,
+	).toHaveLength(1);
+	const first = sent[0] ?? {};
+	assert(first.room === 'meeting-1', 'commit-request should target meeting-1');
+	relay.clearRoom('meeting-1');
+
+	sent.splice(0, sent.length);
+	testRelay['enqueueCommitRequest']('meeting-1', [13], 2);
+	testRelay['flushPendingCommitRequests']('meeting-1');
+	await new Promise((resolve) => setTimeout(resolve, 400));
+	expect(
+		sent,
+		`flush should have cancelled the pending commit-request, got ${sent.length}`,
+	).toHaveLength(0);
+
+	console.log('Commit-request batching tests passed');
+}
+
+describe('E2EE commit batching', () => {
+	it('batches rapid commit requests and can flush pending batches', async () => {
+		await main();
+	});
+});

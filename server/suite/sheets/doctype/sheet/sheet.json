@@ -1,0 +1,93 @@
+{
+ "actions": [],
+ "autoname": "hash",
+ "creation": "2026-05-14 00:00:00",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "node",
+  "sheets_data",
+  "head_seq",
+  "content",
+  "html"
+ ],
+ "fields": [
+  {
+   "description": "The Drive node that owns this sheet's title, place, grants, lifecycle, and versions.",
+   "fieldname": "node",
+   "fieldtype": "Link",
+   "label": "Node",
+   "options": "Drive Node",
+   "read_only": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "sheets_data",
+   "fieldtype": "JSON",
+   "label": "Sheets Data"
+  },
+  {
+   "fieldname": "head_seq",
+   "fieldtype": "Int",
+   "length": 20,
+   "label": "Head op-log seq",
+   "default": "0",
+   "description": "Highest op-log seq applied to the live sheets_data blob."
+  },
+  {
+   "description": "The collab doc's latest checked state, a Yjs update in base64, kept by the content layer.",
+   "fieldname": "content",
+   "fieldtype": "Long Text",
+   "label": "Content"
+  },
+  {
+   "description": "The readable copy of the collab doc: one table per sheet of what was typed.",
+   "fieldname": "html",
+   "fieldtype": "Long Text",
+   "label": "HTML"
+  }
+ ],
+ "links": [],
+ "modified": "2026-10-29 12:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Sheets",
+ "name": "Sheet",
+ "naming_rule": "Random",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager",
+   "share": 1,
+   "write": 1
+  },
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "All",
+   "select": 1,
+   "share": 1,
+   "write": 1
+  },
+  {
+   "read": 1,
+   "role": "Guest"
+  }
+ ],
+ "row_format": "Dynamic",
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": [],
+ "track_changes": 0
+}

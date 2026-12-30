@@ -1,0 +1,472 @@
+import { colLabel, parseCellId } from '../utils/cells.js'
+import type { CondFormatEngine } from './cond-format.js'
+import type { Format, FormatsEngine } from './formats.js'
+import { adjustFormula } from './formula-adjust.js'
+import { detectHyperlink } from './links.js'
+import type { ProtectionEngine } from './protection.js'
+import type { CellPort, CellPos, Rect } from './types.js'
+import type { ValidationEngine, ValidationRule } from './validation.js'
+import { numFmtFromEngine } from './xlsx-io.js'
+
+export type PasteKind = 'all' | 'values' | 'formulas' | 'formats'
+
+type HistoryPush = (() => void) | null | undefined
+
+export interface ClipboardDeps {
+  cells: CellPort
+  getCurrentSheet: () => string
+  formats?: Pick<FormatsEngine, 'get' | 'set' | 'clear'> | null
+  condFormat?: Pick<CondFormatEngine, 'addRulesForRange'> | null
+  validation?: Pick<ValidationEngine, 'get' | 'set' | 'clear'> | null
+  getPivotAt?: ((sel: Rect, sheet: string) => unknown) | null
+  createPivotFromPaste?: ((pivot: unknown, anchorId: string, sheet: string) => unknown) | null
+  protection?: Pick<ProtectionEngine, 'isProtected'> | null
+}
+
+interface Target {
+  r: number
+  c: number
+  dr: number
+  dc: number
+}
+
+export type Clipboard = ReturnType<typeof createClipboard>
+
+export function createClipboard({
+  cells,
+  getCurrentSheet,
+  formats,
+  condFormat = null,
+  validation = null,
+  getPivotAt = null,
+  createPivotFromPaste = null,
+  protection = null,
+}: ClipboardDeps) {
+  let _data: Record<string, string> | null = null
+  let _shown: Record<string, string> | null = null
+  let _fmts: Record<string, Format> | null = null
+  let _vals: Record<string, ValidationRule | null> | null = null
+  let _mode: 'copy' | 'cut' | null = null
+  let _srcSel: Rect | null = null
+  let _srcSheet: string | null = null
+  let _pivot: unknown
+  let _ready: Promise<void> | null = null
+  let _systemText: string | null = null
+
+  function _capture(sel: Rect, mode: 'copy' | 'cut') {
+    const { r0, c0, r1, c1 } = sel
+    const sn = getCurrentSheet()
+    _data = _shown = _systemText = null
+    const fmts: Record<string, Format> = {}
+    const vals: Record<string, ValidationRule | null> = {}
+    _fmts = fmts
+    _vals = vals
+    _mode = mode
+    _srcSel = sel
+    _srcSheet = sn
+    _pivot = getPivotAt ? getPivotAt(sel, sn) : null
+    for (let r = r0; r <= r1; r++) {
+      for (let c = c0; c <= c1; c++) {
+        const key = `${r - r0},${c - c0}`
+        const id = colLabel(c) + (r + 1)
+        fmts[key] = formats ? { ...formats.get(id, sn) } : {}
+        vals[key] = validation ? validation.get(id, sn) : null
+      }
+    }
+    const ready: Promise<void> = cells.read(sn, sel, { numFmts: true }).then(
+      ({ inputs, displays, numFmts }) => {
+        if (_ready !== ready) return
+        const data: Record<string, string> = {}
+        const shown: Record<string, string> = {}
+        _data = data
+        _shown = shown
+        for (let r = r0; r <= r1; r++) {
+          for (let c = c0; c <= c1; c++) {
+            const key = `${r - r0},${c - c0}`
+            data[key] = inputs[r - r0]?.[c - c0] ?? ''
+            shown[key] = displays[r - r0]?.[c - c0] ?? ''
+            const engineFmt = numFmtFromEngine(numFmts?.[r - r0]?.[c - c0])
+            const fmt = fmts[key]
+            if (engineFmt && fmt && !fmt.numberFormat) fmt.numberFormat = engineFmt
+          }
+        }
+      },
+      (e: unknown) => {
+        if (_ready === ready) clear()
+        throw e
+      },
+    )
+    _ready = ready
+    return ready
+  }
+
+  function _writeSystem(sel: Rect) {
+    const shown = _shown
+    if (!shown) return
+    const rows = []
+    for (let dr = 0; dr <= sel.r1 - sel.r0; dr++) {
+      const row = []
+      for (let dc = 0; dc <= sel.c1 - sel.c0; dc++)
+        row.push(String(shown[`${dr},${dc}`]).replace(/\t|\n/g, ' '))
+      rows.push(row.join('\t'))
+    }
+    if (typeof navigator !== 'undefined') {
+      const text = rows.join('\n')
+      const ready = _ready
+      navigator.clipboard
+        ?.writeText(text)
+        .then(() => {
+          if (_ready === ready) _systemText = text
+        })
+        .catch(() => {})
+    }
+  }
+
+  function _normText(s: string) {
+    return s.replace(/\r\n?/g, '\n').replace(/\n+$/, '')
+  }
+
+  function isStale(systemText: string | null | undefined) {
+    if (!_mode || _systemText == null || !systemText) return false
+    return _normText(systemText) !== _normText(_systemText)
+  }
+
+  async function copy(sel: Rect) {
+    await _capture(sel, 'copy')
+    if (_srcSel === sel) _writeSystem(sel)
+  }
+
+  async function cut(sel: Rect) {
+    await _capture(sel, 'cut')
+    if (_srcSel === sel) _writeSystem(sel)
+  }
+
+  function _resolveTargets(
+    anch: CellPos,
+    destSel: Rect | null,
+    data: Record<string, string>,
+  ): Target[] {
+    const targets: Target[] = []
+    const keys = Object.keys(data)
+    const srcRows = _srcSel ? _srcSel.r1 - _srcSel.r0 + 1 : 1
+    const srcCols = _srcSel ? _srcSel.c1 - _srcSel.c0 + 1 : 1
+
+    if (!destSel || (destSel.r0 === destSel.r1 && destSel.c0 === destSel.c1)) {
+      for (const key of keys) {
+        const [dr = 0, dc = 0] = key.split(',').map(Number)
+        targets.push({ r: anch.row + dr, c: anch.col + dc, dr, dc })
+      }
+      return targets
+    }
+
+    const destRows = destSel.r1 - destSel.r0 + 1
+    const destCols = destSel.c1 - destSel.c0 + 1
+    const tileable = destRows % srcRows === 0 && destCols % srcCols === 0
+    if (!tileable) {
+      for (const key of keys) {
+        const [dr = 0, dc = 0] = key.split(',').map(Number)
+        targets.push({ r: anch.row + dr, c: anch.col + dc, dr, dc })
+      }
+      return targets
+    }
+    for (let r = destSel.r0; r <= destSel.r1; r++) {
+      for (let c = destSel.c0; c <= destSel.c1; c++) {
+        const dr = (r - destSel.r0) % srcRows
+        const dc = (c - destSel.c0) % srcCols
+        targets.push({ r, c, dr, dc })
+      }
+    }
+    return targets
+  }
+
+  async function paste(
+    anchorId: string,
+    historyPush?: HistoryPush,
+    kind: PasteKind = 'all',
+    destSel: Rect | null = null,
+  ) {
+    if (!_mode) return
+    await _ready?.catch(() => {})
+    const data = _data
+    if (!data) return
+    const anch = parseCellId(anchorId)
+    if (!anch) return
+    const sh = getCurrentSheet()
+    const srcSel = _srcSel
+    const shown = _shown
+    if (!srcSel || !shown) throw new Error('Captured clipboard context is missing')
+
+    if (_pivot && kind === 'all' && createPivotFromPaste) {
+      return createPivotFromPaste(_pivot, anchorId, sh)
+    }
+
+    const targets = _resolveTargets(anch, destSel, data)
+
+    if (protection && targets.some(({ r, c }) => protection.isProtected(r, c, sh))) {
+      return { blocked: true }
+    }
+
+    const writes: Record<string, string> = {}
+    const wantValues = kind === 'all' || kind === 'formulas' || kind === 'values'
+    if (wantValues) {
+      for (const { r, c, dr, dc } of targets) {
+        const id = colLabel(c) + (r + 1)
+        const key = `${dr},${dc}`
+        const raw = data[key]
+        if (raw === undefined) throw new Error('Captured clipboard cell is missing')
+        if (kind === 'all' || kind === 'formulas') {
+          writes[id] =
+            typeof raw === 'string' && raw.startsWith('=')
+              ? adjustFormula(raw, r - (srcSel.r0 + dr), c - (srcSel.c0 + dc), {
+                  keepOffSheet: _mode === 'cut',
+                })
+              : raw
+        } else {
+          const isFormula = typeof raw === 'string' && raw.startsWith('=')
+          if (!isFormula) writes[id] = raw
+          else {
+            const display = shown[key]
+            if (display === undefined) throw new Error('Captured clipboard display is missing')
+            writes[id] = display
+          }
+        }
+      }
+      cells.write(sh, writes)
+    }
+
+    if ((kind === 'all' || kind === 'formats') && (formats || validation)) {
+      const fmts = _fmts
+      if (!fmts) throw new Error('Captured clipboard formats are missing')
+      for (const { r, c, dr, dc } of targets) {
+        const id = colLabel(c) + (r + 1)
+        const key = `${dr},${dc}`
+        if (formats && fmts[key]) formats.set(id, fmts[key], sh)
+        if (validation && _vals) {
+          const rule = _vals[key]
+          if (rule) validation.set(id, rule, sh)
+          else validation.clear(id, sh)
+        }
+      }
+    }
+    if (condFormat && _srcSel && (kind === 'all' || kind === 'formats')) {
+      const rows = _srcSel.r1 - _srcSel.r0,
+        cols = _srcSel.c1 - _srcSel.c0
+      const dest = { r0: anch.row, c0: anch.col, r1: anch.row + rows, c1: anch.col + cols }
+      condFormat.addRulesForRange(_srcSel, dest, sh)
+    }
+    if (
+      _mode === 'cut' &&
+      _srcSel &&
+      (kind === 'all' || kind === 'values' || kind === 'formulas')
+    ) {
+      const { r0, c0, r1, c1 } = _srcSel
+      const src = _srcSheet
+      if (src === null) throw new Error('Captured clipboard source sheet is missing')
+      const destIds =
+        src === sh ? new Set(targets.map(({ r, c }) => colLabel(c) + (r + 1))) : new Set()
+      const clears: Record<string, string> = {}
+      for (let r = r0; r <= r1; r++)
+        for (let c = c0; c <= c1; c++) {
+          const id = colLabel(c) + (r + 1)
+          if (destIds.has(id)) continue
+          clears[id] = ''
+          if (formats) formats.clear(id, src)
+          if (validation) validation.clear(id, src)
+        }
+      cells.write(src, clears)
+      clear()
+    }
+    historyPush?.()
+    return undefined
+  }
+
+  function parseHTMLTable(html: string | null | undefined) {
+    return _parseHTMLGrid(html)?.grid ?? null
+  }
+
+  function _parseHTMLGrid(
+    html: string | null | undefined,
+  ): { grid: string[][]; links: Record<string, string> } | null {
+    if (!html || typeof DOMParser === 'undefined') return null
+    const doc = new DOMParser().parseFromString(html, 'text/html')
+    const table = doc.querySelector('table')
+    if (!table) return null
+    const grid: string[][] = []
+    const links: Record<string, string> = {}
+    const rows = table.querySelectorAll(
+      ':scope > tr, :scope > thead > tr, :scope > tbody > tr, :scope > tfoot > tr',
+    )
+    for (const tr of rows) {
+      const row: string[] = []
+      for (const cell of tr.querySelectorAll(':scope > th, :scope > td')) {
+        const text = (cell.textContent ?? '').replace(/\s+/g, ' ').trim()
+        const href = cell.querySelector('a[href]')?.getAttribute('href')
+        if (href && /^(https?:|mailto:)/i.test(href)) links[`${grid.length},${row.length}`] = href
+        row.push(text)
+        const span = parseInt(cell.getAttribute('colspan') || '1', 10)
+        for (let i = 1; i < span; i++) row.push('')
+      }
+      grid.push(row)
+    }
+    while (grid.at(-1)?.every((c) => c === '')) grid.pop()
+    return grid.length ? { grid, links } : null
+  }
+
+  function pasteFromHTML(
+    html: string | null | undefined,
+    anchorId: string,
+    historyPush?: HistoryPush,
+    destSel: Rect | null = null,
+  ) {
+    const parsed = _parseHTMLGrid(html)
+    if (!parsed) return false
+    return _pasteGrid(parsed.grid, anchorId, historyPush, destSel, parsed.links)
+  }
+
+  function pasteFromText(
+    text: string | null | undefined,
+    anchorId: string,
+    historyPush?: HistoryPush,
+    destSel: Rect | null = null,
+  ) {
+    if (!text?.trim()) return
+    return _pasteGrid(_textToGrid(text), anchorId, historyPush, destSel)
+  }
+
+  function _textToGrid(text: string) {
+    const lines = text.replace(/\r\n/g, '\n').replace(/\r/g, '\n').trimEnd().split('\n')
+    return lines.map((l) => l.split('\t'))
+  }
+
+  function _gridGeometry(grid: readonly string[][], _anch: CellPos, destSel: Rect | null) {
+    const srcRows = grid.length
+    const srcCols = grid.reduce((m, r) => Math.max(m, r.length), 0)
+    const tileable =
+      destSel &&
+      !(destSel.r0 === destSel.r1 && destSel.c0 === destSel.c1) &&
+      (destSel.r1 - destSel.r0 + 1) % srcRows === 0 &&
+      (destSel.c1 - destSel.c0 + 1) % srcCols === 0
+    return { srcRows, srcCols, tileable }
+  }
+
+  function _gridRect(grid: readonly string[][], anchorId: string, destSel: Rect | null = null) {
+    const anch = parseCellId(anchorId)
+    if (!anch) return null
+    const { srcRows, srcCols, tileable } = _gridGeometry(grid, anch, destSel)
+    if (tileable && destSel) {
+      const d = destSel
+      return { r0: d.r0, c0: d.c0, r1: d.r1, c1: d.c1 }
+    }
+    return { r0: anch.row, c0: anch.col, r1: anch.row + srcRows - 1, c1: anch.col + srcCols - 1 }
+  }
+
+  function measureTextPaste(
+    text: string | null | undefined,
+    anchorId: string,
+    destSel: Rect | null = null,
+  ) {
+    if (!text?.trim()) return null
+    return _gridRect(_textToGrid(text), anchorId, destSel)
+  }
+
+  function measureHTMLPaste(
+    html: string | null | undefined,
+    anchorId: string,
+    destSel: Rect | null = null,
+  ) {
+    const grid = parseHTMLTable(html)
+    if (!grid) return null
+    return _gridRect(grid, anchorId, destSel)
+  }
+
+  function _pasteGrid(
+    grid: readonly string[][],
+    anchorId: string,
+    historyPush: HistoryPush,
+    destSel: Rect | null = null,
+    links: Record<string, string> | null = null,
+  ) {
+    const anch = parseCellId(anchorId)
+    if (!anch) return false
+    const { srcRows, srcCols, tileable } = _gridGeometry(grid, anch, destSel)
+    const sn = getCurrentSheet()
+
+    const writes: Record<string, string> = {}
+    const linkAt: Record<string, string | null> = {}
+    const place = (id: string, val: string, dr: number, dc: number) => {
+      writes[id] = val
+      const url = links?.[`${dr},${dc}`] ?? detectHyperlink(val)
+      if (url) linkAt[id] = url
+      else if (formats?.get(id, sn)?.['hyperlink']) linkAt[id] = null
+    }
+    if (tileable && destSel) {
+      const d = destSel
+      for (let r = d.r0; r <= d.r1; r++) {
+        for (let c = d.c0; c <= d.c1; c++) {
+          const dr = (r - d.r0) % srcRows
+          const dc = (c - d.c0) % srcCols
+          const row = grid[dr]
+          if (!row) throw new Error('Clipboard tile row is missing')
+          place(colLabel(c) + (r + 1), row[dc] ?? '', dr, dc)
+        }
+      }
+    } else {
+      grid.forEach((row, dr) =>
+        row.forEach((val, dc) => {
+          place(colLabel(anch.col + dc) + (anch.row + dr + 1), val, dr, dc)
+        }),
+      )
+    }
+    if (
+      protection &&
+      Object.keys(writes).some((id) => {
+        const p = parseCellId(id)
+        return p && protection.isProtected(p.row, p.col, sn)
+      })
+    ) {
+      return { blocked: true }
+    }
+    cells.write(sn, writes)
+    if (formats)
+      for (const [id, url] of Object.entries(linkAt)) formats.set(id, { hyperlink: url }, sn)
+    historyPush?.()
+    return true
+  }
+
+  function hasData() {
+    return !!_mode
+  }
+  function getMode() {
+    return _mode
+  }
+  function getSourceSel() {
+    return _mode ? _srcSel : null
+  }
+  function getSourceSheet() {
+    return _mode ? _srcSheet : null
+  }
+  function getPivotBlob() {
+    return _mode ? _pivot : null
+  }
+  function clear() {
+    _data = _shown = _fmts = _vals = _mode = _srcSel = _srcSheet = _pivot = _ready = null
+    _systemText = null
+  }
+
+  return {
+    copy,
+    cut,
+    isStale,
+    paste,
+    pasteFromText,
+    pasteFromHTML,
+    measureTextPaste,
+    measureHTMLPaste,
+    hasData,
+    getMode,
+    getSourceSel,
+    getSourceSheet,
+    getPivotBlob,
+    clear,
+  }
+}

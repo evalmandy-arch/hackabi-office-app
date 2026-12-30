@@ -1,0 +1,410 @@
+{
+ "actions": [],
+ "autoname": "field:account_id",
+ "creation": "2026-04-15 14:57:59.610465",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "account_id",
+  "_name",
+  "column_break_wase",
+  "is_personal",
+  "is_readonly",
+  "outgoing_section",
+  "default_outgoing_email",
+  "column_break_outgoing",
+  "create_contacts_after_email_submit",
+  "destroy_email_after_submit",
+  "destroy_newsletter_after_submit",
+  "keep_forwarded_email_in_thread",
+  "incoming_section",
+  "column_break_fnnk",
+  "enable_screening",
+  "block_remote_images",
+  "on_block_old_mail",
+  "cache_section",
+  "message_cache_quota_mb",
+  "message_cache_size_mb",
+  "column_break_brmt",
+  "total_cached_blobs",
+  "total_cached_mail_messages",
+  "total_cached_contact_cards",
+  "column_break_bxpt",
+  "has_cached_jmap_identities",
+  "has_cached_jmap_mailboxes",
+  "sieve_section",
+  "last_active_sieve_script_id"
+ ],
+ "fields": [
+  {
+   "fieldname": "outgoing_section",
+   "fieldtype": "Section Break",
+   "label": "Outgoing"
+  },
+  {
+   "description": "Default email address used as the sender when composing new messages.",
+   "fieldname": "default_outgoing_email",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Default Email",
+   "options": "Email"
+  },
+  {
+   "fieldname": "column_break_outgoing",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "0",
+   "description": "Automatically creates contact cards for new recipients after an email is sent.",
+   "fieldname": "create_contacts_after_email_submit",
+   "fieldtype": "Check",
+   "in_list_view": 1,
+   "label": "Create Contacts After Email Submit"
+  },
+  {
+   "default": "0",
+   "description": "Automatically deletes the email from your mailbox after it is sent.",
+   "fieldname": "destroy_email_after_submit",
+   "fieldtype": "Check",
+   "in_list_view": 1,
+   "label": "Destroy Email After Submit"
+  },
+  {
+   "default": "0",
+   "description": "Automatically delete newsletters after they are sent.",
+   "fieldname": "destroy_newsletter_after_submit",
+   "fieldtype": "Check",
+   "in_list_view": 1,
+   "label": "Destroy Newsletter After Submit"
+  },
+  {
+   "default": "1",
+   "description": "When enabled, forwarded emails include an In-Reply-To header pointing to the original email, so the mail server keeps them in the same thread as the original.",
+   "fieldname": "keep_forwarded_email_in_thread",
+   "fieldtype": "Check",
+   "in_list_view": 1,
+   "label": "Keep Forwarded Email In Thread"
+  },
+  {
+   "fieldname": "incoming_section",
+   "fieldtype": "Section Break",
+   "label": "Incoming"
+  },
+  {
+   "default": "0",
+   "description": "When enabled, mail from a sender not on the Accepted list is delivered to the inbox marked as from an unknown sender, until it is accepted or blocked. Enabled by default for personal accounts.",
+   "fieldname": "enable_screening",
+   "fieldtype": "Check",
+   "label": "Enable Screening"
+  },
+  {
+   "default": "1",
+   "description": "When enabled, remote images in mail from senders you haven't accepted are not loaded (this prevents senders from tracking when you open their mail). You can load them per message.",
+   "fieldname": "block_remote_images",
+   "fieldtype": "Check",
+   "label": "Block Remote Images"
+  },
+  {
+   "default": "Ask",
+   "description": "When a sender is blocked, what happens to their mail already in the Inbox: ask each time, move it to Junk, or keep it where it is. Their future mail goes to Junk either way.",
+   "fieldname": "on_block_old_mail",
+   "fieldtype": "Select",
+   "label": "On Block, Old Mail",
+   "options": "Ask\nMove to Junk\nKeep"
+  },
+  {
+   "depends_on": "eval: !doc.__islocal",
+   "fieldname": "cache_section",
+   "fieldtype": "Section Break",
+   "label": "Cache"
+  },
+  {
+   "default": "0",
+   "description": "Whether this account's JMAP identities are cached for your session.",
+   "fieldname": "has_cached_jmap_identities",
+   "fieldtype": "Check",
+   "is_virtual": 1,
+   "label": "Has Cached JMAP Identities",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "default": "0",
+   "description": "Whether this account's JMAP mailboxes are cached for your session.",
+   "fieldname": "has_cached_jmap_mailboxes",
+   "fieldtype": "Check",
+   "is_virtual": 1,
+   "label": "Has Cached JMAP Mailboxes",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "default": "512",
+   "description": "Maximum size of this account's cached mail messages. A daily job evicts the least recently accessed messages above it. Set to 0 for no limit.",
+   "fieldname": "message_cache_quota_mb",
+   "fieldtype": "Int",
+   "label": "Message Cache Quota (MB)",
+   "non_negative": 1,
+   "permlevel": 1
+  },
+  {
+   "description": "Current size of this account's cached mail messages.",
+   "fieldname": "message_cache_size_mb",
+   "fieldtype": "Float",
+   "is_virtual": 1,
+   "label": "Message Cache Size (MB)",
+   "no_copy": 1,
+   "precision": "1",
+   "read_only": 1
+  },
+  {
+   "fieldname": "column_break_brmt",
+   "fieldtype": "Column Break"
+  },
+  {
+   "description": "Number of message blobs (bodies and attachments) cached for your session.",
+   "fieldname": "total_cached_blobs",
+   "fieldtype": "Int",
+   "is_virtual": 1,
+   "label": "Total Cached Blobs",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "description": "Number of mail messages cached for your session.",
+   "fieldname": "total_cached_mail_messages",
+   "fieldtype": "Int",
+   "is_virtual": 1,
+   "label": "Total Cached Mail Messages",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "description": "Number of contact cards cached for your session.",
+   "fieldname": "total_cached_contact_cards",
+   "fieldtype": "Int",
+   "is_virtual": 1,
+   "label": "Total Cached Contact Cards",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "collapsible": 1,
+   "depends_on": "eval: !doc.__islocal",
+   "fieldname": "sieve_section",
+   "fieldtype": "Section Break",
+   "label": "Sieve"
+  },
+  {
+   "description": "ID of the Sieve script that was active before a vacation auto-reply was enabled; it is re-activated when the vacation response is turned off.",
+   "fieldname": "last_active_sieve_script_id",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Last Active Sieve Script ID",
+   "no_copy": 1,
+   "read_only": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "column_break_fnnk",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "column_break_bxpt",
+   "fieldtype": "Column Break"
+  },
+  {
+   "description": "The JMAP account ID this document represents. The document is named by this value and is shared across every user with access to the account.",
+   "fieldname": "account_id",
+   "fieldtype": "Data",
+   "label": "Account ID",
+   "no_copy": 1,
+   "reqd": 1,
+   "set_only_once": 1,
+   "unique": 1
+  },
+  {
+   "fieldname": "column_break_wase",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "0",
+   "description": "Whether this is the user's personal account (as opposed to a shared or delegated account), mirrored from the JMAP session's isPersonal flag.",
+   "fieldname": "is_personal",
+   "fieldtype": "Check",
+   "in_list_view": 1,
+   "label": "Is Personal",
+   "no_copy": 1,
+   "search_index": 1,
+   "set_only_once": 1
+  },
+  {
+   "description": "The account's display name, mirrored from the JMAP session's account name.",
+   "fieldname": "_name",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Name",
+   "no_copy": 1,
+   "reqd": 1,
+   "search_index": 1,
+   "set_only_once": 1
+  },
+  {
+   "default": "0",
+   "description": "Whether the user has read-only access to this account, mirrored from the JMAP session's isReadOnly flag.",
+   "fieldname": "is_readonly",
+   "fieldtype": "Check",
+   "in_list_view": 1,
+   "label": "Is Readonly",
+   "no_copy": 1,
+   "search_index": 1,
+   "set_only_once": 1
+  }
+ ],
+ "grid_page_length": 50,
+ "index_web_pages_for_search": 1,
+ "links": [
+  {
+   "group": "Mail",
+   "link_doctype": "Mailbox",
+   "link_fieldname": "account"
+  },
+  {
+   "group": "Mail",
+   "link_doctype": "Mailbox Settings",
+   "link_fieldname": "account"
+  },
+  {
+   "group": "Mail",
+   "link_doctype": "Mail Message",
+   "link_fieldname": "account"
+  },
+  {
+   "group": "Mail",
+   "link_doctype": "Mail Queue",
+   "link_fieldname": "account"
+  },
+  {
+   "group": "Mail",
+   "link_doctype": "Identity",
+   "link_fieldname": "account"
+  },
+  {
+   "group": "Mail",
+   "link_doctype": "Sieve Script",
+   "link_fieldname": "account"
+  },
+  {
+   "group": "Mail",
+   "link_doctype": "Screened Email Address",
+   "link_fieldname": "account"
+  },
+  {
+   "group": "Mail",
+   "link_doctype": "Mail Sync History",
+   "link_fieldname": "account"
+  },
+  {
+   "group": "Calendar",
+   "link_doctype": "Calendar",
+   "link_fieldname": "account"
+  },
+  {
+   "group": "Calendar",
+   "link_doctype": "Calendar Event",
+   "link_fieldname": "account"
+  },
+  {
+   "group": "Calendar",
+   "link_doctype": "Participant Identity",
+   "link_fieldname": "account"
+  },
+  {
+   "group": "Calendar",
+   "link_doctype": "Event Notification",
+   "link_fieldname": "account"
+  },
+  {
+   "group": "Contacts",
+   "link_doctype": "Address Book",
+   "link_fieldname": "account"
+  },
+  {
+   "group": "Contacts",
+   "link_doctype": "Contact Card",
+   "link_fieldname": "account"
+  },
+  {
+   "group": "Exchange",
+   "link_doctype": "Mail Exchange",
+   "link_fieldname": "account"
+  },
+  {
+   "group": "Exchange",
+   "link_doctype": "Calendar Exchange",
+   "link_fieldname": "account"
+  },
+  {
+   "group": "Account",
+   "link_doctype": "User Account",
+   "link_fieldname": "account"
+  },
+  {
+   "group": "Account",
+   "link_doctype": "Quota",
+   "link_fieldname": "account"
+  }
+ ],
+ "modified": "2026-11-23 15:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Mail",
+ "name": "JMAP Account",
+ "naming_rule": "By fieldname",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager",
+   "share": 1,
+   "write": 1
+  },
+  {
+   "read": 1,
+   "role": "Suite Admin",
+   "write": 1
+  },
+  {
+   "read": 1,
+   "role": "Suite User",
+   "write": 1
+  },
+  {
+   "permlevel": 1,
+   "read": 1,
+   "role": "System Manager",
+   "write": 1
+  },
+  {
+   "permlevel": 1,
+   "read": 1,
+   "role": "Suite Admin",
+   "write": 1
+  }
+ ],
+ "row_format": "Dynamic",
+ "rows_threshold_for_grid_search": 20,
+ "show_title_field_in_link": 1,
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": [],
+ "title_field": "_name",
+ "track_changes": 1
+}

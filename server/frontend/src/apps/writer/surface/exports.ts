@@ -1,0 +1,101 @@
+import type { Editor } from '@tiptap/core'
+
+import type { DocumentSession } from '@/apps/drive'
+import { embedUrl } from '@/apps/writer/drive'
+import { mediaNodeId } from '@/apps/writer/extensions/drive-media'
+import { currentTabHTML } from '@/apps/writer/extensions/tabs'
+import type { PictureFetch } from '@/apps/writer/utils/docxexporter'
+
+type MediaFetch = DocumentSession['credentials']['fetch']
+
+export type ExportScope = 'document' | 'tab'
+
+const MEDIA_EXTENSIONS = new Map<string, string>(
+  Object.entries({
+    'image/png': 'png',
+    'image/jpeg': 'jpg',
+    'image/gif': 'gif',
+    'image/webp': 'webp',
+    'image/svg+xml': 'svg',
+    'image/bmp': 'bmp',
+    'image/tiff': 'tiff',
+  }),
+)
+
+export interface MarkdownExport {
+  markdown: string
+  media: { path: string; blob: Blob }[]
+}
+
+export function exportHTML(editor: Editor, scope: ExportScope): string {
+  return scope === 'tab' ? currentTabHTML(editor) : editor.getHTML()
+}
+
+export async function downloadHTML(html: string, name: string): Promise<void> {
+  const { saveAs } = await import('file-saver')
+  const stem = fileStem(name)
+  saveAs(new Blob([html], { type: 'text/html;charset=utf-8' }), `${stem}.html`)
+}
+
+function fileStem(title: string): string {
+  return title.replace(/[<>:"/\\|?*]/g, '').trim() || 'Document'
+}
+
+function pictureFetch(fetchMedia: MediaFetch): PictureFetch {
+  return (image) => {
+    const src = image.getAttribute('src') ?? ''
+    const id = mediaNodeId(src, image.getAttribute('data-node'))
+    if (!id) return fetch(src)
+    return fetchMedia(embedUrl(id))
+  }
+}
+
+export async function toMarkdown(html: string, fetchMedia: MediaFetch): Promise<MarkdownExport> {
+  const page = new DOMParser().parseFromString(html, 'text/html')
+  const media: MarkdownExport['media'] = []
+  const fetchPicture = pictureFetch(fetchMedia)
+  for (const image of page.body.querySelectorAll('img')) {
+    if (!mediaNodeId(image.getAttribute('src'), image.getAttribute('data-node'))) continue
+    const response = await fetchPicture(image).catch(() => null)
+    if (!response?.ok) continue
+    const blob = await response.blob()
+    const path = `images/${media.length + 1}.${MEDIA_EXTENSIONS.get(blob.type) ?? 'png'}`
+    image.setAttribute('src', path)
+    media.push({ path, blob })
+  }
+
+  const { markdownOf } = await import('@/apps/writer/collab/markdown')
+  return { markdown: markdownOf(page.body), media }
+}
+
+export async function downloadMarkdown(
+  html: string,
+  title: string,
+  fetchMedia: MediaFetch,
+): Promise<void> {
+  const [{ markdown, media }, { saveAs }] = await Promise.all([
+    toMarkdown(html, fetchMedia),
+    import('file-saver'),
+  ])
+  const stem = fileStem(title)
+  const text = new Blob([markdown], { type: 'text/markdown;charset=utf-8' })
+  if (!media.length) {
+    saveAs(text, `${stem}.md`)
+    return
+  }
+  const { default: JSZip } = await import('jszip')
+  const zip = new JSZip()
+  zip.file(`${stem}.md`, text)
+  for (const { path, blob } of media) zip.file(path, blob)
+  saveAs(await zip.generateAsync({ type: 'blob', compression: 'DEFLATE' }), `${stem}.zip`)
+}
+
+export async function downloadDocx(
+  html: string,
+  title: string,
+  settings: Record<string, unknown>,
+  fetchMedia: MediaFetch,
+): Promise<void> {
+  const { downloadDocxFromHtml } = await import('@/apps/writer/utils/docxexporter')
+  await downloadDocxFromHtml(html, `${fileStem(title)}.docx`, settings, pictureFetch(fetchMedia))
+}

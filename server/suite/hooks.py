@@ -1,77 +1,32 @@
 from . import __version__ as app_version
 
-# ============================================================================
-# App metadata (Suite)
-# ============================================================================
 app_name = "suite"
-app_title = "Home Office"
-app_publisher = "Hackabi"
-app_description = "Mail, calendar, files, meetings and documents."
-# Set per tenant/site (frappe.conf suite_support_email); no host in the artifact.
-app_email = ""
+app_title = "Frappe Suite"
+app_publisher = "Frappe"
+app_description = "Frappe Suite"
+app_email = "developers@frappe.io"
 app_license = "agpl-3.0"
 
-# ============================================================================
-# Apps screen / App switcher
-# ============================================================================
 add_to_apps_screen = [
     {
         "name": "suite",
-        "logo": "/assets/suite/brand/login-logo.png",
-        "title": "Home Office",
+        "logo": "/assets/suite/frontend/logo.svg",
+        "title": "Frappe Suite",
         "route": "/suite",
     },
 ]
 
-# ============================================================================
-# Branded website pages / login (Frappe website_context + app_logo_url)
-# The /login page reads its card logo via get_app_logo() (hooks app_logo_url)
-# and its favicon/brand via website_context, so the sign-in screen carries
-# the Home Office white lockup on navy instead of the stock Frappe look.
-# ============================================================================
-app_logo_url = ["/assets/suite/brand/login-logo.png"]
-
-web_include_css = ["/assets/suite/css/homeoffice-login.css"]
-
-website_context = {
-    "app_name": "Home Office",
-    "title": "Home Office",
-    "brand_html": (
-        '<div style="display:flex;justify-content:center;padding:18px 14px;'
-        'background:#001F54;border-radius:10px;">'
-        '<img src="/assets/suite/brand/login-logo.png" alt="Home Office" '
-        'style="height:52px;width:auto;max-width:88%;object-fit:contain;" />'
-        "</div>"
-    ),
-    "favicon": "/assets/suite/frontend/pwa/suite/icon-192.png",
-    "splash_image": "/assets/suite/brand/login-logo.png",
-}
-
-# ============================================================================
-# Includes
-# ============================================================================
-# drive
 app_include_js = ["ff_integration.bundle.js"]
 
-# drive â€” include js in doctype views (File form tweaks)
-doctype_js = {"File": "public/js/file.js"}
-
-# mail â€” email-specific Tailwind CSS for email template rendering
 email_css = ["/assets/suite/mail/css/email.css"]
 
-# writer â€” SQLite full-text search provider
-sqlite_search = ["suite.writer.search.WriterSearch"]
-
-# ============================================================================
-# Website routing (concatenated from all apps)
-# ============================================================================
-# Unified SPA: every former-app prefix serves the single suite bootstrap
-# (www/suite.py -> suite.html); Vue Router takes over client-side. (plan D9)
-# Both the bare prefix and the sub-path are mapped so deep links + launcher
-# links (which use the bare prefix) both hit the SPA on first load.
 website_route_rules = [
     {"from_route": "/suite/<path:app_path>", "to_route": "suite"},
+    {"from_route": "/home", "to_route": "suite"},
+    {"from_route": "/d/<path:app_path>", "to_route": "suite"},
     {"from_route": "/drive", "to_route": "suite"},
+    {"from_route": "/l/<token>", "to_route": "drive_link"},
+    {"from_route": "/drive/l/<token>", "to_route": "drive_link"},
     {"from_route": "/drive/<path:app_path>", "to_route": "suite"},
     {"from_route": "/slides", "to_route": "suite"},
     {"from_route": "/slides/<path:app_path>", "to_route": "suite"},
@@ -83,28 +38,19 @@ website_route_rules = [
     {"from_route": "/mail/<path:app_path>", "to_route": "suite"},
     {"from_route": "/meet", "to_route": "suite"},
     {"from_route": "/meet/<path:app_path>", "to_route": "suite"},
-    {"from_route": "/admin", "to_route": "suite"},
-    {"from_route": "/admin/<path:app_path>", "to_route": "suite"},
     {"from_route": "/calendar", "to_route": "suite"},
     {"from_route": "/calendar/<path:app_path>", "to_route": "suite"},
-    {"from_route": "/pdf", "to_route": "suite"},
-    {"from_route": "/pdf/<path:app_path>", "to_route": "suite"},
-    # Old Sign links land on the SPA, which redirects them to /pdf.
-    {"from_route": "/sign", "to_route": "suite"},
-    {"from_route": "/sign/<path:app_path>", "to_route": "suite"},
-    {"from_route": "/forms", "to_route": "suite"},
-    {"from_route": "/forms/<path:app_path>", "to_route": "suite"},
-    # Service-backed app: Traefik overrides this path once Sign is up. Until
-    # then the suite SPA answers with its setup page.
-    # Public form links (/f/<slug>) are rendered by the same SPA so they work
-    # for visitors without a session.
-    {"from_route": "/f/<path:app_path>", "to_route": "suite"},
-    {"from_route": "/app-download", "to_route": "app_download"},
+    {"from_route": "/people", "to_route": "suite"},
+    {"from_route": "/people/<path:app_path>", "to_route": "suite"},
+    {"from_route": "/admin", "to_route": "suite"},
+    {"from_route": "/admin/<path:app_path>", "to_route": "suite"},
+    {"from_route": "/notifications", "to_route": "suite"},
+    {"from_route": "/join", "to_route": "suite"},
+    {"from_route": "/join/<path:app_path>", "to_route": "suite"},
 ]
 
 home_page = "suite"
 
-# mail â€” website redirects
 website_redirects = [
     {
         "source": "/auth/validate",
@@ -153,66 +99,55 @@ website_redirects = [
     },
 ]
 
-# Framework File permission logic is fully replaced by Drive's
-ignore_file_permissions = True
+drive_content_types = [
+    "suite.writer.drive.SPEC",
+    "suite.slides.drive.SPEC",
+    "suite.sheets.drive.SPEC",
+    "suite.draw.drive.SPEC",
+]
 
-# ============================================================================
-# Permissions â€” permission_query_conditions (deep-merged union; no key clashes)
-# ============================================================================
+suite_content_editors = [
+    "suite.writer.content.EDITOR",
+    "suite.sheets.content.EDITOR",
+    "suite.slides.content.EDITOR",
+]
+
 permission_query_conditions = {
-    # drive
-    "File": "suite.drive.utils.overrides.filter_file",
-    "Drive Permission": "suite.drive.utils.overrides.filter_drive_permission",
-    "Drive Settings": "suite.drive.utils.overrides.filter_drive_settings",
-    "Drive User Invitation": "suite.drive.utils.overrides.filter_drive_invitation",
-    "Drive Entity Activity Log": "suite.drive.utils.overrides.filter_activity_log",
-    "Drive Favourite": "suite.drive.utils.overrides.filter_drive_favourite",
-    "Drive Entity Log": "suite.drive.utils.overrides.filter_drive_recent",
-    "Drive Notification": "suite.drive.utils.overrides.filter_drive_notif",
-    # slides
-    "Presentation": "suite.slides.doctype.presentation.presentation.get_permission_query_conditions",
-    # writer
-    "Writer Template": "suite.writer.overrides.filter_templates",
-    "Writer Document": "suite.writer.overrides.document_query_conditions",
-    "Writer Version": "suite.writer.overrides.version_query_conditions",
-    # sheets
-    "Sheet Op Log": "suite.sheets.permissions.sheet_op_log_query",
-    "Sheet Snapshot": "suite.sheets.permissions.sheet_snapshot_query",
-    # meet
+    "Drawing": "suite.drive.framework.doc_query_conditions",
+    "Drive Settings": "suite.drive.framework.own_row_query_conditions",
+    "Drive Favourite": "suite.drive.framework.own_row_query_conditions",
+    "Drive Recent": "suite.drive.framework.own_row_query_conditions",
+    "Presentation": "suite.drive.framework.doc_query_conditions",
+    "Slide": "suite.drive.framework.satellite_query_conditions",
+    "Writer Document": "suite.drive.framework.doc_query_conditions",
+    "Sheet": "suite.drive.framework.doc_query_conditions",
+    "Sheet Op Log": "suite.drive.framework.satellite_query_conditions",
+    "Sheet Collab State": "suite.drive.framework.satellite_query_conditions",
     "Meet Room": "suite.meet.doctype.meet_room.meet_room.get_permission_query_conditions",
     "Meet Recording": "suite.meet.doctype.meet_recording.meet_recording.get_permission_query_conditions",
-    # mail
     "JMAP Account": "suite.mail.doctype.jmap_account.jmap_account.get_permission_query_condition",
     "Mail Sync History": "suite.mail.doctype.mail_sync_history.mail_sync_history.get_permission_query_condition",
     "Mailbox Settings": "suite.mail.doctype.mailbox_settings.mailbox_settings.get_permission_query_condition",
     "Screened Email Address": "suite.mail.doctype.screened_email_address.screened_email_address.get_permission_query_condition",
+    "Booking Page": "suite.calendar.doctype.booking_page.booking_page.get_permission_query_conditions",
 }
 
-# ============================================================================
-# Permissions â€” has_permission (deep-merged union; no key clashes)
-# ============================================================================
 has_permission = {
-    # drive
-    "File": "suite.drive.api.permissions.user_has_permission",
-    "Drive Permission": "suite.drive.api.permissions.drive_permission_has_permission",
-    "Drive Entity Activity Log": "suite.drive.api.permissions.activity_log_has_permission",
-    "Drive Settings": "suite.drive.api.permissions.drive_settings_has_permission",
-    "Drive User Invitation": "suite.drive.api.permissions.drive_invitation_has_permission",
-    # slides
-    "Presentation": "suite.slides.doctype.presentation.presentation.has_permission",
-    # writer
-    "Writer Document": "suite.drive.overrides.file.content_has_permission",
-    "Writer Version": "suite.writer.overrides.version_has_permission",
-    "Writer Template": "suite.writer.overrides.template_has_permission",
-    # sheets
-    "Sheet Op Log": "suite.sheets.permissions.sheet_op_log_has_permission",
-    "Sheet Snapshot": "suite.sheets.permissions.sheet_snapshot_has_permission",
-    # meet
+    "Drawing": "suite.drive.framework.doc_has_permission",
+    "Drive Settings": "suite.drive.framework.own_row_has_permission",
+    "Drive Favourite": "suite.drive.framework.own_row_has_permission",
+    "Drive Recent": "suite.drive.framework.own_row_has_permission",
+    "Presentation": "suite.drive.framework.doc_has_permission",
+    "Slide": "suite.drive.framework.satellite_has_permission",
+    "Writer Document": "suite.drive.framework.doc_has_permission",
+    "Sheet": "suite.drive.framework.doc_has_permission",
+    "Sheet Op Log": "suite.drive.framework.satellite_has_permission",
+    "Sheet Collab State": "suite.drive.framework.satellite_has_permission",
     "Meet Room": "suite.meet.doctype.meet_room.meet_room.has_permission",
     "Meet Recording": "suite.meet.doctype.meet_recording.meet_recording.has_permission",
-    # mail
     "JMAP Account": "suite.mail.doctype.jmap_account.jmap_account.has_permission",
     "Address Book": "suite.mail.doctype.address_book.address_book.has_permission",
+    "Booking Page": "suite.calendar.doctype.booking_page.booking_page.has_permission",
     "Calendar": "suite.calendar.doctype.calendar.calendar.has_permission",
     "Calendar Event": "suite.calendar.doctype.calendar_event.calendar_event.has_permission",
     "Contact Card": "suite.mail.doctype.contact_card.contact_card.has_permission",
@@ -229,92 +164,49 @@ has_permission = {
     "Vacation Response": "suite.mail.doctype.vacation_response.vacation_response.has_permission",
 }
 
-# ============================================================================
-# Override standard doctype classes (drive)
-# ============================================================================
-override_doctype_class = {
-    "File": "suite.drive.overrides.file.File",
-}
-
-# ============================================================================
-# Override whitelisted methods (mail)
-# ============================================================================
 override_whitelisted_methods = {
-    # OIDC: stable `sub` and explicit `email_verified` for external Suite apps.
-    "frappe.integrations.oauth2.openid_profile": "suite.suite_core.oauth.openid_profile",
     "frappe.core.doctype.user.user.update_password": "suite.mail.events.update_password",
-    # Auth
     "mail.api.auth.validate": "suite.mail.api.auth.validate",
-    # Outbound
     "mail.api.outbound.upload_attachment": "suite.mail.api.outbound.upload_attachment",
     "mail.api.outbound.send": "suite.mail.api.outbound.send",
     "mail.api.outbound.send_raw": "suite.mail.api.outbound.send_raw",
-    # Inbound
     "mail.api.inbound.fetch_blob": "suite.mail.api.inbound.fetch_blob",
     "mail.api.inbound.pull": "suite.mail.api.inbound.pull",
     "mail.api.inbound.pull_raw": "suite.mail.api.inbound.pull_raw",
-    # SpamD
     "mail.api.spamd.scan": "suite.mail.api.spamd.scan",
     "mail.api.spamd.get_spam_score": "suite.mail.api.spamd.get_spam_score",
-    # writer â€” embed URLs baked into documents created by the standalone app
     "writer.api.embed.get": "suite.writer.api.embed.get",
 }
 
-# ============================================================================
-# Document Events (deep-merged; per-doctype/per-event handler lists combined)
-# ============================================================================
 doc_events = {
-    "File": {
-        "on_update": "suite.meet.recording.ingest.delete_recording_metadata_for_removed_artifact",
-    },
-    "User Group": {
-        "on_update": "suite.drive.utils.clear_user_group_cache",
-        "on_trash": "suite.drive.utils.clear_user_group_cache",
-    },
-    "Presentation": {
-        "on_update": ["suite.drive.overrides.file.sync_content_file"],
-        "on_trash": ["suite.drive.overrides.file.sync_content_file"],
-    },
-    "Sheet": {
-        # Same content-app wiring as Presentation: on_update mirrors title +
-        # soft-trash onto the backing Drive File, on_trash removes it on hard
-        # delete. Sheets routes its rename and trash/restore through doc.save so
-        # these fire; the high-frequency cell-data autosave stays on db.set_value
-        # (Drive doesn't track cell data) and deliberately fires nothing.
-        "on_update": ["suite.drive.overrides.file.sync_content_file"],
-        "on_trash": ["suite.drive.overrides.file.sync_content_file"],
+    "DocShare": {
+        "validate": ["suite.drive.framework.refuse_governed_share"],
     },
     "User": {
-        # Roles are assigned before insert so they are present when Frappe's
-        # User.validate runs â€” assigning them after insert triggers a spurious
-        # "No Roles Specified" warning.
+        "before_save": ["suite.composition.users.before_save"],
         "before_insert": [
             "suite.utils.user.assign_suite_role",
+            "suite.composition.users.before_insert",
         ],
         "before_validate": ["suite.mail.events.keep_new_password"],
         "after_insert": [
-            "suite.drive.utils.users.create_drive_settings",
-            "suite.mail.events.create_user_settings",
+            "suite.composition.users.after_insert",
         ],
         "on_update": [
-            # First: the disabled account role applied below may cut the JMAP access the
-            # deletion needs.
             "suite.mail.events.delete_push_subscriptions_on_disable",
             "suite.mail.events.update_account_password",
             "suite.mail.events.clear_sessions_on_disable",
             "suite.mail.events.apply_disabled_account_role",
             "suite.mail.events.remove_disabled_account_role",
             "suite.mail.email_suggestions.clear_directory_addresses",
+            "suite.mail.events.sync_identity_names",
         ],
         "on_trash": [
-            "suite.mail.events.delete_account",
-            "suite.mail.events.delete_user_accounts",
-            "suite.mail.events.delete_user_settings",
+            "suite.composition.users.on_trash",
             "suite.mail.email_suggestions.clear_directory_addresses",
         ],
         "after_rename": ["suite.mail.email_suggestions.clear_directory_addresses"],
     },
-    # Recipient suggestions list every account by its address; inserts fire on_update too.
     "JMAP Account": {
         "on_update": ["suite.mail.email_suggestions.clear_directory_addresses"],
         "on_trash": ["suite.mail.email_suggestions.clear_directory_addresses"],
@@ -323,123 +215,115 @@ doc_events = {
 
 user_invitation = {
     "allowed_roles": {
+        "Suite Admin": ["Suite User"],
         "System Manager": ["Suite User"],
     },
 }
 
-# Suite's onboarding replaces the built-in desk setup wizard
+suite_email_provider = "suite.mail"
+
 setup_wizard_url = "/suite/setup"
 
-# Heal the user's JMAP push subscription on login (enqueued; a lost subscription silently
-# ends webhooks â€” realtime events and mailbox-count invalidation both ride on them)
-on_login = ["suite.mail.doctype.push_subscription.push_subscription.on_login"]
+on_login = [
+    "suite.composition.access.on_login",
+    "suite.mail.doctype.push_subscription.push_subscription.on_login",
+]
+auth_hooks = ["suite.composition.access.authenticated_request"]
+before_login = ["suite.composition.access.before_login"]
 
-# ============================================================================
-# Scheduled Tasks (per-frequency lists combined; cron keys de-duplicated)
-# ============================================================================
 scheduler_events = {
     "daily": [
-        # meet
         "suite.meet.api.recording.cleanup_failed_recordings",
-        # app-download (Android APK straight from the GitHub release)
-        "suite.suite_core.api.app_release.sync_apk",
-        # drive
-        "suite.drive.api.scripts.auto_delete_from_trash",
-        "suite.drive.api.scripts.clear_deleted_files",
-        # sheets
-        "suite.sheets.versioning.tasks.rollup_snapshots",
-        "suite.sheets.versioning.tasks.truncate_op_log",
-        "suite.sheets.trash.purge_trashed_sheets",
-        # mail
+        "suite.drive.jobs.recompute_root_usage",
+        "suite.drive.jobs.purge_trashed_nodes",
+        "suite.drive.jobs.thin_versions",
+        "suite.drive.jobs.sweep_missing_previews",
+        "suite.drive.jobs.sweep_unused_document_media",
         "suite.mail.doctype.jmap_account.jmap_account.delete_orphaned_jmap_accounts",
+        "suite.mail.store.quota.enforce_message_cache_quotas",
         "suite.mail.doctype.mail_exchange.mail_exchange.clean_import_export_directories",
+        "suite.mail.api.outbound.clean_abandoned_chunked_uploads",
         "suite.mail.doctype.push_subscription.push_subscription.renew_expiring_push_subscriptions",
         "suite.mail.doctype.contacts_exchange.contacts_exchange.clean_contacts_import_export_directories",
         "suite.calendar.doctype.calendar_exchange.calendar_exchange.clean_calendar_import_export_directories",
     ],
+    "daily_long": [
+        "suite.mail.reminders.return_unheld",
+    ],
     "hourly": [
-        # drive
-        "suite.drive.api.scripts.clear_download_archives",
+        "suite.content.jobs.trim_logs",
+        "suite.composition.admin_jobs.refresh_storage",
         "suite.drive.webdav.locks.purge_expired_locks",
-        # mail
+        "suite.drive.jobs.purge_expired_downloads",
         "suite.mail.doctype.mail_exchange.mail_exchange.retry_stuck_mail_exchanges",
         "suite.calendar.doctype.calendar_exchange.calendar_exchange.retry_stuck_calendar_exchanges",
         "suite.mail.doctype.contacts_exchange.contacts_exchange.retry_stuck_contacts_exchanges",
     ],
+    "all": [
+        "suite.content.jobs.sweep",
+        "suite.content.jobs.queue_conversion",
+    ],
     "cron": {
         "* * * * *": [
+            "suite.mail.reminders.run_due",
             "suite.meet.api.recording.reconcile_pending_recordings",
             "suite.meet.recording.ingest.reconcile_due_finalizations",
+            "suite.meet.api.transcription.maintenance",
         ],
         "*/5 * * * *": [
-            # mail
             "suite.mail.doctype.mail_queue.mail_queue.enqueue_process_pending_emails",
-            # connected accounts in other providers (Gmail, Yahoo, Outlook, ...)
-            "suite.mail.api.connected.sync_all_accounts",
         ],
     },
 }
 
-# ============================================================================
-# Lifecycle hooks â€” dispatched through suite.suite_core.boot so that EACH
-# former app's handler is preserved and invoked in order.
-# ============================================================================
-before_install = "suite.suite_core.boot.before_install"
-after_install = "suite.suite_core.boot.after_install"
-after_migrate = "suite.suite_core.boot.after_migrate"
-after_app_install = "suite.suite_core.boot.after_app_install"
-extend_bootinfo = "suite.suite_core.boot.extend_bootinfo"
+before_install = "suite.composition.lifecycle.before_install"
+after_install = "suite.composition.lifecycle.after_install"
+after_sync = "suite.composition.lifecycle.after_sync"
+before_migrate = "suite.composition.lifecycle.before_migrate"
+after_migrate = "suite.composition.lifecycle.after_migrate"
+after_app_install = "suite.composition.lifecycle.after_app_install"
 
-# drive â€” custom upload + after_request middleware (single definers)
-after_file_upload = "suite.drive.overrides.file.after_file_upload"
-after_request = "suite.drive.api.product.after_request"
+after_request = [
+    "suite.suite_core.file_redirects.make_file_redirects_private",
+    "suite.mail.framework.close_mail_clients",
+    "suite.drive.framework.allow_embedding",
+    "suite.suite_core.build.after_request",
+]
+after_job = "suite.mail.framework.close_mail_clients"
+before_job = "suite.suite_core.build.tag_error_reports"
 
-# drive â€” WebDAV protocol dispatcher (list hook, additive; answers all verbs under /dav)
-before_request = ["suite.drive.webdav.dispatch.handle_before_request"]
+before_request = [
+    "suite.suite_core.build.tag_error_reports",
+    "suite.content.load",
+    "suite.drive.webdav.dispatch.handle_before_request",
+    "suite.composition.http.handle_before_request",
+    "suite.drive.framework.isolate_drive_writes",
+    "suite.composition.redirects.handle_before_request",
+]
 
-# Close Mail HTTP pools after background jobs (selective port from upstream frappe/suite v0.1.0)
-after_job = ["suite.mail.framework.close_mail_clients"]
+streaming_request_paths = ["/dav/", "/api/suite/drive/uploads/"]
 
-# drive â€” the WebDAV dispatcher consumes /dav request bodies itself (frappe skips the
-# body cap and form_dict buffering; a no-op on frappe versions without this hook,
-# where PUT bodies fall back to buffered and capped)
-streaming_request_paths = ["/dav/"]
-
-# ============================================================================
-# Fixtures (concatenated; identical entries de-duplicated)
-# ============================================================================
 fixtures = [
-    # drive
-    {"dt": "Custom Field", "filters": [["dt", "=", "File"]]},
-    {"dt": "Property Setter", "filters": [["doc_type", "=", "File"]]},
     {"dt": "Role", "filters": [["role_name", "like", "Drive %"]]},
-    # slides
-    {"dt": "Presentation", "filters": [["is_template", "=", "1"]]},
-    # meet
     {"dt": "Role", "filters": [["role_name", "like", "Meet %"]]},
-    # mail / calendar
     {"dt": "Role", "filters": [["role_name", "like", "Suite %"]]},
 ]
 
-# ============================================================================
-# Misc carried-over hooks
-# ============================================================================
-# drive â€” custom signup template
-signup_form_template = "templates/signup.html"
-
-# mail â€” link integrity on delete
 ignore_links_on_delete = [
-    # drive â€” File.after_delete clears all of these itself, but the framework's
-    # link check runs first and would refuse the delete before it gets the chance
     "Drive Settings",
-    "Drive Permission",
     "Drive Favourite",
-    "Drive Entity Log",
+    "Drive Recent",
     "Drive Notification",
-    "Drive Entity Activity Log",
     "Drive DAV Property",
     "Drive DAV Lock",
-    # mail
+    "Drive Root",
+    "Drive Activity",
+    "Drive Node Version",
+    "Drive Comment",
+    "Drive Comment Thread",
+    "Drive Recent",
+    "Drive Download",
+    "Drive Storage Reservation",
     "Mail Account Request",
     "JMAP Account",
     "User Account",
@@ -452,16 +336,11 @@ ignore_links_on_delete = [
     "User Settings",
 ]
 
-# mail â€” log retention (only definer; kept as dict)
 default_log_clearing_doctypes = {"Mail Queue": 3, "Spam Check Log": 7}
 
 export_python_type_annotations = True
 require_type_annotated_api_methods = True
 
-# ============================================================================
-# Access-control path lists (concatenated; identical entries de-duplicated)
-# ============================================================================
-# drive
 ALLOWED_PATHS = [
     "/api/method/create-site-migration",
     "/api/method/find-my-sites",
@@ -490,34 +369,36 @@ ALLOWED_PATHS = [
     "/api/v2/method/suite.meet.api.recording.stop",
     "/api/v2/method/suite.api.account.get_logged_in_user",
     "/api/v2/method/suite.calendar.api.get_calendar_events",
-    # drive â€” WebDAV mount root
     "/dav",
+    "/api/suite/account",
+    "/api/suite/site",
+    "/api/suite/workspace",
+    "/api/suite/users",
+    "/api/suite/invitations",
 ]
 
 ALLOWED_WILDCARD_PATHS = [
     "/api/method/frappe.integrations.oauth2_logins.",
     "/api/method/suite.mail.api.",
-    # mail â€” backward-compatible prefix for the standalone `mail` app's
-    # endpoints still called by Frappe Framework (see override_whitelisted_methods).
     "/api/method/mail.api.",
     "/api/method/suite.calendar.api.",
-    # meet â€” recorder callbacks remain on their existing protocol during the API cutover
     "/api/method/suite.meet.api.recording.recorder_",
+    "/api/method/suite.meet.api.transcription.",
     "/api/v2/method/suite.meet.api.meeting.",
     "/api/v2/method/suite.meet.api.schedule.",
     "/api/v2/method/suite.meet.api.test_helpers.",
     "/api/v2/document/Meet%20Room/",
-    "/api/method/suite.drive.api.",
-    "/api/method/suite.suite_core.api.pdf.",
-    "/api/method/suite.suite_core.api.ai.",
-    "/api/method/suite.suite_core.api.admin.service_gate",
+    "/api/suite/drive/",
+    "/api/suite/mail/",
+    "/api/suite/calendar/",
+    "/api/suite/meet/",
+    "/api/suite/writer/",
     "/api/method/suite.writer.api.",
-    # writer â€” backward-compatible prefix for embed URLs stored in old documents
-    # (see override_whitelisted_methods).
     "/api/method/writer.api.",
+    "/api/suite/slides/",
     "/api/method/suite.slides.api.",
+    "/api/suite/sheets/",
     "/api/method/suite.sheets.api.",
-    # drive â€” WebDAV namespace
     "/dav/",
 ]
 

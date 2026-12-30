@@ -94,41 +94,28 @@ jobs:
       - name: Checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
-      # Must match the Node major the production image runs (apps.json
-      # toolchain: node 24.14.0), not an older local default.
+      # Upstream frappe/suite v0.1.0 uses pnpm 12 workspaces.
+      - name: Set up pnpm
+        uses: pnpm/action-setup@a7487c7e89a18df4991f7f222e4898e00a22d4ba # v4
+        with:
+          version: 12.10.1
+
       - name: Set up Node
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: '24'
-          cache: 'yarn'
-          cache-dependency-path: server/yarn.lock
+          cache: 'pnpm'
+          cache-dependency-path: server/pnpm-lock.yaml
 
       - name: Install dependencies
         working-directory: server
-        env:
-          YARN_NETWORK_TIMEOUT: 600000
-        run: yarn install --frozen-lockfile
+        run: pnpm install --frozen-lockfile
 
-      - name: Build SPA
+      - name: Build upstream Suite SPA
         working-directory: server
         env:
           NODE_OPTIONS: --max-old-space-size=6144
-        run: yarn build
-
-      # Unified Office is a second, independent Vite app (server/unified_office).
-      # It builds to server/unified_office/public/frontend, which the image job
-      # copies in and the app serves from /assets/unified_office/frontend/*.
-      - name: Install Unified Office dependencies
-        working-directory: server/unified_office/frontend
-        env:
-          YARN_NETWORK_TIMEOUT: 600000
-        run: npm ci --no-audit --no-fund
-
-      - name: Build Unified Office SPA
-        working-directory: server/unified_office/frontend
-        env:
-          NODE_OPTIONS: --max-old-space-size=6144
-        run: npm run build:frappe
+        run: SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)" pnpm build
 
       # High-fidelity editors (Casual Docs first) are React 19 / Univer and are
       # compiled as isolated bundles, never merged into the Vue graph. Their

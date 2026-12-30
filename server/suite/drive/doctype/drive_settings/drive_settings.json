@@ -1,0 +1,97 @@
+{
+ "actions": [],
+ "allow_rename": 0,
+ "autoname": "field:user",
+ "creation": "2025-04-24 17:38:30.853130",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "account_section",
+  "user",
+  "preferences_section",
+  "webdav_enabled",
+  "writer_section",
+  "writer_settings"
+ ],
+ "fields": [
+  {
+   "description": "Who these settings belong to.",
+   "fieldname": "account_section",
+   "fieldtype": "Section Break",
+   "label": "Account"
+  },
+  {
+   "description": "The user these settings belong to \u2014 the document is named after them.",
+   "fieldname": "user",
+   "fieldtype": "Link",
+   "label": "User",
+   "options": "User",
+   "unique": 1
+  },
+  {
+   "description": "External access to this user's Drive files.",
+   "fieldname": "preferences_section",
+   "fieldtype": "Section Break",
+   "label": "External Access"
+  },
+  {
+   "default": "0",
+   "description": "Let WebDAV clients access my files when WebDAV is enabled on this site. Off until you turn it on.",
+   "fieldname": "webdav_enabled",
+   "fieldtype": "Check",
+   "label": "Allow WebDAV Access"
+  },
+  {
+   "description": "Per-user editor preferences maintained by the Writer app.",
+   "fieldname": "writer_section",
+   "fieldtype": "Section Break",
+   "label": "Writer"
+  },
+  {
+   "default": "{\"font_family\":\"inter\",\"font_size\":\"15\",\"line_height\":\"1.5\", \"versioning\": 5}",
+   "description": "Font, size, line height and version cadence used by Writer documents.",
+   "fieldname": "writer_settings",
+   "fieldtype": "JSON",
+   "label": "Writer Settings"
+  }
+ ],
+ "grid_page_length": 50,
+ "index_web_pages_for_search": 1,
+ "links": [],
+ "modified": "2026-08-31 09:41:00.812051",
+ "modified_by": "Administrator",
+ "module": "Drive",
+ "name": "Drive Settings",
+ "naming_rule": "By fieldname",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager",
+   "share": 1,
+   "write": 1
+  },
+  {
+   "create": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Suite User",
+   "share": 1,
+   "write": 1
+  }
+ ],
+ "row_format": "Dynamic",
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": [],
+ "track_changes": 1
+}

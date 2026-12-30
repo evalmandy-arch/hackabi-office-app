@@ -1,0 +1,37 @@
+import frappe
+
+CONFIG_KEY_FIELD_MAP = {
+    "server_url": None,
+    "spamd_host": None,
+    "spamd_port": None,
+    "spamd_scanning_mode": None,
+    "spamd_hybrid_scanning_threshold": None,
+    "gravatar_default_avatar": "default_gravatar",
+    "exchange_max_export": None,
+    "exchange_max_import": None,
+    "exchange_export_batch_size": None,
+    "max_email_sync": None,
+    "max_message_payload_size": "max_message_payload_size_mb",
+    "max_push_notifications": None,
+    "process_pending_emails_batch_size": None,
+    "process_pending_emails_max_batch_size": None,
+    "scan_message_timeout": None,
+    "process_pending_emails_timeout": None,
+    "exchange_export_timeout": None,
+    "exchange_import_timeout": None,
+}
+
+
+def execute() -> None:
+    mail_conf = frappe.conf.mail or {}
+
+    meta = frappe.get_meta("Mail Settings")
+    settings = frappe.get_doc("Mail Settings")
+
+    for key, field in CONFIG_KEY_FIELD_MAP.items():
+        value = mail_conf.get(key) or meta.get_field(field or key).default
+        if value is not None:
+            setattr(settings, field or key, value)
+
+    settings.flags.ignore_mandatory = 1
+    settings.save()

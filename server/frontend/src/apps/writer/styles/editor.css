@@ -1,0 +1,50 @@
+@import url('./fonts.css');
+@import url('./comment.css');
+@import url('./print.css');
+@import url('./document.css');
+@import url('./table.css');
+@import url('./chrome.css');
+
+.prose.ProseMirror {
+  font-size: var(--editor-font-size, 15px);
+  line-height: var(--editor-line-height, 1.5);
+}
+
+.ProseMirror.ProseMirror {
+  word-break: normal;
+  overflow-wrap: break-word;
+}
+
+.prose-v3 p + p {
+  margin-top: var(--paragraph-spacing-before, 0);
+}
+
+.prose-v3 p {
+  margin-bottom: var(--paragraph-spacing-after, 0);
+}
+
+.prose strong,
+b {
+  color: inherit !important;
+}
+
+.selection {
+  background: rgba(175, 204, 246, 0.95);
+  padding: 0.2em 0;
+}
+
+:root[data-theme='dark'] .selection {
+  background: var(--surface-blue-3);
+}
+
+:root[data-theme='dark'] .writer-surface {
+  --focus-outline-default: 3px solid var(--outline-gray-5);
+}
+
+.ProseMirror[contenteditable='true']:not(.ProseMirror-focused) *::selection {
+  background: transparent;
+}
+
+.ProseMirror[contenteditable='true']:not(.ProseMirror-focused) *::-moz-selection {
+  background: transparent;
+}

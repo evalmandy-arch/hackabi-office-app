@@ -1,0 +1,550 @@
+import { createViewModel } from '../core/view-model.js'
+import { cellId, colLabel, parseCellId } from '../utils/cells.js'
+import { createAutofit, type PendingWrites } from './autofit.js'
+import { COL_HEADER_H, ROW_HEADER_W } from './constants.js'
+import { createGeometry } from './geometry.js'
+import { createGridActions } from './grid-actions.js'
+import { createAutocomplete } from './input/autocomplete.js'
+import { resizeSpan } from './input/drag.js'
+import { createEditor } from './input/editor.js'
+import { createHitTester } from './input/hit-test.js'
+import { createKeyboard, type Keyboard } from './input/keyboard.js'
+import { createMouse, type Mouse } from './input/mouse.js'
+import { createRangePicker } from './input/range-picker.js'
+import { createTextSink } from './input/text-sink.js'
+import { createMarchingAnts } from './marching-ants.js'
+import { createOverlay } from './overlay.js'
+import { cellBox, cellText } from './painters/cell-text-box.js'
+import { createRenderLoop } from './render-loop.js'
+import { createRenderer } from './renderer.js'
+import { planRowRefit } from './row-refit.js'
+import { createScrollbars } from './scrollbars.js'
+import { createSelection } from './selection.js'
+import { watchTheme } from './theme-watch.js'
+import type { CellBlock, CellValue, Grid, GridOptions, RowHeightChange } from './types.js'
+import { createViewport, watchPixelRatio } from './viewport.js'
+
+export type * from './types.js'
+
+const isEmpty = (v: CellValue): boolean => !v && v !== 0
+
+export function createGrid(canvas: HTMLCanvasElement, opts: GridOptions = {}): Grid {
+  const cells = opts.cells ?? {}
+  const host = opts.host ?? {}
+  const canEdit = (): boolean => (host.canEdit ? host.canEdit() : true)
+  const ctx = canvas.getContext('2d')
+  canvas.setAttribute('tabindex', '0')
+  const parent = canvas.parentElement
+  if (!ctx || !parent)
+    throw new Error('createGrid: the canvas needs a 2d context and a parent element')
+
+  const data: { [id: string]: CellValue } = {}
+  let lazy = !!opts.lazyValues && typeof cells.getDisplay === 'function'
+  const getValue = (id: string): CellValue =>
+    lazy && cells.getDisplay ? cells.getDisplay(id) : data[id]
+  const cellIds = (): string[] =>
+    lazy ? (cells.getCellIds ? cells.getCellIds() : []) : Object.keys(data)
+
+  const vm = createViewModel()
+  const geo = createGeometry(vm)
+  const vp = createViewport({
+    scroll: vm.scroll,
+    geo,
+    totalCols: () => vm.totalCols,
+    totalRows: () => vm.totalRows,
+    getZoom: () => vm.zoom,
+    getFreeze: () => vm.freeze,
+    rowHeaderW: ROW_HEADER_W,
+    colHeaderH: COL_HEADER_H,
+  })
+  const S = createSelection({
+    clamp: (r, c) => geo.clamp(r, c),
+    totalRows: () => vm.totalRows,
+    totalCols: () => vm.totalCols,
+    state: vm.sel,
+  })
+  const stopWatchingRatio = watchPixelRatio(() => {
+    applyCanvasSize()
+    render()
+  })
+  const stopWatchingTheme = watchTheme(() => scheduleRender())
+  const renderer = createRenderer(ctx, geo)
+  const overlay = createOverlay(parent)
+  const scrollbars = createScrollbars(parent, { getModel: () => vp.scrollModel(), scrollTo })
+  const ants = createMarchingAnts(() => render())
+  const fit = createAutofit(
+    {
+      ctx,
+      colWidth: (c) => geo.cw(c),
+      cellIds,
+      valueAt: getValue,
+      formatAt: (id) => cells.getStyle?.(id) || {},
+    },
+    () => vm.defaultRowHeight,
+  )
+  const act = createGridActions({
+    vm,
+    geo,
+    vp,
+    sel: S,
+    cells,
+    host,
+    getValue,
+    cellIds,
+    render: () => render(),
+  })
+
+  let mouse: Mouse | null = null
+  let keys: Keyboard | null = null
+  const resizedCols = new Set<number>()
+
+  const pick = createRangePicker({
+    activeElement: () => document.activeElement,
+    editorElement: overlay.el,
+    editingCell: () => S.anchor,
+    crossSheetName: act.crossSheetName,
+    colLabel,
+    totalRows: () => vm.totalRows,
+    totalCols: () => vm.totalCols,
+    skipHiddenRow: act.skipHiddenRow,
+    skipHiddenCol: act.skipHiddenCol,
+    resolveMaster: act.resolveMaster,
+    jumpEdge: act.jumpEdge,
+    scrollIntoView: (r, c) => {
+      vp.ensureVisible(r, c)
+      editor.reposition()
+    },
+    render: () => render(),
+  })
+  act.onMove(() => pick.dismissHighlight())
+  const ac = createAutocomplete({
+    parent,
+    input: overlay.el,
+    picker: pick,
+    activeCell: () => S.anchor,
+    displayAt: (r, c) => {
+      const v = getValue(cellId(r, c))
+      return v == null ? undefined : String(v)
+    },
+    sheetNames: () => host.getSheetNames?.() || [],
+    crossSheetName: act.crossSheetName,
+    onInput: (v) => host.onInput?.(act.activeId(), v),
+    render: () => render(),
+  })
+  const editor = createEditor({
+    overlay,
+    picker: pick,
+    autocomplete: ac,
+    activeCell: () => S.anchor,
+    cellRect: (r, c) => cellBox(r, c, cells.getMergeInfo?.(cellId(r, c)), geo),
+    formatAt: (r, c) => {
+      const id = cellId(r, c)
+      const val = getValue(id) ?? ''
+      const style = cells.getStyle?.(id) || {}
+      const text = cellText(id, String(val), style, cells.getCondFormat?.(id, val), cells)
+      return {
+        ...text.fmt,
+        autoAlign: text.align,
+        insetLeft: text.iconInset,
+        insetRight: text.rightInset,
+      }
+    },
+    getZoom: () => vm.zoom,
+    canEdit,
+    isCellEditable: (r, c) => !cells.isCellEditable || cells.isCellEditable(r, c),
+    onBlockedEdit: () => host.onBlockedEdit?.(),
+    collapseSelection: () => {
+      S.head = { r: S.anchor.r, c: S.anchor.c }
+    },
+    ensureVisible: (r, c) => vp.ensureVisible(r, c),
+    onInput: (v) => host.onInput?.(act.activeId(), v),
+    onCommit: (v) => host.onCommit?.(act.activeId(), v),
+    onCancel: () => host.onCancel?.(act.activeId()),
+    leave: (move) => keys?.afterEdit(move),
+    focusGrid: () => canvas.focus(),
+    render: () => render(),
+  })
+  const sink = createTextSink({
+    parent,
+    canvas,
+    activeRect: () => {
+      const { r, c } = S.anchor
+      const z = vm.zoom
+      return { x: geo.colX(c) * z, y: geo.rowY(r) * z, w: geo.cw(c) * z, h: geo.rh(r) * z }
+    },
+    canEdit,
+    onText: (text) => editor.open(text),
+  })
+  const hits = createHitTester({
+    geo,
+    getZoom: () => vm.zoom,
+    fillCorner: () => {
+      if (editor.isOpen()) return null
+      let { r1, c1 } = S.range()
+      const m = cells.getMergeInfo?.(cellId(r1, c1))
+      if (m) {
+        r1 += m.rowSpan - 1
+        c1 += m.colSpan - 1
+      }
+      return { r: r1, c: c1 }
+    },
+  })
+
+  let filterRect: CellBlock | null = null
+  let diffCells: { [sheet: string]: { [id: string]: boolean } } | null = null
+  let diffSheet: string | null = null
+  const diffFor = (id: string): boolean => !!(diffCells && diffSheet && diffCells[diffSheet]?.[id])
+
+  const loop = createRenderLoop(() => {
+    const drag = mouse?.colDrag()
+    renderer.render({
+      cssW: vp.cssW,
+      cssH: vp.cssH,
+      getValue,
+      cells,
+      sel: S.anchor,
+      selEnd: S.head,
+      selMode: S.mode,
+      editing: editor.isOpen(),
+      freeze: vm.freeze,
+      getDiffFor: diffCells ? diffFor : null,
+      marchAnts: ants.rect,
+      marchPhase: ants.phase,
+      pickerRect: pick.rect,
+      filterRect,
+      colDrag: drag && drag.moved ? drag : null,
+      zoom: vm.zoom,
+    })
+    scrollbars.layout()
+  })
+  function render(): void {
+    loop.render()
+  }
+  function scheduleRender(): void {
+    loop.scheduleRender()
+  }
+
+  function scrollTo(x: number, y: number): void {
+    vp.scrollTo(x, y)
+    editor.reposition()
+    render()
+  }
+
+  function applyCanvasSize(): void {
+    const size = vp.layout()
+    canvas.width = size.backingW
+    canvas.height = size.backingH
+    canvas.style.width = size.styleW + 'px'
+    canvas.style.height = size.styleH + 'px'
+    editor.reposition()
+  }
+
+  function relayout(now = true): void {
+    applyCanvasSize()
+    if (now) render()
+    else scheduleRender()
+  }
+
+  mouse = createMouse({
+    canvas,
+    geo,
+    hits,
+    picker: pick,
+    editor,
+    sel: S,
+    host,
+    getZoom: () => vm.zoom,
+    totalRows: () => vm.totalRows,
+    totalCols: () => vm.totalCols,
+    canEdit,
+    moveSel: act.moveSel,
+    extendSel: act.extendSel,
+    resetTabAnchor: () => keys?.resetTabAnchor(),
+    resolveMaster: act.resolveMaster,
+    crossSheetName: act.crossSheetName,
+    editValue: act.editValue,
+    hyperlinkAt: (r, c) => cells.getStyle?.(cellId(r, c))?.hyperlink,
+    validationAt: (r, c) => cells.getValidation?.(cellId(r, c)),
+    hasValue: act.hasValue,
+    colWidth: (c) => vm.colWidth(c),
+    rowHeight: (r) => vm.rowHeight(r),
+    setColWidths: (cols, w) => {
+      for (const c of cols) {
+        vm.setColWidth(c, w)
+        resizedCols.add(c)
+      }
+      applyCanvasSize()
+    },
+    setRowHeights: (rows, h) => {
+      for (const r of rows) {
+        vm.setRowHeight(r, h)
+        vm.setRowManual(r, true)
+      }
+      applyCanvasSize()
+    },
+    onResizeEnd: () => {
+      refitForCols(resizedCols)
+      resizedCols.clear()
+    },
+    autoFitCol,
+    autoFitRow,
+    scrollBy: (dx, dy) => scrollTo(vm.scroll.x + dx, vm.scroll.y + dy),
+    render: () => render(),
+  })
+
+  keys = createKeyboard({
+    canvas,
+    editorElement: overlay.el,
+    picker: pick,
+    editor,
+    sel: S,
+    host,
+    totalRows: () => vm.totalRows,
+    totalCols: () => vm.totalCols,
+    canEdit,
+    rangeEditable: act.rangeEditable,
+    moveSel: act.moveSel,
+    extendSel: act.extendSel,
+    setSelRange: act.setSelRange,
+    jumpEdge: act.jumpEdge,
+    lastUsedCell: act.lastUsedCell,
+    hasValue: act.hasValue,
+    skipHiddenRow: act.skipHiddenRow,
+    skipHiddenCol: act.skipHiddenCol,
+    pageRows: () => {
+      const top = geo.firstVisRow()
+      return Math.max(1, geo.lastVisRow(top, vp.cssH) - top)
+    },
+    editValue: act.editValue,
+    forgetCells: (ids) => {
+      for (const id of ids) delete data[id]
+    },
+    render: () => render(),
+  })
+
+  function autoFitCol(c: number): void {
+    vm.setColWidth(c, fit.fitColWidth(c))
+    refitForCols(new Set([c]))
+    relayout()
+  }
+  function autoFitRow(r: number): void {
+    const range = S.range()
+    const inBlock = S.mode === 'row' && r >= range.r0 && r <= range.r1
+    const [lo, hi] = resizeSpan(r, inBlock, S.mode === 'all', range.r0, range.r1, vm.totalRows)
+    const fits = (row: number) => row >= lo && row <= hi
+    const measured = fit.measureRows(fits)
+    const sized = [...Object.keys(vm.rowH).map(Number), ...vm.manualRows].filter(fits)
+    for (const row of new Set([r, ...measured.keys(), ...sized])) {
+      vm.setRowManual(row, false)
+      vm.setRowHeight(row, measured.get(row)?.height ?? vm.defaultRowHeight)
+    }
+    relayout()
+  }
+
+  function refitWhere(
+    match: (r: number) => boolean,
+    writes?: PendingWrites,
+  ): RowHeightChange | null {
+    const measured = fit.measureRows(match, writes)
+    const rows = new Set(measured.keys())
+    for (const k of Object.keys(vm.rowH)) if (match(Number(k))) rows.add(Number(k))
+    const change = planRowRefit(rows, measured, vm, vm.defaultRowHeight)
+    if (!change) return null
+    for (const [r, h] of Object.entries(change.after)) vm.setRowHeight(Number(r), h)
+    relayout()
+    return change
+  }
+  function refitForCols(cols: ReadonlySet<number>): void {
+    const rows = new Set(fit.wrappedRows(cols))
+    if (rows.size) refitWhere((r) => rows.has(r))
+  }
+
+  function store(id: string, value: CellValue): void {
+    if (lazy) return
+    if (isEmpty(value)) delete data[id]
+    else data[id] = value
+  }
+
+  return {
+    resize(w, h) {
+      vp.setViewportSize(w, h)
+      relayout()
+    },
+    render,
+    setCell(id, value) {
+      store(id, value)
+      scheduleRender()
+    },
+    batchSetCells(map) {
+      for (const [id, value] of Object.entries(map)) store(id, value)
+      scheduleRender()
+    },
+    clearAll() {
+      for (const k of Object.keys(data)) delete data[k]
+      render()
+    },
+    getCell: (id) => getValue(id) ?? '',
+    getActiveCell: act.activeId,
+    isEditingFormula: () => editor.isOpen() && editor.value().startsWith('='),
+    isEditing: () => editor.isOpen(),
+    getSelection: () => S.range(),
+    setSelection(range) {
+      act.setSelRange(range)
+      editor.reposition()
+    },
+    getPreMousedownSel: () => mouse?.preMousedownSel() ?? null,
+    moveTo: act.moveSel,
+
+    getColWidth: (c) => vm.colWidth(c),
+    setColWidth(c, w) {
+      vm.setColWidth(c, w)
+      relayout(false)
+    },
+    getRowHeight: (r) => vm.rowHeight(r),
+    setRowHeight(r, h) {
+      vm.setRowHeight(r, h)
+      relayout(false)
+    },
+    shiftRowHeights(at, delta) {
+      vm.shiftRows(at, delta)
+      applyCanvasSize()
+    },
+    shiftColWidths(at, delta) {
+      vm.shiftCols(at, delta)
+      applyCanvasSize()
+    },
+    remapColsMeta(map) {
+      vm.remapCols(map)
+      applyCanvasSize()
+    },
+    remapRowsMeta(map) {
+      vm.remapRows(map)
+      applyCanvasSize()
+    },
+    getHitRegion(ex, ey) {
+      const rect = canvas.getBoundingClientRect()
+      return {
+        headerCol: geo.hitTestColHeader(ex, ey, rect),
+        headerRow: geo.hitTestRowHeader(ex, ey, rect),
+        cell: geo.hitTest(ex, ey, rect),
+      }
+    },
+
+    setFreeze(rows, cols) {
+      vm.setFreeze(rows, cols)
+      vp.clampScroll()
+      editor.reposition()
+      render()
+    },
+    setHiddenRows(rows) {
+      vm.setHiddenRows(rows)
+      relayout()
+    },
+    setHiddenCols(cols) {
+      vm.setHiddenCols(cols)
+      relayout()
+    },
+    setFilterHiddenRows(rows) {
+      vm.setFilterHiddenRows(rows)
+      render()
+    },
+    getHiddenRows: () => new Set(vm.hiddenRows),
+    getHiddenCols: () => new Set(vm.hiddenCols),
+
+    getColumnHeaderRects() {
+      const z = vm.zoom
+      const rects: { c: number; x: number; width: number }[] = []
+      const add = (c: number): void => {
+        rects.push({ c, x: geo.colX(c) * z, width: geo.cw(c) * z })
+      }
+      for (let c = 0; c < vm.freeze.cols; c++) add(c)
+      const c0 = geo.firstVisCol()
+      const c1 = geo.lastVisCol(c0, vp.cssW)
+      for (let c = c0; c <= c1; c++) add(c)
+      return rects
+    },
+    getRow0Rect: () => ({ y: geo.rowY(0) * vm.zoom, height: geo.rh(0) * vm.zoom }),
+    getRowRect: (r) => ({ y: geo.rowY(r) * vm.zoom, height: geo.rh(r) * vm.zoom }),
+    getCellRect: (r, c) => {
+      const z = vm.zoom
+      return { x: geo.colX(c) * z, y: geo.rowY(r) * z, width: geo.cw(c) * z, height: geo.rh(r) * z }
+    },
+    getViewportSize: () => ({ w: vp.viewportW, h: vp.viewportH }),
+    onRender: loop.onRender,
+
+    setMarchingAnts: (rect) => ants.set(rect),
+    setFilterRange(rect) {
+      const same = (a: CellBlock | null, b: CellBlock | null) =>
+        a === b || (!!a && !!b && a.r0 === b.r0 && a.c0 === b.c0 && a.r1 === b.r1 && a.c1 === b.c1)
+      if (same(filterRect, rect)) return
+      filterRect = rect
+      scheduleRender()
+    },
+    setDiffOverlay(bySheet) {
+      diffCells = bySheet || null
+      scheduleRender()
+    },
+    setActiveDiffSheet(sheet) {
+      diffSheet = sheet
+      scheduleRender()
+    },
+
+    autoFitCol,
+    autoFitRow,
+    refitRows(r0, r1) {
+      refitWhere((r) => r >= r0 && r <= r1)
+    },
+    refitRowsFor(writes) {
+      const rows = new Set<number>()
+      for (const id of Object.keys(writes)) {
+        const p = parseCellId(id)
+        if (p) rows.add(p.row)
+      }
+      return rows.size ? refitWhere((r) => rows.has(r), writes) : null
+    },
+
+    expandRows(by = 1000) {
+      vm.setTotalRows(vm.totalRows + by)
+      relayout()
+    },
+    expandCols(by = 1) {
+      vm.setTotalCols(vm.totalCols + by)
+      relayout()
+    },
+    getTotalRows: () => vm.totalRows,
+    getTotalCols: () => vm.totalCols,
+    isNearBottom(threshold = 10) {
+      const r0 = geo.firstVisRow()
+      return geo.lastVisRow(r0, vp.cssH) >= vm.totalRows - 1 - threshold
+    },
+    setZoom(z) {
+      vm.setZoom(z)
+      relayout()
+    },
+    getZoom: () => vm.zoom,
+
+    viewSnapshot: () => vm.serialize(),
+    viewRestore(snap) {
+      if (!snap) return
+      vm.restore(snap)
+      relayout()
+    },
+    setLazyValues(on) {
+      lazy = !!on && typeof cells.getDisplay === 'function'
+      render()
+    },
+    isLazyValues: () => lazy,
+    destroy() {
+      overlay.remove()
+      sink.destroy()
+      scrollbars.destroy()
+      ac.remove()
+      loop.cancel()
+      stopWatchingRatio()
+      stopWatchingTheme()
+      ants.cancel()
+      mouse?.destroy()
+      keys?.destroy()
+    },
+  }
+}

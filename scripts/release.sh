@@ -42,28 +42,31 @@ rm -rf "$WORK/server/suite/public/frontend" \
        "$WORK/server/suite/www/service-worker.js"
 
 echo "== build static assets: $VERSION =="
-LOCK_HASH="$(sha256sum "$ROOT/server/yarn.lock" | cut -d' ' -f1)"
-if [[ -f "$CACHE_DIR/work/yarn-lock.sha" \
+LOCK_HASH="$(sha256sum "$ROOT/server/pnpm-lock.yaml" | cut -d' ' -f1)"
+if [[ -f "$CACHE_DIR/work/pnpm-lock.sha" \
       && -d "$WORK/server/node_modules" \
-      && "$(cat "$CACHE_DIR/work/yarn-lock.sha")" == "$LOCK_HASH" ]]; then
-  echo "yarn install skipped: lockfile unchanged and node_modules present"
+      && "$(cat "$CACHE_DIR/work/pnpm-lock.sha")" == "$LOCK_HASH" ]]; then
+  echo "pnpm install skipped: lockfile unchanged and node_modules present"
 else
   docker run --rm \
     --user "$(id -u):$(id -g)" \
     -v "$CACHE_DIR:/cache" -w /cache/work/server \
-    -e HOME=/cache/home -e YARN_CACHE_FOLDER=/cache/yarn-cache \
+    -e HOME=/cache/home -e PNPM_HOME=/cache/pnpm -e PNPM_STORE_DIR=/cache/pnpm-store \
+    -e PATH="/cache/pnpm:/usr/local/bin:/usr/bin:/bin" \
     -e NODE_OPTIONS=--max-old-space-size=6144 \
     "$NODE_IMAGE" bash -c \
-      'node -v && yarn install --frozen-lockfile' \
+      'node -v && npm i -g pnpm@12.10.1 >/dev/null && pnpm install --frozen-lockfile' \
       2>&1 | tee "$OUT/install.log"
-  printf '%s\n' "$LOCK_HASH" > "$CACHE_DIR/work/yarn-lock.sha"
+  printf '%s\n' "$LOCK_HASH" > "$CACHE_DIR/work/pnpm-lock.sha"
 fi
 docker run --rm \
   --user "$(id -u):$(id -g)" \
   -v "$CACHE_DIR:/cache" -w /cache/work/server \
-  -e HOME=/cache/home -e YARN_CACHE_FOLDER=/cache/yarn-cache \
+  -e HOME=/cache/home -e PNPM_HOME=/cache/pnpm -e PNPM_STORE_DIR=/cache/pnpm-store \
+  -e PATH="/cache/pnpm:/usr/local/bin:/usr/bin:/bin" \
   -e NODE_OPTIONS=--max-old-space-size=6144 \
-  "$NODE_IMAGE" bash -c 'node -v && yarn build' \
+  -e SOURCE_DATE_EPOCH="$SOURCE_DATE_EPOCH" \
+  "$NODE_IMAGE" bash -c 'node -v && pnpm build' \
   2>&1 | tee "$OUT/build.log"
 
 cp -a "$WORK/server/suite/public/frontend/." "$ASSETS/"
