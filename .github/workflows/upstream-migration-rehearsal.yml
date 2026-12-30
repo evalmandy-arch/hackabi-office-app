@@ -1,0 +1,68 @@
+name: Upstream migration rehearsal
+
+# Restores the latest encrypted production backup on an isolated arm64 scratch
+# stack and runs `bench migrate` with the upstream RC image. Never touches live.
+on:
+  workflow_dispatch:
+    inputs:
+      image:
+        description: 'Upstream RC image (defaults to :upstream-rc, resolved by digest)'
+        required: false
+        default: 'ghcr.io/evalmandy-arch/hackabi-office-backend:upstream-rc'
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  migrate:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
+        with:
+          registry: ghcr.io
+          username: evalmandy-arch
+          password: ${{ secrets.GHCR_TOKEN }}
+      - name: Install age and Python test dependency
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq age
+          python3 -m pip install --quiet cryptography
+      - name: Fetch latest encrypted production backup (read-only restricted key)
+        shell: bash
+        env:
+          HO_BACKUP_SSH_KEY: ${{ secrets.HO_BACKUP_SSH_KEY }}
+          HO_BACKUP_AGE_KEY: ${{ secrets.HO_BACKUP_AGE_KEY }}
+        run: |
+          set -euo pipefail
+          install -m 600 /dev/null /tmp/backup.age
+          printf '%s\n' "$HO_BACKUP_SSH_KEY" > /tmp/backup-ssh.key
+          chmod 600 /tmp/backup-ssh.key
+          printf '%s\n' "$HO_BACKUP_AGE_KEY" > /tmp/backup.age.key
+          chmod 600 /tmp/backup.age.key
+          ssh -T -i /tmp/backup-ssh.key -o BatchMode=yes \
+            -o StrictHostKeyChecking=accept-new -o IdentitiesOnly=yes \
+            root@141.147.116.245 > /tmp/backup.age
+          head -c 21 /tmp/backup.age | grep -qF 'age-encryption.org/v1'
+          age -d -i /tmp/backup.age.key -o /dev/null /tmp/backup.age
+          echo "encrypted backup verified: $(wc -c < /tmp/backup.age) bytes"
+      - name: Resolve RC image digest
+        id: image
+        shell: bash
+        run: |
+          set -euo pipefail
+          ref="${{ inputs.image }}"
+          digest=$(docker buildx imagetools inspect "$ref" --format '{{.Manifest.Digest}}')
+          test -n "$digest" && test "$digest" != '<no value>'
+          image="${ref%%@*}@$digest"
+          echo "migrating with: $image"
+          echo "image=$image" >> "$GITHUB_OUTPUT"
+      - name: Rehearse bench migrate on restored production DB
+        shell: bash
+        env:
+          HO_IMAGE: ${{ steps.image.outputs.image }}
+        run: bash scripts/ci/upstream_migration_rehearsal.sh /tmp/backup.age /tmp/backup.age.key
+      - name: Remove temporary secrets
+        if: always()
+        run: rm -f /tmp/backup.age /tmp/backup-ssh.key /tmp/backup.age.key
