@@ -37,6 +37,23 @@ Mail, Meet, Calendar, Sheets, Slides, Writer, plus new modules (`composition`,
    seeded `deploy_rehearsal`, scratch-site smoke of Drive/Meet/Mail/Calendar/
    Writer/Sheets/Slides + customizations, then explicit approval for live cutover.
 
+## Status (2026-12-30): DEFERRED
+
+The guarded RC image (`sha256:f6211f04…`, branch `adopt-upstream-suite`) built
+and `release-verify` passed, but the production-backup migration rehearsal
+failed during scratch site seeding:
+
+`suite/drive/_core/content.py` imports `frappe.storage.url.signed_url_for_blob`.
+`frappe.storage` (File Storage v2) exists only on Frappe `develop`
+(`17.0.0-dev`); the live base is Frappe `16.64.0` (`v16.64.0` / `version-16`
+have no `frappe/storage`). Wholesale adoption therefore requires either a
+Frappe 17 base upgrade or a large alpha backport.
+
+Decision 35 (docs/DECISIONS.md in `hackabi-office-app`): stay on Frappe 16.64
+with selective upstream ports; defer wholesale adoption until Frappe 17 is
+released and stable. The temporary CI backup-export key and Actions secrets
+were removed.
+
 ## Risks
 - Upstream frontend uses pnpm workspace + multiple Vite configs; CI build time
   and reproducibility gates must be re-established.
