@@ -19,7 +19,9 @@ export const flowEnabled = ref(false)
 const flowStatus = createResource({
   url: 'frappe.flow.api.api.is_enabled',
   method: 'GET',
-  cache: 'flow-is-enabled',
+  // v2: guests used to receive a 403 on is_enabled; clearing the old cached
+  // false result lets a returning browser show Assistant after the fix.
+  cache: 'flow-is-enabled-v2',
   onSuccess(data: unknown) {
     flowEnabled.value = Boolean(data)
   },

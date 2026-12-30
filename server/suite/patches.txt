@@ -138,9 +138,14 @@ suite.drive.patches.migrate_preview_size_unit #2026-10-06
 # when Cleanup starts. Cleanup refuses until the operator has recorded the
 # backup taken before this migrate (`drive_cleanup_backup` in site config);
 # restoring that backup is the only rollback (§14.11).
-suite.drive.patches.build
-suite.drive.patches.adopt_drawings
-suite.drive.patches.cleanup
+# Home Office data-safety guard: the existing live site still uses the legacy
+# Drive tree. Upstream's Build/Adopt Drawings/Cleanup migration requires
+# `storage_v2` + `drive_cleanup_backup` and drops legacy Drive tables, columns
+# and files. Keeping them disabled until a separately approved Drive migration
+# preserves the live data on `bench migrate`.
+# suite.drive.patches.build
+# suite.drive.patches.adopt_drawings
+# suite.drive.patches.cleanup
 # ADR 0001: a Suite Admin edits only with a grant; gives them the creator grants the override skipped.
 suite.drive.patches.grant_admin_creators_edit
 # A notification may point at a download instead of an activity.

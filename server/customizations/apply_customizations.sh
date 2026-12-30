@@ -42,4 +42,9 @@ if [ -f "$BENCH/apps/frappe/frappe/integrations/oauth2.py" ]; then
   python3 "$ROOT/patch_frappe_oauth.py"
 fi
 
+if [ -f "$BENCH/apps/frappe/frappe/flow/api/api.py" ]; then
+  echo "== frappe: guest-whitelisted Flow availability GET"
+  python3 "$ROOT/patch_flow_is_enabled.py" "$BENCH"
+fi
+
 echo "apply_customizations: complete"
