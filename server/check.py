@@ -136,6 +136,9 @@ if real_base:
     oauth2 = apps / "frappe/frappe/integrations/oauth2.py"
     if "X-Forwarded-Proto" not in oauth2.read_text(encoding="utf-8"):
         sys.exit("frappe oauth2 X-Forwarded-Proto redirect patch missing from image")
+    flow_api = apps / "frappe/frappe/flow/api/api.py"
+    if '@frappe.whitelist(allow_guest=True, methods=["GET"])\ndef is_enabled()' not in flow_api.read_text(encoding="utf-8"):
+        sys.exit("frappe flow is_enabled guest whitelist patch missing from image")
     if "header_parity.mjs" not in (writer / "editor.html").read_text(encoding="utf-8"):
         sys.exit("opendoc chrome parity overlay missing from image")
     for engine in ("xlsx", "pptx"):
