@@ -240,6 +240,8 @@ server/suite/drive/patches/build/tests/test_slide_journal.py  # upstream frappe/
 server/suite/drive/patches/build/tests/test_slides.py  # upstream frappe/suite v0.1.0 (reviewed: no tenant hosts)
 server/suite/drive/patches/build/tests/test_tree.py  # upstream frappe/suite v0.1.0 (reviewed: no tenant hosts)
 
+server/frontend/packages/collab-prosemirror/dist/y-tiptap.js  # upstream frappe/suite v0.1.0 (reviewed: no tenant hosts)
+
 # --- TEMPORARY ---
 scripts/standin/            # T0.7 test-only stand-in; replaced by real arm64 verification
 mobile/                     # T0.6 Capacitor/native host constants move to runtime config
