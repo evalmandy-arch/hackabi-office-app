@@ -397,6 +397,9 @@ after_request = "suite.drive.api.product.after_request"
 # drive â€” WebDAV protocol dispatcher (list hook, additive; answers all verbs under /dav)
 before_request = ["suite.drive.webdav.dispatch.handle_before_request"]
 
+# Close Mail HTTP pools after background jobs (selective port from upstream frappe/suite v0.1.0)
+after_job = ["suite.mail.framework.close_mail_clients"]
+
 # drive â€” the WebDAV dispatcher consumes /dav request bodies itself (frappe skips the
 # body cap and form_dict buffering; a no-op on frappe versions without this hook,
 # where PUT bodies fall back to buffered and capped)
