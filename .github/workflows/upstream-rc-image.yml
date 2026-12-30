@@ -13,9 +13,9 @@ permissions:
   packages: write
 
 jobs:
-  rc:
-    runs-on: ubuntu-24.04-arm
-    timeout-minutes: 60
+  frontend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: pnpm/action-setup@v4
@@ -34,8 +34,6 @@ jobs:
         env:
           NODE_OPTIONS: --max-old-space-size=6144
         run: SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)" pnpm build
-      # Retained Home Office customizations: OpenDoc/OpenCalc/OpenPresent
-      # engines + parity overlays consumed by check.py and the editor routes.
       - name: Set up Bun
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
@@ -58,6 +56,27 @@ jobs:
           bash scripts/build-opencalc.sh
           bash scripts/build-openpresent.sh
           bash scripts/build-opendoc.sh
+      - name: Upload built assets
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: upstream-rc-dist
+          retention-days: 3
+          path: |
+            server/suite/public/frontend
+            server/suite/public/unified
+            server/suite/www/suite.html
+            server/suite/www/service-worker.js
+
+  rc:
+    needs: frontend
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: upstream-rc-dist
+          path: server
       - name: Commit epoch
         run: echo "SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)" >> "$GITHUB_ENV"
       - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
