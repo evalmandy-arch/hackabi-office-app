@@ -1,6 +1,8 @@
 ## Gradle / Android
 .gradle/
 build/
+!server/frontend/src/platform/build/
+!server/suite/drive/patches/build/
 app/build/
 local.properties
 *.iml
@@ -37,6 +39,7 @@ server/unified_office/editors/*/dist/
 server/dist-suite/
 server/dist-editors/
 dist/
+!server/frontend/packages/collab-prosemirror/dist/
 release-manifest.json
 
 ## Signing material
