@@ -34,7 +34,6 @@ tar -C "$ROOT" \
   --exclude='server/suite/public/frontend' \
   --exclude='server/suite/www/suite.html' \
   --exclude='server/suite/www/service-worker.js' \
-  --exclude='dist' \
   --exclude='.git' \
   -cf - server | tar -C "$WORK" -xf -
 rm -rf "$WORK/server/suite/public/frontend" \
