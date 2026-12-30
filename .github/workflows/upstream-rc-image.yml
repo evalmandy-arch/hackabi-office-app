@@ -1,0 +1,60 @@
+name: Upstream RC image
+
+# Builds an arm64 release-candidate image from the adopt-upstream-suite branch.
+# Does not touch the live :v0.1.0 tag.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  rc:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: pnpm/action-setup@a7487c7e89a18df4991f7f222e4898e00a22d4ba # v4
+        with:
+          version: 12.10.1
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '24'
+          cache: 'pnpm'
+          cache-dependency-path: server/pnpm-lock.yaml
+      - name: Install upstream frontend deps
+        working-directory: server
+        run: pnpm install --frozen-lockfile
+      - name: Build upstream + Home Office SPA
+        working-directory: server
+        env:
+          NODE_OPTIONS: --max-old-space-size=6144
+        run: SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)" pnpm build
+      - name: Commit epoch
+        run: echo "SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)" >> "$GITHUB_ENV"
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+      - name: Log in to GHCR
+        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
+        with:
+          registry: ghcr.io
+          username: evalmandy-arch
+          password: ${{ secrets.GHCR_TOKEN }}
+      - name: Build and push RC image
+        id: build
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+        with:
+          context: ./server
+          file: ./server/Dockerfile
+          platforms: linux/arm64
+          push: true
+          build-args: |
+            BASE_IMAGE=ghcr.io/evalmandy-arch/hackabi-suite-base:v4@sha256:b8c7e31b6ad9f03f7bba4da43531894716222f471c3a4931dec5ad48db52a8e6
+            SOURCE_DATE_EPOCH=${{ env.SOURCE_DATE_EPOCH }}
+          tags: ghcr.io/evalmandy-arch/hackabi-office-backend:upstream-rc
+          provenance: false
+      - name: Summary
+        run: |
+          echo "### Upstream RC image" >> "$GITHUB_STEP_SUMMARY"
+          echo "digest: ${{ steps.build.outputs.digest }}" >> "$GITHUB_STEP_SUMMARY"
