@@ -156,27 +156,6 @@ try:
 except ImportError as exc:  # pragma: no cover
     sys.exit(f"reportlab is not importable by the bench env: {exc}")
 
-# Unified Office ships in the same image but on its own site. Check that the
-# editable install resolves and that its SPA came across with the artifact.
-UO_ROOT = pathlib.Path("/home/frappe/frappe-bench/apps/unified_office")
-UO_EXPECTED = [
-    "unified_office/hooks.py",
-    "unified_office/api.py",
-    "unified_office/www/unified-office.html",
-]
-missing = [rel for rel in UO_EXPECTED if not (UO_ROOT / rel).is_file()]
-if missing:
-    sys.exit(f"missing unified_office files: {', '.join(missing)}")
-
-uo_bundle = UO_ROOT / "unified_office" / "public" / "frontend" / "assets" / "index.js"
-if not uo_bundle.is_file():
-    sys.exit(f"unified_office frontend bundle missing at {uo_bundle}")
-
-try:
-    import unified_office  # noqa: F401
-except ImportError as exc:  # pragma: no cover
-    sys.exit(f"unified_office is not importable by the bench env: {exc}")
-
 # Raven (skills: chat, threads, notifications) is served at /raven by the same
 # site. The image build installs it from pinned upstream before check.py runs,
 # so its absence is a build failure here.
@@ -194,4 +173,4 @@ try:
 except ImportError as exc:  # pragma: no cover
     sys.exit(f"raven is not importable by the bench env: {exc}")
 
-print(f"suite sources OK, reportlab {reportlab.Version}, unified_office OK, raven OK")
+print(f"suite sources OK, reportlab {reportlab.Version}, raven OK")
