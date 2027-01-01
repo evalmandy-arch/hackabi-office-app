@@ -141,7 +141,7 @@ APP_ID_RE = re.compile(r"^[a-z][a-z0-9_-]{0,30}$")
 INTERNAL_NAMES = {
     "backend", "frontend", "db", "redis-cache", "redis-queue", "websocket",
     "suite-ai-1", "suite-mail", "opendoc-share", "suite-sfu", "office-backend",
-    "office-frontend", "office-websocket", "office-signudoc", "office-tymeslot-1",
+    "office-frontend", "office-websocket", "office-signudoc",
 }
 INTERNAL_HOST_RE = re.compile(
     r"^(?:[a-z0-9-]+\.)*internal$"
