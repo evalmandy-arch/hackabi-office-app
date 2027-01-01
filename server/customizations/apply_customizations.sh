@@ -47,6 +47,10 @@ if [ -f "$BENCH/apps/frappe/frappe/flow/api/api.py" ]; then
   python3 "$ROOT/patch_flow_is_enabled.py" "$BENCH"
   echo "== frappe: multiple custom Flow providers"
   python3 "$ROOT/patch_flow_multiple_providers.py" "$BENCH"
+  echo "== frappe: explicit Ask approval before gated Flow tools"
+  python3 "$ROOT/patch_flow_approval_ask.py" "$BENCH"
+  echo "== frappe: mobile bottom-sheet Flow dock"
+  python3 "$ROOT/patch_flow_mobile_dock.py" "$BENCH"
 fi
 
 echo "apply_customizations: complete"
