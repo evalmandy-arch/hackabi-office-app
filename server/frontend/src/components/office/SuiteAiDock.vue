@@ -96,7 +96,7 @@ import { nextTick, ref, watch } from 'vue'
 
 import type { AgentMessage } from '@/ai/agent-core/src'
 import type { PendingApproval } from '@/ai/useSuiteAgent'
-import flowLogo from '@/assets/app-logos/flow.svg'
+import flowLogo from '@/assets/app-logos/flow.png'
 import { displayUserText, renderAiMarkdown } from '@/utils/aiMarkdown'
 
 const props = defineProps<{

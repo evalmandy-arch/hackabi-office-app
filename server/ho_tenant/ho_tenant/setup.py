@@ -82,3 +82,8 @@ def enforce_flow_guest_access_off() -> None:
     granted = grant_flow_user_role()
     if granted:
         frappe.logger("ho_tenant").warning("flow: granted Flow User to %s system user(s)", granted)
+    from ho_tenant.flow_editor import ensure_flow_editor_tools
+
+    attached = ensure_flow_editor_tools()
+    if attached:
+        frappe.logger("ho_tenant").warning("flow: attached Home Office editor tools to the Flow agent")

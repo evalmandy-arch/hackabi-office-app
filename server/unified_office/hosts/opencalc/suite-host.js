@@ -157,6 +157,17 @@ window.addEventListener('message', (event) => {
         }
         return
       }
+      case 'context': {
+        const qid = String(data.qid || '')
+        try {
+          const mod = await import(new URL('./ai/ai_adapter.mjs', document.baseURI).href)
+          const ctx = await mod.adapter.context()
+          post({ type: 'context.answer', qid, ok: true, context: { title: ctx?.title || '', text: ctx?.body || '' } })
+        } catch (cause) {
+          post({ type: 'context.answer', qid, ok: false, message: message(cause, 'The spreadsheet could not be read.') })
+        }
+        return
+      }
       case 'hello':
         // A warm engine (its wasm already in the HTTP cache) can finish booting
         // before the parent page has a listener. Answering `hello` makes the

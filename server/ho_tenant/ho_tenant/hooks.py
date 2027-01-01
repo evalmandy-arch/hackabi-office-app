@@ -16,6 +16,15 @@ after_install = "ho_tenant.setup.after_install"
 # After any sync, keep Flow's guest chat off (Flow may re-create a public agent).
 after_migrate = "ho_tenant.setup.enforce_flow_guest_access_off"
 
+# Flow tools that let the editor launcher identify, read and edit the open
+# document (and find/read Drive Office files). Synced by frappe.flow after migrate.
+flow_tools = [
+    "ho_tenant.flow_editor.read_open_document",
+    "ho_tenant.flow_editor.edit_open_document",
+    "ho_tenant.flow_editor.list_documents",
+    "ho_tenant.flow_editor.read_document",
+]
+
 # The free/busy feed is cached for at most five minutes, but a just-created
 # event must be visible immediately: invalidate the participant's cache.
 doc_events = {

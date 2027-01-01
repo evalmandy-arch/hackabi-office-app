@@ -15,6 +15,7 @@ import { initSentry } from '@/boot/sentry'
 import { initNativeApp } from '@/utils/native'
 import { startQueueFlush } from '@/utils/offline'
 import { warmEngines } from '@/utils/engineWarmup'
+import { ensureFlowEditorBridge } from '@/utils/flowEditorBridge'
 
 // Tenant branding, enabled apps and app URLs before anything renders. A
 // failure keeps the same-origin defaults, never a hardcoded host.
@@ -39,6 +40,8 @@ router.isReady().then(() => {
   app.mount('#app')
   // Hide the Assistant tile unless Flow is enabled for this user.
   refreshFlowAvailability()
+  // Answer Flow's open-document read/edit tools in the editor tab.
+  ensureFlowEditorBridge()
   // Anything queued while offline sends as soon as the app can reach the
   // server, whichever app the user opens first. The Forms runtime calls this
   // too; it only ever installs one listener per page.

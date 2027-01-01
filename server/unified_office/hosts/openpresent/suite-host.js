@@ -264,6 +264,17 @@
           }
           return
         }
+        case 'context': {
+          const qid = String(data.qid || '')
+          try {
+            const mod = await import(new URL('./ai/ai_adapter.mjs', document.baseURI).href)
+            const ctx = await mod.adapter.context()
+            post({ type: 'context.answer', qid, ok: true, context: { title: ctx?.title || '', text: ctx?.body || '' } })
+          } catch (cause) {
+            post({ type: 'context.answer', qid, ok: false, message: message(cause, 'The presentation could not be read.') })
+          }
+          return
+        }
         case 'command':
           if (engine && typeof data.id === 'string') await engine.runCommand(data.id)
           return

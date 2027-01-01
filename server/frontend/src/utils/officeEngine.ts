@@ -75,6 +75,9 @@ interface EngineMessage {
   response?: Record<string, unknown>
   status?: number
   error?: { message?: string }
+  /** Response to a `context` request (Flow's open-document read). */
+  ok?: boolean
+  context?: { title?: string; text?: string; truncated?: boolean }
 }
 
 const CHANNEL = 'suiteOffice'
@@ -172,6 +175,13 @@ export function useOfficeEngine(options: OfficeEngineOptions, frameEl: Ref<HTMLI
     timer: number
   }>()
   let writeCounter = 0
+  /** Flow's open-document reads: one request in flight per tool call. */
+  const contextPending = new Map<string, {
+    resolve: (value: { title?: string; text?: string; truncated?: boolean }) => void
+    reject: (reason: Error) => void
+    timer: number
+  }>()
+  let contextCounter = 0
 
   /** Set while a reload is intentional, so the unload guard does not fight it. */
   let reloading = false
@@ -314,6 +324,25 @@ export function useOfficeEngine(options: OfficeEngineOptions, frameEl: Ref<HTMLI
           ok: Boolean(data.ok),
           message: typeof data.message === 'string' ? data.message : '',
         })
+        return
+      }
+      case 'context.answer': {
+        const qid = String(data.qid || '')
+        const waiting = contextPending.get(qid)
+        if (!waiting) return
+        contextPending.delete(qid)
+        window.clearTimeout(waiting.timer)
+        if (data.ok) {
+          waiting.resolve({
+            title: String(data.context?.title || ''),
+            text: String(data.context?.text || ''),
+            truncated: Boolean(data.context?.truncated),
+          })
+        } else {
+          waiting.reject(
+            new Error(typeof data.message === 'string' && data.message ? data.message : 'The document could not be read.'),
+          )
+        }
         return
       }
       case 'bytes': {
@@ -694,6 +723,11 @@ export function useOfficeEngine(options: OfficeEngineOptions, frameEl: Ref<HTMLI
     aiPending.clear()
     for (const waiting of writePending.values()) window.clearTimeout(waiting.timer)
     writePending.clear()
+    for (const waiting of contextPending.values()) {
+      window.clearTimeout(waiting.timer)
+      waiting.reject(new Error('The editor closed before it could answer.'))
+    }
+    contextPending.clear()
   }
 
   function askWrite(action: 'insert' | 'replace' | 'comment' | 'send', text: string) {
@@ -719,6 +753,31 @@ export function useOfficeEngine(options: OfficeEngineOptions, frameEl: Ref<HTMLI
     replace: (text: string) => askWrite('replace', text),
     comment: (text: string) => askWrite('comment', text),
     send: (text: string) => askWrite('send', text),
+  }
+
+  /** Flow's view of the open document: identity is the host page's, content
+   *  comes from the engine's own live state over the same postMessage bridge. */
+  function readContext(request: { max_chars?: number } = {}) {
+    return new Promise<{ title?: string; text?: string; truncated?: boolean }>((resolve, reject) => {
+      const qid = `context:${++contextCounter}`
+      const maxChars = Math.max(1000, Math.min(Number(request.max_chars) || 12000, 50000))
+      const timer = window.setTimeout(() => {
+        if (!contextPending.delete(qid)) return
+        reject(new Error('The editor did not answer in time.'))
+      }, 10000)
+      contextPending.set(qid, { resolve, reject, timer })
+      try {
+        post({
+          type: 'context',
+          qid,
+          request: { max_chars: maxChars, max_tokens: Math.max(256, Math.ceil(maxChars / 4)) },
+        })
+      } catch {
+        contextPending.delete(qid)
+        window.clearTimeout(timer)
+        reject(new Error('The editor is not on screen.'))
+      }
+    })
   }
 
   // Listen from setup time, not `onMounted`. A warm engine (its wasm and
@@ -749,6 +808,7 @@ export function useOfficeEngine(options: OfficeEngineOptions, frameEl: Ref<HTMLI
     save,
     command,
     write,
+    readContext,
     reload,
     mount,
     unmount,

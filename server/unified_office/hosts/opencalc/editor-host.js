@@ -568,6 +568,16 @@ const HANDLERS = {
     const result = fn ? await fn(String(data.text || '')) : { ok: false, message: 'This editor cannot edit yet.' }
     post({ type: 'ai-write.answer', qid: String(data.qid || ''), ok: Boolean(result?.ok), message: result?.message || '' })
   },
+  async context(data) {
+    const qid = String(data.qid || '')
+    try {
+      const mod = await import(new URL('./ai/ai_adapter.mjs', document.baseURI).href)
+      const ctx = await mod.adapter.context()
+      post({ type: 'context.answer', qid, ok: true, context: { title: ctx?.title || '', text: ctx?.body || '' } })
+    } catch (cause) {
+      post({ type: 'context.answer', qid, ok: false, message: message(cause, 'The spreadsheet could not be read.') })
+    }
+  },
 }
 
 if (framed) {

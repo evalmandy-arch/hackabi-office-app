@@ -49,3 +49,9 @@ function ensureSuiteSocket() {
 	suiteSocket = io(socketUrl(), { withCredentials: true })
 	suiteSocket.on('calendar_alert', showCalendarAlert)
 }
+
+/** The shared suite realtime connection (calendar alerts, Flow editor bridge). */
+export function getSuiteSocket(): Socket {
+	ensureSuiteSocket()
+	return suiteSocket as Socket
+}

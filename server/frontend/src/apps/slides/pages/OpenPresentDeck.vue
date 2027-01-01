@@ -46,6 +46,7 @@
         editor="present"
         :can-write="canWrite"
         :write="write"
+        :read="readContext"
       />
     </div>
   </div>
@@ -100,6 +101,7 @@ const {
   info,
   canWrite,
   write,
+  readContext,
   frameSrc,
   loadingLabel,
   open,

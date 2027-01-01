@@ -42,9 +42,17 @@ office-flow daemon -> Z.ai provider -> GLM-4.7-Flash
    `ai_dock.css`). The only configuration surface is the central Suite AI
    Settings / Flow admin; approvals are always prompted and audited
    (`always_allow_edit` is permanently false).
-5. **Read-only editor agent.** The Flow agent for editors is `Editor Assistant`
-   with read tools only and `public=0`; edits are proposed and applied only
-   after explicit user approval in the editor.
+5. **Editor document tools on Flow's own agent.** The Flow launcher in editors
+   uses Flow's built-in `frappe/Flow` agent. `ho_tenant/flow_editor.py` attaches
+   four Home Office tools to it: `read_open_document` (identity + live content of
+   the open editor, asked over Frappe realtime and answered by the Suite page's
+   `flowEditorBridge`), `edit_open_document` (approval-gated insert at caret /
+   replace selection through the editor's own `ai-write` path), and
+   `list_documents` / `read_document` for identifying and reading saved Drive
+   Office files. The editor page reports its open document's metadata
+   (`EditorAiHost` + `useOfficeEngine.readContext`) and the engine frames answer
+   a `context` request from their live state. The legacy `Editor Assistant`
+   agent remains read-only and `public=0`.
 6. **Audit without content.** `Suite AI Log` stores metadata only; prompts and
    document content are never logged.
 
@@ -53,6 +61,13 @@ office-flow daemon -> Z.ai provider -> GLM-4.7-Flash
 - Gateway: `server/suite/suite_core/ai/gateway.py`, `server/suite/suite_core/api/ai.py`
 - Flow adapter: `server/flow_ai_adapter/adapter.py`
 - Flow bootstrap: `server/ho_tenant/ho_tenant/flow_config.py`
-- Editor drawer: `server/frontend/src/components/office/SuiteAiDock.vue`,
-  `EditorAiHost.vue`, `server/frontend/src/ai/useSuiteAgent.ts`
-- Launcher: `server/frontend/src/apps/registry.ts`
+- Editor Flow host: `server/frontend/src/components/office/EditorAiHost.vue`,
+  `server/frontend/src/utils/flowEditorBridge.ts`,
+  `server/frontend/src/utils/officeEngine.ts`
+- Editor Flow tools: `server/ho_tenant/ho_tenant/flow_editor.py` (hook in
+  `server/ho_tenant/ho_tenant/hooks.py`; attached after migrate in
+  `server/ho_tenant/ho_tenant/setup.py`)
+- Engine context replies: `server/unified_office/hosts/*/suite-host.js` and
+  `hosts/opencalc/editor-host.js`
+- Launcher: `server/frontend/src/apps/registry.ts`; the Flow tile and editor
+  button use Flow's original icon (`assets/app-logos/flow.png`).

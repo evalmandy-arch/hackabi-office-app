@@ -41,6 +41,7 @@
         editor="writer"
         :can-write="canWrite"
         :write="write"
+        :read="readContext"
       />
       <input
         ref="deviceInput"
@@ -140,6 +141,7 @@ const {
   info,
   canWrite,
   write,
+  readContext,
   frameSrc,
   frameReady,
   ready,

@@ -258,6 +258,31 @@
         }
         return
       }
+      case 'context': {
+        const qid = String(data.qid || '')
+        try {
+          if (!session.ai || typeof session.ai.read !== 'function') {
+            throw new Error('This editor cannot read its document.')
+          }
+          const maxTokens = Math.max(256, Number(data.request?.max_tokens) || 3000)
+          const result = await session.ai.read({ tool: 'read', format: 'markdown', maxTokens })
+          if (result?.ok === false) throw new Error(refusal(result, 'The document could not be read.'))
+          const value = result?.value || {}
+          let text = String(value.markdown || value.text || '')
+          // Engine paragraph anchors ({#node}) are useful for node-editing, not
+          // for reading: leave the text clean for the model.
+          text = text.replace(/^\{#[0-9a-f]+\} ?/gm, '')
+          post({
+            type: 'context.answer',
+            qid,
+            ok: true,
+            context: { title: fileName || '', text, truncated: Boolean(value.nextCursor) },
+          })
+        } catch (cause) {
+          post({ type: 'context.answer', qid, ok: false, message: message(cause, 'The document could not be read.') })
+        }
+        return
+      }
       case 'command': {
         if (!data.id) return
         try {
