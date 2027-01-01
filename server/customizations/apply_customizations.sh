@@ -45,6 +45,8 @@ fi
 if [ -f "$BENCH/apps/frappe/frappe/flow/api/api.py" ]; then
   echo "== frappe: guest-whitelisted Flow availability GET"
   python3 "$ROOT/patch_flow_is_enabled.py" "$BENCH"
+  echo "== frappe: multiple custom Flow providers"
+  python3 "$ROOT/patch_flow_multiple_providers.py" "$BENCH"
 fi
 
 echo "apply_customizations: complete"
