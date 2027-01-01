@@ -15,6 +15,21 @@ def after_install() -> None:
     """
     frappe.db.set_single_value("Website Settings", "disable_signup", 1)
     disable_flow_guest_access()
+    disable_oauth_consent()
+
+
+def disable_oauth_consent() -> int:
+    """Provisioning default: approved OAuth clients never show a consent gate.
+
+    The client registration is the approval. Returns how many clients were
+    changed from prompting to automatic authorization.
+    """
+    if not frappe.db.exists("DocType", "OAuth Client"):
+        return 0
+    names = frappe.get_all("OAuth Client", filters={"skip_authorization": 0}, pluck="name")
+    for name in names:
+        frappe.db.set_value("OAuth Client", name, "skip_authorization", 1)
+    return len(names)
 
 
 def disable_flow_guest_access() -> int:
@@ -41,3 +56,6 @@ def enforce_flow_guest_access_off() -> None:
     made_private = disable_flow_guest_access()
     if made_private:
         frappe.logger("ho_tenant").warning("flow: made %s public agent(s) private", made_private)
+    approved = disable_oauth_consent()
+    if approved:
+        frappe.logger("ho_tenant").warning("oauth: made %s client(s) skip consent", approved)

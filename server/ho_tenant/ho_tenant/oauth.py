@@ -104,6 +104,7 @@ def allowed_redirect_uris(uris: list[str]) -> list[str]:
     return allowed
 
 
+@frappe.whitelist(allow_guest=True, methods=["GET", "POST"])
 def openid_profile(*args, **kwargs):
     # Run Frappe's own implementation first (token validation, scopes, error
     # responses), then add the two claims it does not provide.
@@ -115,7 +116,12 @@ def openid_profile(*args, **kwargs):
         return
     email = response.get("email")
     user = (
-        frappe.db.get_value("User", email, ["name", "enabled", "user_type", "reset_password_key"], as_dict=True)
+        frappe.db.get_value(
+            "User",
+            {"email": email},
+            ["name", "enabled", "user_type", "reset_password_key"],
+            as_dict=True,
+        )
         if email
         else None
     )
