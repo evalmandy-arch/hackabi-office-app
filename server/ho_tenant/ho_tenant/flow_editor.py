@@ -238,6 +238,14 @@ def ensure_flow_editor_tools() -> int:
     return changed
 
 
+def ensure_flow_editor_tools_on_model_change(doc, method=None) -> None:
+    """Re-attach editor tools/instructions after Flow rebuilds its built-in agent."""
+    try:
+        ensure_flow_editor_tools()
+    except Exception:  # noqa: BLE001 - never block adding a provider/model
+        frappe.log_error(title="Could not re-attach Home Office Flow editor tools")
+
+
 @frappe.whitelist(methods=["POST"])
 def tool_result(
     session: str,

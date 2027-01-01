@@ -33,4 +33,10 @@ doc_events = {
         "on_update": "ho_tenant.calendar.on_event_change",
         "on_trash": "ho_tenant.calendar.on_event_change",
     },
+    # Flow's own model sync rewrites frappe/Flow's tools and instructions; keep
+    # Home Office editor tools attached whenever an admin adds or edits a model.
+    "Flow Model": {
+        "after_insert": "ho_tenant.flow_editor.ensure_flow_editor_tools_on_model_change",
+        "on_update": "ho_tenant.flow_editor.ensure_flow_editor_tools_on_model_change",
+    },
 }
