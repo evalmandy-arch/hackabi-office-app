@@ -44,3 +44,14 @@
        {
          id: "edit.pasteImage",
          label: t("edit.pasteImage"),
+--- a/webapp/src/host_contract.mjs
++++ b/webapp/src/host_contract.mjs
+@@ -341,5 +341,8 @@
+   exact("edit.copy", null),
+   exact("edit.paste", "mutate"),
+   exact("edit.pasteText", "mutate"),
++  // Suite host AI write bridge: the host's write path uses its own command ids.
++  exact("suite.ai.insert", "mutate"),
++  exact("suite.ai.replace", "mutate"),
+   // Paste as picture (`paste_picture.mjs`): the clipboard inserted as one picture.
+   exact("edit.pasteImage", "mutate"),
