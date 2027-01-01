@@ -39,13 +39,27 @@ def main() -> None:
         print("flow_launcher.bundle.js absent; skipping")
         return
     text = BUNDLE.read_text(encoding="utf-8")
+    changed = False
     if "bottom sheet, so the editor stays visible" in text:
-        print("flow-mobile: already patched")
-        return
-    if OLD not in text:
-        raise SystemExit(f"flow-mobile: anchor missing in {BUNDLE}")
-    BUNDLE.write_text(text.replace(OLD, NEW, 1), encoding="utf-8")
-    print("flow-mobile: patched bottom-sheet layout")
+        print("flow-mobile: bottom sheet already patched")
+    else:
+        if OLD not in text:
+            raise SystemExit(f"flow-mobile: anchor missing in {BUNDLE}")
+        text = text.replace(OLD, NEW, 1)
+        changed = True
+        print("flow-mobile: patched bottom-sheet layout")
+    # Mobile should not compete with the editor's WASM/font download for the
+    # chat island before the person actually opens Flow.
+    prefetch_old = "\t\tif (this.state.open) this.open({ focus: false, slide: false });\n\t\telse prefetch_island();"
+    prefetch_new = "\t\tif (this.state.open) this.open({ focus: false, slide: false });\n\t\telse if (innerWidth >= PHONE_WIDTH) prefetch_island();"
+    if prefetch_old in text:
+        text = text.replace(prefetch_old, prefetch_new, 1)
+        changed = True
+        print("flow-mobile: deferred island prefetch on phone widths")
+    elif "else if (innerWidth >= PHONE_WIDTH) prefetch_island();" in text:
+        print("flow-mobile: island prefetch already deferred on phone widths")
+    if changed:
+        BUNDLE.write_text(text, encoding="utf-8")
     print("flow-mobile: new bundle sha256=" + hashlib.sha256(BUNDLE.read_bytes()).hexdigest()[:16])
 
 
