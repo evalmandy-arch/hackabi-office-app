@@ -55,6 +55,7 @@ CACHE_LOCATION = """
 		# add_header in a location drops the inherited server headers, so the
 		# security block has to be repeated here.
 		include /etc/nginx/snippets/security_headers.conf;
+		gzip_static on;
 	}
 """
 
