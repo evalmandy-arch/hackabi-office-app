@@ -1,9 +1,10 @@
-"""Make Flow's mobile launcher a bottom sheet instead of a full-screen cover.
+"""Make Flow's mobile launcher a bottom sheet and load the island only on demand.
 
 Upstream Flow's launcher takes the whole viewport below 640px, hiding the
-document being edited. This patch turns the phone layout into a bottom sheet
-(~70vh, at least 132px of editor left visible) with a rounded top edge and
-slide-up/down transition.
+document being edited, and prefetches the ~1.2 MB chat island on idle even
+when nobody opens Flow. This patch turns the phone layout into a bottom sheet
+(~70vh, at least 132px of editor left visible) and removes idle prefetching
+so the island is fetched only when `window.flow.open()` is called.
 
 Idempotent; fails the image build when the upstream anchor drifts.
 """
@@ -33,34 +34,43 @@ NEW = """@media (max-width: ${PHONE_WIDTH - 1}px) {
 }
 """
 
+PREFETCH_LINES = (
+    "\t\telse prefetch_island();",
+    "\t\telse if (innerWidth >= PHONE_WIDTH) prefetch_island();",
+)
+
+
+def patch_text(text: str) -> tuple[str, list[str]]:
+    actions: list[str] = []
+    if "bottom sheet, so the editor stays visible" in text:
+        actions.append("bottom sheet already patched")
+    else:
+        if OLD not in text:
+            raise SystemExit("flow-mobile: mobile media-query anchor missing")
+        text = text.replace(OLD, NEW, 1)
+        actions.append("patched bottom-sheet layout")
+    for line in PREFETCH_LINES:
+        if line in text:
+            text = text.replace(line, "\t\telse if (false) prefetch_island();", 1)
+            actions.append("deferred island prefetch until opened")
+            break
+    else:
+        if "else if (false) prefetch_island();" in text:
+            actions.append("island prefetch already deferred")
+    return text, actions
+
 
 def main() -> None:
     if not BUNDLE.is_file():
         print("flow_launcher.bundle.js absent; skipping")
         return
     text = BUNDLE.read_text(encoding="utf-8")
-    changed = False
-    if "bottom sheet, so the editor stays visible" in text:
-        print("flow-mobile: bottom sheet already patched")
-    else:
-        if OLD not in text:
-            raise SystemExit(f"flow-mobile: anchor missing in {BUNDLE}")
-        text = text.replace(OLD, NEW, 1)
-        changed = True
-        print("flow-mobile: patched bottom-sheet layout")
-    # Mobile should not compete with the editor's WASM/font download for the
-    # chat island before the person actually opens Flow.
-    prefetch_old = "\t\tif (this.state.open) this.open({ focus: false, slide: false });\n\t\telse prefetch_island();"
-    prefetch_new = "\t\tif (this.state.open) this.open({ focus: false, slide: false });\n\t\telse if (innerWidth >= PHONE_WIDTH) prefetch_island();"
-    if prefetch_old in text:
-        text = text.replace(prefetch_old, prefetch_new, 1)
-        changed = True
-        print("flow-mobile: deferred island prefetch on phone widths")
-    elif "else if (innerWidth >= PHONE_WIDTH) prefetch_island();" in text:
-        print("flow-mobile: island prefetch already deferred on phone widths")
-    if changed:
-        BUNDLE.write_text(text, encoding="utf-8")
-    print("flow-mobile: new bundle sha256=" + hashlib.sha256(BUNDLE.read_bytes()).hexdigest()[:16])
+    out, actions = patch_text(text)
+    for action in actions:
+        print("flow-mobile:", action)
+    if out != text:
+        BUNDLE.write_text(out, encoding="utf-8")
+    print("flow-mobile: new bundle sha256=" + hashlib.sha256(out.encode("utf-8")).hexdigest()[:16])
 
 
 if __name__ == "__main__":
