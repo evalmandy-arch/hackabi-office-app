@@ -30,7 +30,37 @@ def get_context(context):
     context.csrf_token = csrf_token
     context.desk_theme = get_desk_theme()
     context.title = "Home Office"
+    context.update(_flow_launcher_context())
     return context
+
+
+def _flow_launcher_context() -> dict:
+    """Flow's own launcher UI and island on every Suite page for signed-in users.
+
+    This is Frappe's official Flow launcher (the same panel Desk/Studio use);
+    it brings Flow's configured agents, models, providers and chat UI. Failure
+    to resolve it must never break the Suite shell.
+    """
+    if frappe.session.user == "Guest":
+        return {}
+    try:
+        from frappe.flow.api.setup import can_connect
+        from frappe.flow.launcher import ISLAND
+        from frappe.flow.lib.model import is_enabled
+        from frappe.utils import get_assets_json
+        from frappe.utils.jinja_globals import bundled_asset
+
+        if not frappe.has_permission("Flow Session", "read") or not (is_enabled() or can_connect()):
+            return {}
+        assets = get_assets_json()
+        return {
+            "flow_launcher_js": bundled_asset("flow_launcher.bundle.js"),
+            "flow_island_js": assets.get(f"{ISLAND}.island.js", ""),
+            "flow_island_css": assets.get(f"{ISLAND}.island.css", ""),
+        }
+    except Exception:  # noqa: BLE001 - optional UI, never fail the shell
+        frappe.log_error(title="Could not resolve the Flow launcher for the Suite shell")
+        return {}
 
 
 def get_desk_theme():

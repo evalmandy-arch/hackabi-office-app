@@ -1,66 +1,44 @@
 <!--
-  One Flow entry point for every WASM editor: a floating button and the shared
-  Flow drawer. Host pages only pass their file identity and their engine's
-  write adapter; all conversation, approval and audit state lives here.
+  The single AI entry point for every editor engine: opens Frappe Flow's own
+  launcher panel (the same UI, agents, models and provider configuration as
+  /flow). No editor owns a provider key, agent or model selector.
 -->
 <template>
   <Button
-    v-if="!open"
     class="absolute bottom-4 right-4 z-40 shadow-md"
     style="background-color: var(--surface-gray-10); color: var(--ink-base)"
     variant="solid"
     aria-label="Open Flow"
-    @click="toggle"
+    @click="openFlow"
   >
     Flow
   </Button>
-  <SuiteAiDock
-    :open="open"
-    :messages="messages"
-    :busy="busy"
-    :error="error"
-    :pending="pending"
-    :can-write="canWrite"
-    :editor-name="name || editor"
-    @close="toggle"
-    @send="send"
-    @stop="stop"
-    @approve="approve"
-    @reject="reject"
-    @clear="clear"
-  />
 </template>
 
 <script setup lang="ts">
 import { Button } from 'frappe-ui'
 
-import { useEditorAi } from '@/ai/useEditorAi'
-import type { SuiteWriteAdapter } from '@/ai/suiteTools'
-
-import SuiteAiDock from './SuiteAiDock.vue'
-
-const props = withDefaults(defineProps<{
+// Kept for backwards compatibility with the editor host pages; Flow's own
+// launcher owns the conversation and document tools.
+defineProps<{
   id: string
   name: string
   editor: 'writer' | 'present' | 'sheets' | 'pdf'
   canWrite?: boolean
-  write?: SuiteWriteAdapter
-}>(), { canWrite: false })
+  write?: unknown
+}>()
 
-const {
-  open,
-  toggle,
-  messages,
-  pending,
-  busy,
-  error,
-  send,
-  stop,
-  approve,
-  reject,
-  clear,
-} = useEditorAi(
-  () => ({ id: props.id, name: props.name, editor: props.editor, canWrite: props.canWrite }),
-  () => props.write,
-)
+type FlowLauncherWindow = Window & {
+  flow?: { open: (options?: { session?: string }) => void; toggle: () => void }
+}
+
+function openFlow() {
+  const api = (window as FlowLauncherWindow).flow
+  if (api) {
+    api.open()
+    return
+  }
+  // Flow launcher not resolved (e.g. permissions): fall back to the full Flow page.
+  window.location.assign('/flow')
+}
 </script>

@@ -45,6 +45,14 @@
       window.csrf_token = '{{ csrf_token }}'
       window.__HO_RUNTIME__ = {{ ho_runtime | safe }}
     </script>
+    {% if flow_launcher_js %}
+    <script
+      src="{{ flow_launcher_js }}"
+      defer
+      data-island="{{ flow_island_js }}"
+      data-island-css="{{ flow_island_css }}"
+    ></script>
+    {% endif %}
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

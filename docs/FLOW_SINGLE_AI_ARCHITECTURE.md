@@ -30,9 +30,11 @@ office-flow daemon -> Z.ai provider -> GLM-4.7-Flash
    ignored, and cannot be saved; `allow_user_byok` is forced to 0.
 2. **One AI tile.** The launcher shows **Flow** (the former "Assistant" tile)
    and no legacy New API `/ai/` tile.
-3. **Uniform editor UI.** Writer, Sheets, Slides and PDF use the shared Flow
-   drawer (`SuiteAiDock.vue`): Flow name and logo, "Ask Flow…" composer, and
-   the Flow header. Engine-side AI docks remain hidden.
+3. **Uniform editor UI = Flow's own UI.** Writer, Sheets, Slides and PDF open
+   Frappe's official Flow launcher panel (`frappe.flow.chat` island, served
+   with the same agents, models, skills, approval mode and Flow configuration
+   as `/flow`); the editor's floating **Flow** button calls `window.flow.open()`.
+   Engine-side AI docks remain hidden.
 4. **No editor-level AI settings.** The editor drawer has no provider/model/
    key form and no approval bypass. The engine's standalone provider settings
    (OpenDoc `Settings -> AI and add-ins`, OpenCalc/OpenPresent provider form)
