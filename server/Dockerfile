@@ -153,6 +153,16 @@ RUN --mount=type=cache,target=/home/frappe/.cache/yarn,sharing=locked,uid=1000,g
     bench build
 USER root
 
+# These must run AFTER `bench build`: Vite regenerates suite.html with all
+# modulepreload hints and writes fresh content-hashed SPA bundles.
+COPY --chown=root:0 customizations/patch_suite_preloads.py /tmp/patch_suite_preloads.py
+RUN python3 /tmp/patch_suite_preloads.py /home/frappe/frappe-bench \
+ && rm -f /tmp/patch_suite_preloads.py
+COPY --chown=root:0 precompress_spa.py /tmp/precompress_spa.py
+RUN python3 /tmp/precompress_spa.py \
+      /home/frappe/frappe-bench/sites/assets/suite/frontend/assets \
+ && rm -f /tmp/precompress_spa.py
+
 # Publish deterministic versioned build directories + current.json beside the
 # root engine trees so returning browsers resolve the build they already cache.
 COPY --chown=root:0 publish_engine_builds.py /tmp/publish_engine_builds.py

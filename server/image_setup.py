@@ -196,7 +196,10 @@ def patch_nginx() -> None:
     text = target.read_text(encoding="utf-8")
     changed = False
 
-    if "max-age=31536000, immutable" in text:
+    # Guard on a marker unique to CACHE_LOCATION: engine build caching also
+    # uses `max-age=31536000, immutable` and `gzip_static on`, so broad guards
+    # would silently skip one of the two blocks.
+    if "# Vite emits content-hashed names" in text:
         print(f"nginx: asset caching already present in {target}")
     else:
         pattern = re.compile(
@@ -238,7 +241,7 @@ def patch_nginx() -> None:
     # Engine builds are immutable and carry a precompressed wasm. Add these
     # BEFORE the generic *.mjs location so regex order gives engine modules the
     # caching/MIME rules above instead of the image's bare JS rule.
-    if "gzip_static on" in text:
+    if "# Engine ES modules: same build-id cache" in text:
         print(f"nginx: engine build caching already present in {target}")
     else:
         anchor = "\tlocation ~* \\.mjs$ {"

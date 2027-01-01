@@ -7,10 +7,16 @@ screens this patch defers those four faces until the engine is ready and the
 browser is idle, so the WASM-bundled base fonts render first and Noto arrives
 in the background. Desktop is unchanged.
 
+Image-build-time only: it patches the unpublished root engine tree before
+`publish_engine_builds.py` publishes versioned builds, and never mutates an
+already-published versioned build directory or its precompressed companions.
+
 Idempotent; fails loudly when the upstream anchor drifts.
 """
 from __future__ import annotations
 
+import gzip
+import subprocess
 import sys
 from pathlib import Path
 
@@ -29,11 +35,15 @@ NEW_CLEANUP = (
     'ok=hs.filter(x=>x.status==="fulfilled").map(x=>x.value);'
     'if(ok.length>0&&!i.retired){let packed=sA(ok);a.registerFonts(packed.bytes,packed.lengths)}'
     'for(let u of HoHeavy)e.fontCache.delete(u.url)})()};'
-    'if(document.documentElement.classList.contains("engine-ready"))'
-    '{let ib=window.requestIdleCallback||(cb=>setTimeout(cb,1200));ib(start,{timeout:6000})}'
-    'else{let w=setInterval(()=>{if(document.documentElement.classList.contains("engine-ready"))'
-    '{clearInterval(w);let ib=window.requestIdleCallback||(cb=>setTimeout(cb,1200));'
-    'ib(start,{timeout:6000})}},200);setTimeout(()=>clearInterval(w),30000)}};go()}'
+    'let fired=!1,ib=window.requestIdleCallback||(cb=>setTimeout(cb,1200)),'
+    'onReady=()=>{if(fired)return;fired=!0;mo.disconnect();clearInterval(w);'
+    'ib(start,{timeout:6000})},'
+    'mo=new MutationObserver(()=>{if(document.documentElement.classList.contains("engine-ready"))onReady()}),'
+    'w=setInterval(()=>{if(document.documentElement.classList.contains("engine-ready"))onReady()},200);'
+    'mo.observe(document.documentElement,{attributes:true,attributeFilter:["class"]});'
+    # Even if WASM boot takes minutes on a slow phone, never leave the fonts
+    # permanently unloaded for the session.
+    'setTimeout(onReady,180000)};go()}'
     'for(let[u,h]of l.entries())'
 )
 
@@ -50,27 +60,41 @@ def patch_text(text: str) -> tuple[str, list[str]]:
     return text, actions
 
 
-def patch_file(path: Path) -> None:
-    text = path.read_text(encoding="utf-8", errors="surrogateescape")
+def refresh_companion(main: Path, ext: str, data: bytes) -> None:
+    out = Path(str(main) + ext)
+    if ext == ".gz":
+        with out.open("wb") as dst:
+            with gzip.GzipFile(filename="", mode="wb", compresslevel=9, mtime=0, fileobj=dst) as gz:
+                gz.write(data)
+    elif ext == ".br":
+        with out.open("wb") as dst:
+            subprocess.run(["brotli", "-q", "9", "-c"], input=data, stdout=dst, check=True)
+    else:
+        raise SystemExit(f"opendoc-font-defer: unsupported companion {ext}")
+
+
+def patch_root(root: Path) -> None:
+    main = root / "src/main.js"
+    if not main.is_file():
+        raise SystemExit(f"opendoc-font-defer: {main} is missing")
+    text = main.read_text(encoding="utf-8", errors="surrogateescape")
     out, actions = patch_text(text)
     for action in actions:
-        print("opendoc-font-defer:", path, action)
-    if out != text:
-        path.write_text(out, encoding="utf-8", errors="surrogateescape")
+        print("opendoc-font-defer:", root, action)
+    if out == text:
+        return
+    main.write_text(out, encoding="utf-8", errors="surrogateescape")
+    data = out.encode("utf-8", errors="surrogateescape")
+    for ext in (".br", ".gz"):
+        if Path(str(main) + ext).exists():
+            refresh_companion(main, ext, data)
 
 
 def main() -> None:
-    bench = Path(sys.argv[1] if len(sys.argv) > 1 else "/home/frappe/frappe-bench")
-    root = bench / "apps/suite/suite/public/unified/opendoc"
-    if not root.is_dir():
-        root = Path("/var/www/ho-unified/opendoc")
-    if not root.is_dir():
-        raise SystemExit(f"opendoc build root missing: {root}")
-    for p in sorted(root.glob("*/src/main.js")):
-        patch_file(p)
-    root_main = root / "src/main.js"
-    if root_main.is_file():
-        patch_file(root_main)
+    arg = Path(sys.argv[1] if len(sys.argv) > 1 else "/home/frappe/frappe-bench")
+    unified = arg / "apps/suite/suite/public/unified"
+    root = unified / "opendoc" if unified.is_dir() else arg
+    patch_root(root)
 
 
 if __name__ == "__main__":

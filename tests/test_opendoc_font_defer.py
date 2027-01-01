@@ -3,14 +3,18 @@
 
 from __future__ import annotations
 
+import gzip
 import sys
+import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO / "server/customizations"))
 
-from patch_opendoc_font_defer import patch_text  # noqa: E402
+import patch_opendoc_font_defer as mod  # noqa: E402
+from patch_opendoc_font_defer import patch_root, patch_text  # noqa: E402
 
 SNIPPET = 'let s=[],l=await Promise.allSettled(Pa.map(u=>uf(u.url,e.fontCache))),c=l.filter'
 CLEANUP = 'for(let u of Pa)e.fontCache.delete(u.url);for(let[u,h]of l.entries())'
@@ -31,6 +35,53 @@ class OpenDocFontDeferTest(unittest.TestCase):
         self.assertIn("requestIdleCallback", out)
         self.assertIn("Promise.allSettled(HoEager.map", out)  # desktop HoEager=Pa
         self.assertEqual(patch_text(out)[0], out)
+
+    def test_deferral_never_permanently_gives_up(self) -> None:
+        src = "x" + SNIPPET + "});" + CLEANUP
+        out, _ = patch_text(src)
+        self.assertNotIn("clearInterval(w),30000", out)
+        self.assertIn("MutationObserver", out)
+        self.assertIn("setTimeout(onReady,180000)", out)
+        self.assertIn("if(fired)return;fired=!0;", out)
+
+    def test_patch_root_only_touches_unpublished_tree_and_refreshes_companions(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            main = root / "src/main.js"
+            src = "function lA(e){" + SNIPPET + "});" + CLEANUP
+            main.parent.mkdir()
+            main.write_text(src, encoding="utf-8")
+            gz = Path(str(main) + ".gz")
+            with gz.open("wb") as raw:
+                with gzip.GzipFile(filename="", mode="wb", compresslevel=9, mtime=0, fileobj=raw) as g:
+                    g.write(src.encode())
+            old_gz = gz.read_bytes()
+            published = root / "93dedfbc95267fc5/src/main.js"
+            published.parent.mkdir(parents=True)
+            published.write_text(src, encoding="utf-8")
+
+            patch_root(root)
+            self.assertIn("HoHeavy", main.read_text(encoding="utf-8"))
+            self.assertNotEqual(gz.read_bytes(), old_gz)
+            with gz.open("rb") as raw, gzip.GzipFile(fileobj=raw) as reader:
+                self.assertEqual(reader.read(), main.read_bytes())
+            self.assertEqual(published.read_text(encoding="utf-8"), src)
+            patch_root(root)  # idempotent
+
+    def test_patch_root_fails_loudly_when_main_missing(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            with self.assertRaises(SystemExit):
+                patch_root(Path(tmp))
+
+    def test_main_resolves_root_opendoc_tree(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "apps/suite/suite/public/unified/opendoc"
+            main = root / "src/main.js"
+            main.parent.mkdir(parents=True)
+            main.write_text("x" + SNIPPET + "});" + CLEANUP, encoding="utf-8")
+            with mock.patch.object(sys, "argv", ["patch_opendoc_font_defer.py", str(Path(tmp))]):
+                mod.main()
+            self.assertIn("HoHeavy", main.read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":

@@ -53,10 +53,6 @@ if [ -f "$BENCH/apps/frappe/frappe/flow/api/api.py" ]; then
   python3 "$ROOT/patch_flow_mobile_dock.py" "$BENCH"
 fi
 
-echo "== suite: trim lazy modulepreloads from the launcher shell"
-if [ -f "$BENCH/apps/suite/suite/www/suite.html" ]; then
-  python3 "$ROOT/patch_suite_preloads.py" "$BENCH"
-fi
 echo "== opendoc: defer Noto variable fonts on mobile"
 if [ -d "$BENCH/apps/suite/suite/public/unified/opendoc" ]; then
   python3 "$ROOT/patch_opendoc_font_defer.py" "$BENCH"
