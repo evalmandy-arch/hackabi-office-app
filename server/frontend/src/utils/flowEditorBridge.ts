@@ -114,8 +114,10 @@ async function handleRead(message: unknown): Promise<void> {
   if (!session || !token) return
   let provider = active
   if (!provider) {
-    await wait(800)
-    if (active) return // another tab with the real page picked it up
+    // Another tab (or device) with the editor open may be answering; give it
+    // time before a non-editor tab reports that there is nothing open here.
+    await wait(2500)
+    if (active) return
     await respond(
       session,
       token,
@@ -126,12 +128,10 @@ async function handleRead(message: unknown): Promise<void> {
   }
   let info = provider.info()
   if (!info.id) {
-    await wait(500)
+    await wait(2500)
     provider = active || provider
     info = provider.info()
-    if (info.id) {
-      // handled below
-    } else {
+    if (!info.id) {
       await respond(session, token, null, 'No document is open in this tab. Open a file in Writer, Sheets or Slides first.')
       return
     }
@@ -152,7 +152,7 @@ async function handleRead(message: unknown): Promise<void> {
       max_chars: maxChars,
     }
     if (rawText) payload.text = rawText.slice(0, maxChars)
-    if (content.truncated) payload.truncated = true
+    if (content.truncated || rawText.length > maxChars) payload.truncated = true
     if (readError) {
       payload.note = readError
       payload.error = readError
@@ -168,14 +168,14 @@ async function handleEdit(message: unknown): Promise<void> {
   if (!session || !token) return
   let provider = active
   if (!provider) {
-    await wait(800)
+    await wait(2500)
     if (active) return
     await respond(session, token, null, 'No document editor is open in this tab.')
     return
   }
   let info = provider.info()
   if (!info.id) {
-    await wait(500)
+    await wait(2500)
     provider = active || provider
     info = provider.info()
     if (!info.id) {
