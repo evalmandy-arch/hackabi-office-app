@@ -35,21 +35,26 @@ def get_context(context):
 
 
 def _flow_launcher_context() -> dict:
-    """Flow's own launcher UI and island on every Suite page for signed-in users.
+    """Flow's own launcher UI on Suite pages where Frappe does not add it.
 
-    This is Frappe's official Flow launcher (the same panel Desk/Studio use);
-    it brings Flow's configured agents, models, providers and chat UI. Failure
-    to resolve it must never break the Suite shell.
+    Frappe's ``flow.launcher.add_to_page`` injects Flow's launcher on the
+    app roots it knows (``/suite`` is one), so skip those to avoid loading two
+    launchers. Editor routes such as ``/writer``, ``/sheets``, ``/slides`` and
+    ``/pdf`` share this Suite shell but are not in that root set, so the shell
+    injects the same official launcher there. Failure never breaks the shell.
     """
     if frappe.session.user == "Guest":
         return {}
     try:
         from frappe.flow.api.setup import can_connect
-        from frappe.flow.launcher import ISLAND
+        from frappe.flow.launcher import ISLAND, get_app_roots
         from frappe.flow.lib.model import is_enabled
         from frappe.utils import get_assets_json
         from frappe.utils.jinja_globals import bundled_asset
 
+        path = (getattr(getattr(frappe.local, "request", None), "path", "") or "").strip("/")
+        if path.split("/")[0] in get_app_roots():
+            return {}
         if not frappe.has_permission("Flow Session", "read") or not (is_enabled() or can_connect()):
             return {}
         assets = get_assets_json()
