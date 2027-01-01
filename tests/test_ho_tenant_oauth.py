@@ -28,6 +28,7 @@ def _install_frappe_stub(users: dict[str, dict]) -> types.ModuleType:
     # SecretSource reads site config; the tests provide the state secret.
     frappe.conf = {"oauth_state_secret": "test-state-secret"}
     frappe.ValidationError = type("ValidationError", (Exception,), {})
+    frappe.whitelist = lambda *args, **kwargs: (lambda fn: fn)
 
     def throw(message, exc=None):
         raise (exc or Exception)(message)
@@ -64,9 +65,11 @@ class UserInfoClaimsTest(unittest.TestCase):
         # One stub for the whole class: oauth.py binds `frappe` at import.
         cls.users: dict[str, dict] = {}
         cls.frappe = _install_frappe_stub(cls.users)
-        cls.frappe.db.get_value = lambda doctype, filters, fields=None, as_dict=False: (
-            User(cls.users[filters]) if filters in cls.users and as_dict else None
-        )
+        def get_value(doctype, filters, fields=None, as_dict=False):
+            key = filters.get("email") if isinstance(filters, dict) else filters
+            return User(cls.users[key]) if key in cls.users and as_dict else None
+
+        cls.frappe.db.get_value = get_value
         import importlib
         from ho_tenant import secrets as ho_secrets
 

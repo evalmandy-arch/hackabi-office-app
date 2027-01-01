@@ -17,6 +17,7 @@ frappe = types.ModuleType("frappe")
 frappe.conf = {"tenant_domains": "a.localtest.me, a-alt.localtest.me"}
 frappe.local = types.SimpleNamespace(site="a.localtest.me")
 frappe.ValidationError = type("ValidationError", (Exception,), {})
+frappe.whitelist = lambda *args, **kwargs: (lambda fn: fn)
 frappe.throw = lambda message, exc=None: (_ for _ in ()).throw((exc or Exception)(message))
 utils = types.ModuleType("frappe.utils")
 utils.get_url = lambda: "https://a.localtest.me"
