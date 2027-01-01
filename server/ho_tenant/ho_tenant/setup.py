@@ -16,6 +16,26 @@ def after_install() -> None:
     frappe.db.set_single_value("Website Settings", "disable_signup", 1)
     disable_flow_guest_access()
     disable_oauth_consent()
+    grant_flow_user_role()
+
+
+def grant_flow_user_role() -> int:
+    """Every enabled System User can use Flow (the single AI stack).
+
+    Flow Session permission comes from the standard ``Flow User`` role; users
+    provisioned without it cannot open the Flow launcher or /flow.
+    """
+    if not frappe.db.exists("Role", "Flow User"):
+        return 0
+    changed = 0
+    for name in frappe.get_all("User", filters={"enabled": 1, "user_type": "System User"}, pluck="name"):
+        if frappe.db.exists("Has Role", {"parent": name, "parenttype": "User", "role": "Flow User"}):
+            continue
+        doc = frappe.get_doc("User", name)
+        doc.append_roles("Flow User")
+        doc.save(ignore_permissions=True)
+        changed += 1
+    return changed
 
 
 def disable_oauth_consent() -> int:
@@ -59,3 +79,6 @@ def enforce_flow_guest_access_off() -> None:
     approved = disable_oauth_consent()
     if approved:
         frappe.logger("ho_tenant").warning("oauth: made %s client(s) skip consent", approved)
+    granted = grant_flow_user_role()
+    if granted:
+        frappe.logger("ho_tenant").warning("flow: granted Flow User to %s system user(s)", granted)
