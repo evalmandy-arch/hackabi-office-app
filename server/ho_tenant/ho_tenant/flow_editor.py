@@ -31,9 +31,10 @@ EDITOR_TOOL_NAMES = (
     "ho_tenant/list_documents",
     "ho_tenant/read_document",
 )
-EDITOR_INSTRUCTIONS = """HOME OFFICE DOCUMENT EDITORS:
-- When the user has a document open in Writer (/writer), Sheets (/sheets), Slides (/slides) or PDF (/pdf), call ho_tenant__read_open_document first. It returns the open file's id, name, editor, write access and live content (Writer: document markdown; Sheets: active sheet, selection and nearby cells; Slides: current slide text). Use it whenever the user says "this document", "this file", "this sheet", "this slide", "here" or asks what is open.
-- Use ho_tenant__list_documents to identify Office documents in Drive by name/kind, and ho_tenant__read_document with a returned file id to read the full saved content of a Word, Excel or PowerPoint file. For spreadsheets and presentations, use read_document when you need text beyond the active selection/slide.
+EDITOR_INSTRUCTIONS = """HOME OFFICE DOCUMENT EDITORS (HIGHEST PRIORITY ON EDITOR ROUTES):
+- When the page URL starts with /writer, /sheets, /slides or /pdf, do NOT call read_screen for the open file. read_screen only sees the Suite shell around the editor iframe, not the document. ALWAYS call ho_tenant__read_open_document first whenever the user says "this document", "this file", "this sheet", "this slide", "here", asks what is open, or asks to read/summarize/edit the open document.
+- ho_tenant__read_open_document returns the open file's id, name, editor, write access and live content (Writer: document markdown; Sheets: active sheet, selection and nearby cells; Slides: current slide text). Use that exact file id with ho_tenant__read_document if you need more saved text.
+- Use ho_tenant__list_documents to identify Office documents in Drive by name/kind, and ho_tenant__read_document with a returned file id to read the full saved content of a Word, Excel or PowerPoint file.
 - To edit the open document, call ho_tenant__edit_open_document. action "insert" inserts text at the caret; action "replace" replaces the selected text. It edits the live editor as one undo step; tell the user to press Save (or Ctrl+S) so the change reaches Drive. Never claim the document changed unless the tool reported success."""
 
 
@@ -227,8 +228,10 @@ def ensure_flow_editor_tools() -> int:
             agent.append("tools", {"tool": name})
             changed += 1
     instructions = agent.instructions or ""
-    if "HOME OFFICE DOCUMENT EDITORS:" not in instructions:
-        agent.instructions = (instructions.rstrip() + "\n\n" + EDITOR_INSTRUCTIONS).strip()
+    if "HOME OFFICE DOCUMENT EDITORS" in instructions:
+        instructions = instructions.split("HOME OFFICE DOCUMENT EDITORS", 1)[0].rstrip()
+    if "HOME OFFICE DOCUMENT EDITORS (HIGHEST PRIORITY ON EDITOR ROUTES):" not in instructions:
+        agent.instructions = (instructions + "\n\n" + EDITOR_INSTRUCTIONS).strip()
         changed += 1
     if changed:
         agent.save(ignore_permissions=True)
