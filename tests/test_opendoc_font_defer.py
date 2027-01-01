@@ -31,18 +31,20 @@ class OpenDocFontDeferTest(unittest.TestCase):
         self.assertTrue(any("mobile" in a for a in actions))
         self.assertIn("innerWidth<640", out)
         self.assertIn("Noto(Sans|Serif)", out)
-        self.assertIn("engine-ready", out)
         self.assertIn("requestIdleCallback", out)
         self.assertIn("Promise.allSettled(HoEager.map", out)  # desktop HoEager=Pa
         self.assertEqual(patch_text(out)[0], out)
 
-    def test_deferral_never_permanently_gives_up(self) -> None:
+    def test_noto_loads_only_on_user_selection(self) -> None:
         src = "x" + SNIPPET + "});" + CLEANUP
         out, _ = patch_text(src)
-        self.assertNotIn("clearInterval(w),30000", out)
-        self.assertIn("MutationObserver", out)
-        self.assertIn("setTimeout(onReady,180000)", out)
-        self.assertIn("if(fired)return;fired=!0;", out)
+        self.assertNotIn("MutationObserver", out)
+        self.assertNotIn("setInterval", out)
+        self.assertNotIn("setTimeout(onReady", out)
+        self.assertIn('window.addEventListener("click"', out)
+        self.assertIn('window.addEventListener("change"', out)
+        self.assertIn("/Noto(Sans|Serif)/i.test(", out)
+        self.assertIn("if(!i.hoHeavyFired)", out)
 
     def test_patch_root_only_touches_unpublished_tree_and_refreshes_companions(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

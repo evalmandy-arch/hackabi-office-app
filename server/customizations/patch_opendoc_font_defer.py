@@ -1,11 +1,12 @@
-"""Defer OpenDoc's four large Noto variable fonts on mobile.
+"""Load OpenDoc's four large Noto variable fonts only on demand on mobile.
 
 The editor's eager named-font set includes four Noto Sans/Serif variable TTFs
 (~8.7 MB raw, ~4.4 MB Brotli) that are fetched and registered on every editor
 load. On phones they compete with the 10 MB WASM on first paint. On narrow
-screens this patch defers those four faces until the engine is ready and the
-browser is idle, so the WASM-bundled base fonts render first and Noto arrives
-in the background. Desktop is unchanged.
+screens this patch removes those four faces from the eager set entirely and
+fetches them only when the user picks a Noto Sans/Noto Serif font in the UI.
+Script-specific fallback glyphs still load via the engine's own
+`ensureGlyphCoverage` path. Desktop is unchanged.
 
 Image-build-time only: it patches the unpublished root engine tree before
 `publish_engine_builds.py` publishes versioned builds, and never mutates an
@@ -30,20 +31,16 @@ OLD_CLEANUP = 'for(let u of Pa)e.fontCache.delete(u.url);for(let[u,h]of l.entrie
 NEW_CLEANUP = (
     'for(let u of HoEager)e.fontCache.delete(u.url);'
     'if(HoHeavy.length&&!i.hoHeavyScheduled){i.hoHeavyScheduled=!0;'
-    'let go=()=>{let start=()=>{(async()=>{'
+    'let start=()=>{(async()=>{'
     'let hs=await Promise.allSettled(HoHeavy.map(u=>uf(u.url,e.fontCache))),'
     'ok=hs.filter(x=>x.status==="fulfilled").map(x=>x.value);'
     'if(ok.length>0&&!i.retired){let packed=sA(ok);a.registerFonts(packed.bytes,packed.lengths)}'
-    'for(let u of HoHeavy)e.fontCache.delete(u.url)})()};'
-    'let fired=!1,ib=window.requestIdleCallback||(cb=>setTimeout(cb,1200)),'
-    'onReady=()=>{if(fired)return;fired=!0;mo.disconnect();clearInterval(w);'
-    'ib(start,{timeout:6000})},'
-    'mo=new MutationObserver(()=>{if(document.documentElement.classList.contains("engine-ready"))onReady()}),'
-    'w=setInterval(()=>{if(document.documentElement.classList.contains("engine-ready"))onReady()},200);'
-    'mo.observe(document.documentElement,{attributes:true,attributeFilter:["class"]});'
-    # Even if WASM boot takes minutes on a slow phone, never leave the fonts
-    # permanently unloaded for the session.
-    'setTimeout(onReady,180000)};go()}'
+    'for(let u of HoHeavy)e.fontCache.delete(u.url)})()},'
+    'ib=window.requestIdleCallback||(cb=>setTimeout(cb,1200)),'
+    'fire=()=>{if(!i.hoHeavyFired){i.hoHeavyFired=!0;ib(start,{timeout:6000})}},'
+    'match=o=>/Noto(Sans|Serif)/i.test(String(o?.target?.textContent||"")+String(o?.target?.value||""));'
+    'window.addEventListener("click",o=>{if(match(o))fire()},true);'
+    'window.addEventListener("change",o=>{if(match(o))fire()},true)}'
     'for(let[u,h]of l.entries())'
 )
 
@@ -56,7 +53,7 @@ def patch_text(text: str) -> tuple[str, list[str]]:
         raise SystemExit("opendoc-font-defer: anchors missing in main.js")
     text = text.replace(OLD_EAGER, NEW_EAGER, 1)
     text = text.replace(OLD_CLEANUP, NEW_CLEANUP, 1)
-    actions.append("deferred Noto variable fonts on mobile until engine-ready + idle")
+    actions.append("load Noto variable fonts on demand on mobile")
     return text, actions
 
 
