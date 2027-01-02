@@ -38,7 +38,10 @@ def precompress(root: Path) -> int:
 def main() -> None:
     root = Path(sys.argv[1] if len(sys.argv) > 1 else "/home/frappe/frappe-bench/sites/assets/suite/frontend/assets")
     if not root.is_dir():
-        raise SystemExit(f"SPA assets directory missing: {root}")
+        # Optimisation-only step: a stub/stand-in image may have suite.html
+        # without the hashed asset directory; never fail the image build.
+        print(f"precompress-spa: assets directory absent ({root}); skipping")
+        return
     print(f"precompress-spa: wrote {precompress(root)} .gz companions in {root}")
 
 

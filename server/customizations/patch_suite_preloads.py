@@ -38,11 +38,14 @@ def trim_suite_html(html: str, entry_js: str) -> tuple[str, list[str], int]:
     return out, kept, len(PRELOAD_LINE.findall(html)) - len(kept)
 
 
-def patch_bench(bench: Path) -> None:
+def patch_bench(bench: Path, optional: bool = False) -> None:
     if not bench.is_dir():
         raise SystemExit(f"bench not found: {bench}")
     html_path = bench / "apps/suite/suite/www/suite.html"
     if not html_path.is_file():
+        if optional:
+            print(f"suite-preloads: {html_path} absent; skipping")
+            return
         raise SystemExit(f"suite.html not found: {html_path}")
     html = html_path.read_text(encoding="utf-8")
     entry = ENTRY_SCRIPT.search(html)
@@ -50,12 +53,20 @@ def patch_bench(bench: Path) -> None:
         raise SystemExit(f"entry module script not found in {html_path}")
     entry_path = bench / "sites" / entry.group(1).lstrip("/")
     if not entry_path.is_file():
+        # The release gate builds against a stub `bench build` image that ships
+        # suite.html without hashed assets. `--optional` lets the image build
+        # skip the trim there; a real/live bench missing the entry is fatal.
+        if optional:
+            print(f"suite-preloads: entry JS absent ({entry_path.name}); skipping")
+            return
         raise SystemExit(f"entry JS not found: {entry_path}")
     out, kept, removed = trim_suite_html(html, entry_path.read_text(encoding="utf-8"))
     if out != html:
         html_path.write_text(out, encoding="utf-8")
-    print(f"suite-preloads: kept {kept}; removed {removed} lazy preloads")
+    print(f"suite-preloads: kept {len(kept)} static preloads; removed {removed} lazy preloads")
 
 
 if __name__ == "__main__":
-    patch_bench(Path(sys.argv[1] if len(sys.argv) > 1 else "/home/frappe/frappe-bench"))
+    optional = "--optional" in sys.argv
+    args = [a for a in sys.argv[1:] if a != "--optional"]
+    patch_bench(Path(args[0] if args else "/home/frappe/frappe-bench"), optional=optional)

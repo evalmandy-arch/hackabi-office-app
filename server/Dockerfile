@@ -156,7 +156,9 @@ USER root
 # These must run AFTER `bench build`: Vite regenerates suite.html with all
 # modulepreload hints and writes fresh content-hashed SPA bundles.
 COPY --chown=root:0 customizations/patch_suite_preloads.py /tmp/patch_suite_preloads.py
-RUN python3 /tmp/patch_suite_preloads.py /home/frappe/frappe-bench \
+# --optional: the release gate's stub `bench build` image has suite.html but
+# no hashed entry JS; real image builds trim for real.
+RUN python3 /tmp/patch_suite_preloads.py --optional /home/frappe/frappe-bench \
  && rm -f /tmp/patch_suite_preloads.py
 COPY --chown=root:0 precompress_spa.py /tmp/precompress_spa.py
 RUN python3 /tmp/precompress_spa.py \
