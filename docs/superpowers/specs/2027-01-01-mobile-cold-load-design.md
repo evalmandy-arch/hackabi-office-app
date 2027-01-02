@@ -50,27 +50,14 @@ Desktop is unchanged. Bake in `apply_customizations.sh`; restage a fresh live
 OpenDoc build ID with `.br`/`.gz` companions and `current.json` + `.ho-buildmap`
 updated.
 
-### 2. Light mobile viewer before WASM (~10.37 MB + ~6 MB saved on view)
+### 2. Light mobile viewer before WASM — REMOVED at user request
 
-No server-side Office-to-PDF/HTML renderer exists. Reuse the existing pure
-`zipfile` + `lxml` extractor `suite.drive.api.office._file_text` and permission
-check `_readable` via a new small whitelisted endpoint
-`suite.drive.api.unified.quick_view(file)` returning `{ title, text, truncated }`
-for `.docx/.xlsx/.pptx`. It is the same extraction already used by Flow's
-`read_document` tool, so no new parser or dependency.
-
-On `<640px` (or coarse pointer), `OpenDocDocumentOffice.vue`, `OpenCalcSheet.vue`
-and `OpenPresentDeck.vue` show a fast, readable "Quick view" of that text with
-a prominent **Edit** button instead of mounting `editor.html` immediately.
-Tapping Edit (or `?edit=1`, or a Flow edit/open intent) mounts the existing
-WASM editor exactly as today. Quick view uses plain structured text — not
-paginated layout — and is a read-only preview; all editing happens in the full
-editor.
-
-Implemented in Vue source + backend endpoint, unit tested, built with Vite
-**locally** (never on the live VPS), deployed with backups, precompressed
-`.gz`, cache-busted URLs, and baked in the Dockerfile for the next approved
-image cutover.
+A Quick View text preview + `quick_view` endpoint was built and deployed the
+same day, then **completely removed at the user's explicit request**. Do not
+reintroduce a preview/interstitial: mobile document routes must mount the
+existing WASM editor directly, exactly as before. The extraction helper
+`suite.drive.api.office._file_text` remains because Flow's `read_document`
+tool uses it.
 
 ### 3. Shrink the WASM binary — measured, not worth doing
 
@@ -94,10 +81,10 @@ icon fallback where required by PWA install). Expected ~375 KB → ~50–80 KB.
 
 ## Expected result
 
-- Cold **view** of a Writer doc: ~16.8 MB → **~1–1.5 MB** (no WASM, no Noto).
-- Cold **edit** of a Writer doc: ~16.8 MB → **~12.4 MB** (Noto on demand).
+- Cold edit/open of a Writer doc: ~16.8 MB → **~12.4 MB** (Noto on demand).
 - Launcher first paint: ~1.25 MB raw → **~0.9 MB raw / ~0.3 MB compressed**.
 - Warm opens stay 0 bytes from cache.
+- The Quick View path is deleted, so opening a document always mounts the editor.
 
 ## Constraints
 

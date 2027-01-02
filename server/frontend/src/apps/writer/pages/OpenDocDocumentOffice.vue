@@ -18,12 +18,6 @@
         <span>Someone else saved this document. Your edits are still here, but they cannot be written over theirs.</span>
         <Button variant="solid" @click="reload">Reload latest</Button>
       </div>
-      <MobileQuickView
-        v-if="quickView && props.id"
-        :id="props.id"
-        :label="info?.file_name || ''"
-        @edit="startEditing"
-      />
       <EditorLoading :loading="loading" :label="displayedLoadingLabel" />
       <div
         v-if="error"
@@ -69,8 +63,6 @@ import { hideEngineAiSettings } from '@/utils/engineAiUi'
 import { useOfficeDeviceOpen, useOfficeDriveList } from '@/utils/officeDrive'
 import EditorAiHost from '@/components/office/EditorAiHost.vue'
 import EditorLoading from '@/components/office/EditorLoading.vue'
-import MobileQuickView from '@/components/office/MobileQuickView.vue'
-import { isEditForced, shouldUseQuickView } from '@/utils/mobileQuickView'
 import OfflineStatus from '@/components/office/OfflineStatus.vue'
 import { RAIL_STYLE } from '@/components/office/openPageStyle'
 import { confirmLeave } from '@/utils/confirmLeave'
@@ -800,27 +792,11 @@ function onFrameLoad() {
   observer.observe(target, { childList: true, subtree: true })
 }
 
-const quickView = ref(
-  shouldUseQuickView({
-    hasId: Boolean(props.id) && !isLanding.value,
-    width: window.innerWidth,
-    coarsePointer: Boolean(window.matchMedia?.('(pointer: coarse)')?.matches),
-    forceEdit: isEditForced(window.location.search),
-  }),
-)
-
-function startEditing() {
-  quickView.value = false
-  void open()
-}
-
 onMounted(() => {
   mount()
   if (isLanding.value) {
     startAutoSync()
     void openLanding()
-  } else if (quickView.value) {
-    // Only the small text preview is fetched; the WASM engine loads on Edit.
   } else void open()
 })
 
