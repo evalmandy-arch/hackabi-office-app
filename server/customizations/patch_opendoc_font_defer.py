@@ -70,28 +70,44 @@ def refresh_companion(main: Path, ext: str, data: bytes) -> None:
         raise SystemExit(f"opendoc-font-defer: unsupported companion {ext}")
 
 
-def patch_root(root: Path) -> None:
+def patch_root(root: Path, strict: bool = False) -> bool:
+    """Patch one engine tree. Returns True when a change was written.
+
+    A missing `src/main.js` is always a layout error. Anchor drift is only fatal
+    in `strict` mode (used by the manual live host patch); image builds may
+    bundle an older or freshly minified engine whose font loader differs, and
+    must ship that engine unchanged rather than fail the whole release.
+    """
     main = root / "src/main.js"
     if not main.is_file():
         raise SystemExit(f"opendoc-font-defer: {main} is missing")
     text = main.read_text(encoding="utf-8", errors="surrogateescape")
-    out, actions = patch_text(text)
+    try:
+        out, actions = patch_text(text)
+    except SystemExit as error:
+        if strict:
+            raise
+        print("opendoc-font-defer: skipping unrecognised engine build at", root, f"({error})")
+        return False
     for action in actions:
         print("opendoc-font-defer:", root, action)
     if out == text:
-        return
+        return False
     main.write_text(out, encoding="utf-8", errors="surrogateescape")
     data = out.encode("utf-8", errors="surrogateescape")
     for ext in (".br", ".gz"):
         if Path(str(main) + ext).exists():
             refresh_companion(main, ext, data)
+    return True
 
 
 def main() -> None:
-    arg = Path(sys.argv[1] if len(sys.argv) > 1 else "/home/frappe/frappe-bench")
+    strict = "--strict" in sys.argv or __import__("os").environ.get("HO_FONT_PATCH_STRICT") == "1"
+    args = [a for a in sys.argv[1:] if a != "--strict"]
+    arg = Path(args[0] if args else "/home/frappe/frappe-bench")
     unified = arg / "apps/suite/suite/public/unified"
     root = unified / "opendoc" if unified.is_dir() else arg
-    patch_root(root)
+    patch_root(root, strict=strict)
 
 
 if __name__ == "__main__":

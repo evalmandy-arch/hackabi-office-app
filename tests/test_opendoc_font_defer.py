@@ -75,6 +75,16 @@ class OpenDocFontDeferTest(unittest.TestCase):
             with self.assertRaises(SystemExit):
                 patch_root(Path(tmp))
 
+    def test_unknown_engine_skips_by_default_but_fails_strict(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            main = root / "src/main.js"
+            main.parent.mkdir()
+            main.write_text("var unrelatedMinifiedBuild = 1;", encoding="utf-8")
+            self.assertFalse(patch_root(root))
+            with self.assertRaises(SystemExit):
+                patch_root(root, strict=True)
+
     def test_main_resolves_root_opendoc_tree(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / "apps/suite/suite/public/unified/opendoc"
