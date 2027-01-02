@@ -30,6 +30,11 @@ class QuickViewTest(unittest.TestCase):
         payload = quick_view_payload({"name": "abc", "file_name": "a.xlsx"}, "hello", limit=40)
         self.assertEqual(payload["text"], "hello")
         self.assertFalse(payload["truncated"])
+
+    def test_endpoint_accepts_post_like_frappe_ui_call(self) -> None:
+        source = (REPO / "server/suite/drive/api/unified.py").read_text(encoding="utf-8")
+        self.assertIn('@frappe.whitelist()\ndef quick_view(', source)
+        self.assertNotIn('methods=["GET"])\ndef quick_view', source)
         self.assertFalse(payload["can_write"])
 
 

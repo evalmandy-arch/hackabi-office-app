@@ -114,7 +114,9 @@ def document_info(file: str):
 	}
 
 
-@frappe.whitelist(methods=["GET"])
+# frappe-ui's `call` issues POSTs (params in the JSON/form body); a GET-only
+# whitelist made the mobile QuickView 403 in production. Allow both.
+@frappe.whitelist()
 def quick_view(file: str, limit: int = 60_000):
 	"""Small read-only text preview so a phone can read before fetching 10 MB of WASM.
 
