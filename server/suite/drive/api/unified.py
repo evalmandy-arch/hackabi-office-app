@@ -16,8 +16,9 @@ import frappe
 from frappe import _
 from frappe.utils import now_datetime
 
-from suite.drive.api.office import _save, _store
+from suite.drive.api.office import _file_text, _save, _store
 from suite.drive.api.permissions import get_user_access_for_user, user_has_permission
+from suite.drive.api.quick_view import quick_view_payload
 
 # Editors stream the whole document in one request. Keep a hard ceiling so a
 # runaway client cannot exhaust disk or memory.
@@ -111,6 +112,28 @@ def document_info(file: str):
 		# visitor gets a read-only surface rather than a Save that fails.
 		"can_write": bool(user_has_permission(doc, "write")),
 	}
+
+
+@frappe.whitelist(methods=["GET"])
+def quick_view(file: str, limit: int = 60_000):
+	"""Small read-only text preview so a phone can read before fetching 10 MB of WASM.
+
+	Uses the same OOXML text extraction and Drive read permission as the Flow
+	`read_document` tool. Truncated to `limit` characters (capped server-side)
+	so a huge spreadsheet cannot turn a quick view into a large download.
+	"""
+	doc = _get_file(file, "read")
+	_check_extension(
+		doc,
+		EDITOR_ENDINGS,
+		_("This editor cannot open that file type."),
+	)
+	info = {
+		"name": doc.name,
+		"file_name": doc.file_name,
+		"can_write": bool(user_has_permission(doc, "write")),
+	}
+	return quick_view_payload(info, _file_text(doc), limit=limit)
 
 
 def _save_office(file: str, expected_content_hash: str | None, extensions: tuple[str, ...], message: str):

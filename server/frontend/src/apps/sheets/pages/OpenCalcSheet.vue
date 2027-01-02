@@ -20,6 +20,12 @@
         </span>
         <Button variant="solid" @click="reload">Reload latest</Button>
       </div>
+      <MobileQuickView
+        v-if="quickView && props.id"
+        :id="props.id"
+        :label="info?.file_name || ''"
+        @edit="startEditing"
+      />
       <EditorLoading :loading="loading" :label="loadingLabel" />
       <div
         v-if="error"
@@ -58,6 +64,8 @@ import { onBeforeRouteLeave } from 'vue-router'
 
 import EditorAiHost from '@/components/office/EditorAiHost.vue'
 import EditorLoading from '@/components/office/EditorLoading.vue'
+import MobileQuickView from '@/components/office/MobileQuickView.vue'
+import { isEditForced, shouldUseQuickView } from '@/utils/mobileQuickView'
 import OfflineStatus from '@/components/office/OfflineStatus.vue'
 import { useOfficeEngine } from '@/utils/officeEngine'
 import { confirmLeave } from '@/utils/confirmLeave'
@@ -132,9 +140,23 @@ const {
 
 onBeforeRouteLeave(async () => !dirty.value || confirmLeave())
 
+const quickView = ref(
+  shouldUseQuickView({
+    hasId: Boolean(props.id),
+    width: window.innerWidth,
+    coarsePointer: Boolean(window.matchMedia?.('(pointer: coarse)')?.matches),
+    forceEdit: isEditForced(window.location.search),
+  }),
+)
+
+function startEditing() {
+  quickView.value = false
+  void open()
+}
+
 onMounted(() => {
   mount()
-  void open()
+  if (!quickView.value) void open()
 })
 
 onBeforeUnmount(unmount)
